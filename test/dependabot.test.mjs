@@ -1,5 +1,6 @@
 // Guards .github/dependabot.yml against frostyard/core ADR-0089, ADR-0075,
 // and repository baseline row B13. Read-only: it writes nothing.
+// The guard needs `package-ecosystem` as the first key of each entry.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -62,11 +63,15 @@ function dependabotGaps(text) {
   const { entries, preamble } = parseEntries(text);
   const gaps = [];
   if (!entries.length) gaps.push("no package-ecosystem entries");
+  const items = text.split(/\r?\n/).filter((line) => /^  - /.test(line)).length;
+  if (items !== entries.length) {
+    gaps.push(`Dependabot: every updates entry must start with package-ecosystem (found ${items} items, ${entries.length} entries)`);
+  }
 
   function checkForbiddenKeys(lines, prefix) {
     for (const line of lines) {
-      const key = /^\s*(?:-\s+)?(group-by|applies-to):/.exec(line);
-      if (key) gaps.push(`${prefix}${key[1]} is not allowed`);
+      const key = /^\s*(?:-\s+)?(["']?)(group-by|applies-to)\1\s*:/.exec(line);
+      if (key) gaps.push(`${prefix}${key[2]} is not allowed`);
     }
   }
 
@@ -140,6 +145,23 @@ updates:
 test("accepts a valid config with two ecosystems and multiple Go directories", () => {
   assert.deepStrictEqual(dependabotGaps(valid), []);
   assert.deepStrictEqual(parseEntries(valid).entries.map(entryDirectories), [["/"], ["/", "/x"]]);
+});
+
+test("rejects an updates entry that starts with directory", () => {
+  const fixture = valid + `  - directory: "/y"
+    package-ecosystem: npm
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ["*"]
+`;
+  assert.match(dependabotGaps(fixture).join("\n"), /must start with package-ecosystem/);
+});
+
+test("rejects a quoted group-by key", () => {
+  const fixture = valid.replace('patterns: ["*"]', 'patterns: ["*"]\n        "group-by": dependency-name');
+  assert.ok(dependabotGaps(fixture).includes("github-actions: group-by is not allowed"));
 });
 
 const invalid = [
