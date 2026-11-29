@@ -1,15 +1,19 @@
-# Dependabot (frostyard/core ADR-0071 row B13). One entry per ecosystem with a
-# manifest: "github-actions" for the actions the workflows pin, and "gomod"
-# once for each Go module in this repository. Each entry has 1 group with
-# `patterns: ["*"]`, so each entry opens at most 1 version-update pull request
-# for each run (ADR-0075). The group has no `applies-to`, so security updates
-# stay 1 pull request each.
+# Dependabot (frostyard/core ADR-0071 row B13, ADR-0089). Exactly 1 entry per
+# ecosystem with a manifest: "github-actions" for the actions the workflows
+# pin, and "gomod" for both Go modules of this repository, listed in its
+# `directories`: `/` and `/gui`, the nested module of the graphical installer
+# on its own Go pin (ADR-0021). Version updates run monthly: each schedule
+# holds only `interval: monthly`. Each entry has 1 group with
+# `patterns: ["*"]` and no `group-by`, so each ecosystem opens at most 1
+# version-update pull request a month, for all its directories (ADR-0075).
+# The group has no `applies-to`, so security updates stay immediate and 1
+# pull request each. test/dependabot.test.mjs checks these rules.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     open-pull-requests-limit: 5
     commit-message:
       prefix: "ci"
@@ -18,28 +22,17 @@ updates:
       actions:
         patterns: ["*"]
 
+  # Without "/gui" in this list, Dependabot never reads gui/go.mod.
   - package-ecosystem: "gomod"
-    directory: "/"
+    directories:
+      - "/"
+      - "/gui"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore"
       include: "scope"
     groups:
       gomod:
-        patterns: ["*"]
-
-  # gui/ is a nested Go module on its own Go pin (ADR-0021): it needs its own
-  # entry, or Dependabot never reads gui/go.mod.
-  - package-ecosystem: "gomod"
-    directory: "/gui"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      gomod-gui:
         patterns: ["*"]
