@@ -7,13 +7,19 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/frostyard/firn/internal/runner"
 )
 
-const mapperPrefix = "/dev/mapper/"
+const (
+	mapperPrefix  = "/dev/mapper/"
+	closeBusyExit = 5
+	closeTries    = 5
+)
 
 // stat is a test seam for probing /dev/mapper nodes.
 var stat = os.Stat
@@ -76,10 +82,42 @@ func Open(ctx context.Context, r *runner.Runner, dev, mapper, passphrase string)
 	return MapperPath(mapper), nil
 }
 
-// Close closes the LUKS device identified by mapper.
+// Close closes the LUKS device identified by mapper. It runs a best-effort
+// udevadm settle before each attempt and retries only cryptsetup exit status 5
+// (device busy). After retag-root unmounts the target, a udev probe or btrfs
+// worker can briefly hold the device open (issue #177, lab run
+// dev-snow-bootc-lifecycle-mgz9z).
+//
+// Close waits 1 second between attempts and stops before the next attempt if
+// ctx is canceled. After 5 busy failures, it reports device holders and matching
+// mounts and wraps the last cryptsetup error.
 func Close(ctx context.Context, r *runner.Runner, mapper string) error {
-	if _, err := r.Run(ctx, "cryptsetup", "luksClose", mapper); err != nil {
-		return fmt.Errorf("luks: close %s: %w", mapper, err)
+	var lastErr error
+	for attempt := 1; attempt <= closeTries; attempt++ {
+		if attempt > 1 {
+			r.Sleep(time.Second)
+			if err := ctx.Err(); err != nil {
+				return fmt.Errorf("luks: close %s: %w", mapper, err)
+			}
+		}
+		_, _ = r.Run(ctx, "udevadm", "settle")
+		_, err := r.Run(ctx, "cryptsetup", "luksClose", mapper)
+		if err == nil {
+			return nil
+		}
+		var exitErr interface{ ExitCode() int }
+		if !errors.As(err, &exitErr) || exitErr.ExitCode() != closeBusyExit {
+			return fmt.Errorf("luks: close %s: %w", mapper, err)
+		}
+		lastErr = err
 	}
-	return nil
+	holders, mounts := closeDiagnostics(mapper)
+	return fmt.Errorf(
+		"luks: close %s: still in use after %d tries (holders: %s; mounts: %s): %w",
+		mapper,
+		closeTries,
+		holders,
+		mounts,
+		lastErr,
+	)
 }

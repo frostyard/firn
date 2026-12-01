@@ -3,10 +3,13 @@ package luks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/frostyard/firn/internal/runner"
 )
@@ -142,11 +145,12 @@ func TestOpenClosesStaleMapper(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 
-	if len(rec.calls) != 2 {
-		t.Fatalf("expected luksClose then luksOpen, got %d calls: %+v", len(rec.calls), rec.calls)
+	if len(rec.calls) != 3 {
+		t.Fatalf("expected settle, luksClose, then luksOpen; got %d calls: %+v", len(rec.calls), rec.calls)
 	}
-	assertCall(t, rec, 0, "cryptsetup", "luksClose", mapper)
-	assertCall(t, rec, 1, "cryptsetup", "luksOpen", "--key-file=-", "/dev/sda3", mapper)
+	assertCall(t, rec, 0, "udevadm", "settle")
+	assertCall(t, rec, 1, "cryptsetup", "luksClose", mapper)
+	assertCall(t, rec, 2, "cryptsetup", "luksOpen", "--key-file=-", "/dev/sda3", mapper)
 }
 
 // TestOpenStaleMapperCloseFailure: when the stale-mapper luksClose
@@ -180,10 +184,12 @@ func TestOpenStaleMapperCloseFailure(t *testing.T) {
 	if !errors.Is(err, closeErr) {
 		t.Errorf("Open error = %v, want it to wrap %v", err, closeErr)
 	}
-	if len(calls) != 1 {
-		t.Fatalf("expected only luksClose to be attempted, got %d calls: %+v", len(calls), calls)
+	if len(calls) != 2 {
+		t.Fatalf("expected only settle and luksClose, got %d calls: %+v", len(calls), calls)
 	}
-	assertCall(t, &recorder{calls: calls}, 0, "cryptsetup", "luksClose", mapper)
+	rec := &recorder{calls: calls}
+	assertCall(t, rec, 0, "udevadm", "settle")
+	assertCall(t, rec, 1, "cryptsetup", "luksClose", mapper)
 }
 
 func TestClose(t *testing.T) {
@@ -191,10 +197,182 @@ func TestClose(t *testing.T) {
 	if err := Close(context.Background(), rec.runner(), "firn-root"); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if len(rec.calls) != 1 {
-		t.Fatalf("expected 1 call, got %d: %+v", len(rec.calls), rec.calls)
+	if len(rec.calls) != 2 {
+		t.Fatalf("expected 2 calls, got %d: %+v", len(rec.calls), rec.calls)
 	}
-	assertCall(t, rec, 0, "cryptsetup", "luksClose", "firn-root")
+	assertCall(t, rec, 0, "udevadm", "settle")
+	assertCall(t, rec, 1, "cryptsetup", "luksClose", "firn-root")
+}
+
+type closeExitError int
+
+func (e closeExitError) Error() string { return fmt.Sprintf("exit status %d", e) }
+func (e closeExitError) ExitCode() int { return int(e) }
+
+type closeRecorder struct {
+	recorder
+	closeErrors []error
+	settleErr   error
+	closeCalls  int
+	sleeps      []time.Duration
+}
+
+func (rec *closeRecorder) runner(t *testing.T) *runner.Runner {
+	t.Helper()
+	return runner.NewFake(func(_ context.Context, name string, args ...string) ([]byte, error) {
+		rec.calls = append(rec.calls, call{name: name, args: args})
+		switch {
+		case name == "udevadm" && slices.Equal(args, []string{"settle"}):
+			return nil, rec.settleErr
+		case name == "cryptsetup" && slices.Equal(args, []string{"luksClose", "firn-root"}):
+			attempt := rec.closeCalls
+			rec.closeCalls++
+			if attempt < len(rec.closeErrors) {
+				return nil, rec.closeErrors[attempt]
+			}
+			return nil, nil
+		default:
+			t.Fatalf("unexpected command: %s %v", name, args)
+			return nil, nil
+		}
+	}, nil).WithSleep(func(d time.Duration) { rec.sleeps = append(rec.sleeps, d) })
+}
+
+func (rec *closeRecorder) assertAttempts(t *testing.T, want int, sleeps ...time.Duration) {
+	t.Helper()
+	if rec.closeCalls != want {
+		t.Errorf("luksClose called %d times, want %d", rec.closeCalls, want)
+	}
+	if !slices.Equal(rec.sleeps, sleeps) {
+		t.Errorf("sleeps = %v, want %v", rec.sleeps, sleeps)
+	}
+}
+
+func TestCloseRetriesBusyThenSucceeds(t *testing.T) {
+	busy := fmt.Errorf("cryptsetup: %w", closeExitError(5))
+	rec := &closeRecorder{closeErrors: []error{busy, busy}}
+	err := Close(t.Context(), rec.runner(t), "firn-root")
+	rec.assertAttempts(t, 3, time.Second, time.Second)
+	if err != nil {
+		t.Errorf("Close: %v, want success", err)
+	}
+}
+
+func restoreDiagnosticSeams(t *testing.T) {
+	t.Helper()
+	oldEval, oldReadDir, oldReadFile := evalSymlinks, readDir, readFile
+	t.Cleanup(func() { evalSymlinks, readDir, readFile = oldEval, oldReadDir, oldReadFile })
+}
+
+func TestCloseBusyFiveTimesNamesHolders(t *testing.T) {
+	restoreDiagnosticSeams(t)
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "dm-7"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	evalSymlinks = func(path string) (string, error) {
+		if path != "/dev/mapper/firn-root" {
+			t.Errorf("resolve %q, want /dev/mapper/firn-root", path)
+		}
+		return "/dev/dm-3", nil
+	}
+	readDir = func(path string) ([]os.DirEntry, error) {
+		if path != "/sys/block/dm-3/holders" {
+			t.Errorf("read dir %q, want /sys/block/dm-3/holders", path)
+		}
+		return os.ReadDir(dir)
+	}
+	const matching = "31 28 253:3 / /mnt rw - btrfs /dev/mapper/firn-root rw"
+	const nearMatch = "32 28 253:30 / /other rw - btrfs /dev/dm-30 rw"
+	const unrelated = "33 28 8:1 / /boot rw - ext4 /dev/sda1 rw"
+	readFile = func(path string) ([]byte, error) {
+		if path != "/proc/self/mountinfo" {
+			t.Errorf("read %q, want /proc/self/mountinfo", path)
+		}
+		return []byte(" " + matching + " \n" + nearMatch + "\n" + unrelated + "\n"), nil
+	}
+
+	busy := closeExitError(5)
+	last := fmt.Errorf("last attempt: %w", busy)
+	rec := &closeRecorder{closeErrors: []error{busy, busy, busy, busy, last}}
+	err := Close(t.Context(), rec.runner(t), "firn-root")
+	rec.assertAttempts(t, 5, time.Second, time.Second, time.Second, time.Second)
+	want := "luks: close firn-root: still in use after 5 tries (holders: dm-7; mounts: " + matching + "): " + last.Error()
+	if err == nil || err.Error() != want {
+		t.Errorf("Close error = %v, want %q", err, want)
+	}
+	var exitErr closeExitError
+	if !errors.Is(err, last) || !errors.As(err, &exitErr) || exitErr.ExitCode() != 5 {
+		t.Errorf("Close error = %v, want the last attempt's exit-5 error", err)
+	}
+}
+
+func TestCloseBusyHoldersUnknown(t *testing.T) {
+	restoreDiagnosticSeams(t)
+	evalSymlinks = func(string) (string, error) { return "", os.ErrNotExist }
+	readDir = func(string) ([]os.DirEntry, error) { return nil, os.ErrNotExist }
+	readFile = func(string) ([]byte, error) { return nil, os.ErrNotExist }
+	busy := closeExitError(5)
+	rec := &closeRecorder{closeErrors: []error{busy, busy, busy, busy, busy}}
+	err := Close(t.Context(), rec.runner(t), "firn-root")
+	if err == nil || !strings.Contains(err.Error(), "holders: unknown; mounts: unknown") {
+		t.Errorf("Close error = %v, want unknown holders and mounts", err)
+	}
+}
+
+func TestCloseOtherExitFailsAtOnce(t *testing.T) {
+	failure := closeExitError(1)
+	rec := &closeRecorder{closeErrors: []error{failure}}
+	err := Close(t.Context(), rec.runner(t), "firn-root")
+	rec.assertAttempts(t, 1)
+	if !errors.Is(err, failure) || err.Error() != "luks: close firn-root: exit status 1" {
+		t.Errorf("Close error = %v, want wrapped exit status 1", err)
+	}
+	if len(rec.calls) != 2 {
+		t.Fatalf("expected settle and one luksClose, got %d calls: %+v", len(rec.calls), rec.calls)
+	}
+	assertCall(t, &rec.recorder, 0, "udevadm", "settle")
+	assertCall(t, &rec.recorder, 1, "cryptsetup", "luksClose", "firn-root")
+}
+
+func TestCloseSettlesBeforeEachTry(t *testing.T) {
+	busy := closeExitError(5)
+	rec := &closeRecorder{closeErrors: []error{busy, busy}}
+	if err := Close(t.Context(), rec.runner(t), "firn-root"); err != nil {
+		t.Errorf("Close: %v", err)
+	}
+	if len(rec.calls) != 6 {
+		t.Fatalf("expected 6 calls, got %d: %+v", len(rec.calls), rec.calls)
+	}
+	for i := 0; i < 6; i += 2 {
+		assertCall(t, &rec.recorder, i, "udevadm", "settle")
+		assertCall(t, &rec.recorder, i+1, "cryptsetup", "luksClose", "firn-root")
+	}
+}
+
+func TestCloseIgnoresSettleError(t *testing.T) {
+	rec := &closeRecorder{settleErr: errors.New("udev did not settle")}
+	if err := Close(t.Context(), rec.runner(t), "firn-root"); err != nil {
+		t.Errorf("Close: %v, want success despite settle error", err)
+	}
+	rec.assertAttempts(t, 1)
+}
+
+func TestCloseStopsRetryAfterCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	rec := &closeRecorder{closeErrors: []error{closeExitError(5)}}
+	r := rec.runner(t).WithSleep(func(d time.Duration) {
+		rec.sleeps = append(rec.sleeps, d)
+		cancel()
+	})
+	if err := Close(ctx, r, "firn-root"); !errors.Is(err, context.Canceled) {
+		t.Errorf("Close error = %v, want it to wrap context cancellation", err)
+	}
+	rec.assertAttempts(t, 1, time.Second)
+	if len(rec.calls) != 2 {
+		t.Errorf("expected no commands after cancellation, got %v", rec.calls)
+	}
 }
 
 func TestFormatErrorPropagation(t *testing.T) {

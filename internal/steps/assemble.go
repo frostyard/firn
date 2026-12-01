@@ -35,7 +35,7 @@ func bootcSteps(r *recipe.Recipe) []pipeline.Step {
 	}
 	if encrypted {
 		steps = append(steps, pipeline.Step{Name: "luks-format", Weight: 3, Destructive: true,
-			Tools: []string{"cryptsetup"}, Run: runLuksFormat})
+			Tools: []string{"cryptsetup", "udevadm"}, Run: runLuksFormat})
 	}
 	steps = append(steps,
 		pipeline.Step{Name: "format-root", Weight: 4, Destructive: true,

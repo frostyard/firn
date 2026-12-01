@@ -195,6 +195,23 @@ The port includes lower-level ZFS partitioning and formatting helpers, but
 recipe schema v2 rejects ZFS because the end-to-end bootable install path is
 not implemented.
 
+**Retagging the root** (`retag-root`, systemd-boot layouts): `bootc install`
+boots through gpt-auto discovery, which needs the root partition to carry the
+DPS root type GUID, for an encrypted root too. Retyping needs the partition
+free for the GPT re-read, so the step unmounts the target tree, closes the
+LUKS mapper on the encrypted path, retypes the partition, reopens the mapper
+under the same name (`firn-root`, so `RootDev` still resolves) and mounts the
+tree again. Every LUKS close (this one, the stale-mapper close in
+`luks.Open` and the `luks-format` cleanup defer) goes through `luks.Close`:
+it runs `udevadm settle` before each `cryptsetup luksClose`, and on exit
+status 5 (device still in use) it tries again, 5 tries in total, 1 s apart.
+A short-lived holder after the unmount (a udev probe, a btrfs worker) made a
+single close fail ([#177](https://github.com/frostyard/firn/issues/177)).
+Any other exit status fails at once. After the 5th busy failure, the error
+names the holders: the entries of `/sys/block/dm-N/holders` and the
+`/proc/self/mountinfo` lines that name the mapper (`unknown` when a read
+fails).
+
 **Installing from the all-in-RAM ISO** ([ADR-0012](../adr/0012-bootc-install-from-ram-installer.md)):
 the single installer ISO ([ADR-0010](../adr/0010-single-installer-iso-in-snosi.md))
 boots entirely into RAM, so `/var/lib/containers`, `/var/tmp`, and the
