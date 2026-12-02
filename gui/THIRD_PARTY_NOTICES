@@ -330,14 +330,16 @@ Copyright (c) the frostui authors, under the MIT license (LICENSE).
 
 The SVG files in icons/ are icons of Lucide (https://lucide.dev), taken from
 the icon data of the lucide-react package, version 1.52.0, and written as
-plain SVG files with their upstream names. Lucide is under the ISC license,
+plain SVG files with their upstream names, except cpu.svg, copied unchanged
+from the Lucide 1.52.0 source. Lucide is under the ISC license,
 and the icons Lucide derived from Feather are also under the MIT license;
 icons/LICENSE holds both, as Lucide publishes them.
 
 The fonts in fonts/ are Inter (https://rsms.me/inter/), version 4.001,
 copyright 2016 The Inter Project Authors, taken unchanged from Debian's
 fonts-inter-variable 4.1+ds-1. Inter is under the SIL Open Font License,
-Version 1.1, which fonts/OFL.txt holds.
+Version 1.1, which fonts/OFL.txt holds. workspaceui/fonts/ holds a copy of
+InterVariable.ttf, unchanged, with the license in workspaceui/fonts/OFL.txt.
 
 ==============================================================================
 github.com/frostyard/frostui/fonts/OFL.txt
