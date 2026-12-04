@@ -95,15 +95,17 @@ below runs on the pins in [`mise.toml`](mise.toml):
 
 ```sh
 mise install   # Go, golangci-lint and Node, pinned and verified
-make ci        # the whole local gate: every check CI runs on a pull request
+make ci        # the whole local gate: every local check CI runs on a pull request
 make ci-core   # the same gate for the root module only (no GUI, no Pango/Cairo)
 make gui-check # the gui/ module's own gate
 ```
 
 `make ci` is an aggregate of `make ci-core`, `make gui-check` and
 `make e2e-harness-syntax`, the 3 targets that `.github/workflows/ci.yml`
-runs as its own jobs, so 1 local command covers the whole pull-request
-gate. `make gui-check` needs Pango and Cairo installed, and so does
+runs as its own jobs, so 1 local command runs every local check of the
+pull-request gate. The checks that need credentials or network access stay
+in CI: the `Security Scan` job's vulnerability database and the Codecov
+upload. `make gui-check` needs Pango and Cairo installed, and so does
 `make ci`: without them the text engine falls back to a stub that draws
 nothing and the tests pass without real layout. `make e2e-harness-syntax`
 only parses the root/KVM E2E harnesses with `bash -n`; it never runs one.

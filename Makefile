@@ -241,11 +241,11 @@ e2e-bootc-secure:
 e2e-tui:
 	sudo test/e2e-tui.sh
 
-# The harnesses above need root, KVM and a VM, so hosted CI cannot run them;
-# they are also the only shell this repository embeds. `bash -n` parses each
-# one without running it, 1 recipe line per file, so a syntax error fails this
-# target and names the file it parsed. The hosted `E2E Harness Syntax` job
-# calls this same target, and `make ci` is an aggregate that includes it.
+# The harnesses above need root, KVM and a VM, so hosted CI cannot run them.
+# `bash -n` parses each one without running it, 1 recipe line per file, so a
+# syntax error fails this target and names the file it parsed. The hosted
+# `E2E Harness Syntax` job calls this same target, and `make ci` is an
+# aggregate that includes it.
 
 ## e2e-harness-syntax: Parse the E2E harnesses with bash -n (never runs them)
 e2e-harness-syntax:
