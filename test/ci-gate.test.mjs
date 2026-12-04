@@ -11,12 +11,12 @@
 // file, batched the 3 into 1 command or lost an exit status would otherwise
 // pass the required `E2E Harness Syntax` check.
 //
-// Every behavioural case runs the real Makefile in a scratch copy whose 3
-// harness paths hold harmless synthetic scripts, never the checkout's
+// Every case that runs a target runs the real Makefile in a scratch copy
+// whose 3 harness paths hold harmless synthetic scripts, never the checkout's
 // installer harnesses: a regression that executed a harness would then only
 // touch fixtures, and the case fails because a fixture marker appeared. The
-// production harnesses are parsed for real by `make e2e-harness-syntax`, which
-// `make ci` runs, and by the valid-syntax case here.
+// production harnesses are parsed without executing anything (a direct
+// `bash -n` here, `make e2e-harness-syntax` inside `make ci`).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -81,15 +81,17 @@ function fixtureMarkers(markers) {
   return existsSync(markers) ? readdirSync(markers).sort() : [];
 }
 
-test("the live target parses the production harnesses and runs none of them", () => {
-  // The checkout's own files, syntax-checked for real (the proof the fixtures
-  // stand in for); nothing writes outside the build cache.
-  const result = spawnSync(make, ["--no-print-directory", "-C", root, "e2e-harness-syntax"], {
-    encoding: "utf8",
-  });
-  assert.equal(result.status, 0, `make e2e-harness-syntax failed:\n${result.stdout}${result.stderr}`);
-  assert.match(result.stdout, /bash -n test\/e2e-bootc-secure\.sh/);
-  assert.match(result.stdout, /bash -n test\/e2e-tui\.sh/);
+test("the production harnesses parse with bash -n", () => {
+  // Parsed directly, never through the Makefile target: a regression that made
+  // that target execute a harness would otherwise start a real installer
+  // script here, before the synthetic-fixture cases run. `bash -n` only
+  // parses, so this proof cannot run anything; the target itself is exercised
+  // in scratch by the fixture cases below, and `make ci` parses these files
+  // when it runs the target for real.
+  for (const file of harnesses) {
+    const result = spawnSync("bash", ["-n", join(root, file)], { encoding: "utf8" });
+    assert.equal(result.status, 0, `${file} does not parse:\n${result.stderr}`);
+  }
 });
 
 test("the target makes 1 bash -n call per harness and starts no fixture", () => {
