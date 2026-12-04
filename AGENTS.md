@@ -48,19 +48,27 @@ removed. -->
 
 - Run `make check` (fmt + lint + test) before calling any change done —
   the frostyard house gate (ADR-0011; exemplar: frostyard/updex). CI
-  runs `make ci`, which adds coverage, the race detector, and cross-arch
-  builds to `make verify`, the credential-free, non-mutating gate a
-  read-only reviewer runs instead (tidy diff, the `THIRD_PARTY_NOTICES`
-  check, `gofmt -l`, the pinned golangci-lint, `go vet`, `go test`);
-  `make lint` fails naming `mise install` when golangci-lint is absent
-  (core ADR-0043). Run `mise install` once to provision the pinned
-  golangci-lint (and Go) from
+  runs `make ci`, the 1 local gate (core ADR-0083): it aggregates
+  `ci-core` (the root module: `make verify`, the credential-free,
+  non-mutating gate a read-only reviewer runs instead — tidy diff, the
+  `THIRD_PARTY_NOTICES` check, `gofmt -l`, the pinned golangci-lint,
+  `go vet`, `go test` — plus coverage, the race detector, cross-arch
+  builds, and with `BASE=<ref>` the corrections records check),
+  `gui-check`, and `e2e-harness-syntax` (a `bash -n` parse of each
+  `test/e2e-*.sh` harness; it never runs one). `make ci` is
+  prerequisites-only, and each of the 3 targets is a job of `ci.yml`,
+  so CI runs every part of `make ci` and no lint or format check
+  outside it (core ADR-0073, ADR-0083). Because `gui-check` is in it,
+  `make ci` needs Pango and Cairo installed; `make ci-core` is the
+  root-only gate. `make lint` fails naming `mise install` when
+  golangci-lint is absent (core ADR-0043). Run `mise install` once to
+  provision the pinned golangci-lint (and Go) from
   [`mise.toml`](mise.toml)/[`mise.lock`](mise.lock) before any target.
 - `make vuln` scans both the root and `gui/` modules with the govulncheck
   pinned in `mise.toml`/`mise.lock`; the CI `Security Scan` job runs it too.
   It requires network access, so it stays outside `verify`, `check` and `ci`.
   A missing govulncheck fails with a `mise install` hint.
-- `make verify` (so also `make check` and `make ci`) runs the template gate
+- `make verify` (so also `make check`, `make ci-core` and `make ci`) runs the template gate
   first: `node scripts/check-template.mjs` (agent symlinks, every doc under
   `docs/` indexed in `docs/README.md`, `.github/risk-paths.json`,
   `.memory/corrections/`, 2 hash-pinned core copies) and
@@ -88,7 +96,8 @@ removed. -->
   scans both modules): changes under `gui/` also
   run `make gui-check` (tidy diff, the `gui/THIRD_PARTY_NOTICES` check,
   gofmt, the pinned golangci-lint, vet, tests), which CI's `gui` job runs
-  with Go from `gui/go.mod`. Install Pango and Cairo first: without them
+  with Go from `gui/go.mod` and which is a prerequisite of `make ci`.
+  Install Pango and Cairo first (so before `make ci` too): without them
   mygo's text engine falls back to a stub that draws no text and the
   tests pass without real layout. Its field validation calls
   `recipe.Validate` on an assembled recipe

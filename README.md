@@ -95,13 +95,19 @@ below runs on the pins in [`mise.toml`](mise.toml):
 
 ```sh
 mise install   # Go, golangci-lint and Node, pinned and verified
-make ci        # the credential-free gate that CI runs
+make ci        # the whole local gate: every check CI runs on a pull request
+make ci-core   # the same gate for the root module only (no GUI, no Pango/Cairo)
 make gui-check # the gui/ module's own gate
 ```
 
-`make gui-check` needs Pango and Cairo installed: without them the text
-engine falls back to a stub that draws nothing and the tests pass without real
-layout. [AGENTS.md](AGENTS.md) holds the rules, and
+`make ci` is an aggregate of `make ci-core`, `make gui-check` and
+`make e2e-harness-syntax`, the 3 targets that `.github/workflows/ci.yml`
+runs as its own jobs, so 1 local command covers the whole pull-request
+gate. `make gui-check` needs Pango and Cairo installed, and so does
+`make ci`: without them the text engine falls back to a stub that draws
+nothing and the tests pass without real layout. `make e2e-harness-syntax`
+only parses the root/KVM E2E harnesses with `bash -n`; it never runs one.
+[AGENTS.md](AGENTS.md) holds the rules, and
 [the architecture](docs/design/architecture.md) shows how the parts fit.
 
 ## Where to go next

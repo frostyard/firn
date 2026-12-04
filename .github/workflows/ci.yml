@@ -47,16 +47,19 @@ jobs:
           install_args: golangci-lint node
           cache: true
 
-      # make ci is the credential-free gate (core ADR-0043/ADR-0022): verify
-      # (the template gate, then tidy diff, gofmt, lint, vet, tests) plus
-      # coverage, the race detector, and cross-arch builds, replacing the
-      # lint/verify/race/build jobs this workflow ran individually before.
+      # The root module's gate is the `ci-core` target (core ADR-0043/ADR-0022):
+      # verify (the template gate, then tidy diff, gofmt, lint, vet, tests) plus
+      # coverage, the race detector, and cross-arch builds. `make ci` is the
+      # aggregate of this target, `make gui-check` and
+      # `make e2e-harness-syntax`; each of the 3 runs in its own job here, so a
+      # failure names the target that failed (core ADR-0073) and a developer
+      # runs all of them with 1 command (core ADR-0083).
       # BASE, the pull request's base commit, also turns on the corrections
       # records check: no record under .memory/corrections/ removed or renamed,
       # only an empty promoted_to filled, and the old corrections file does not
       # come back (core ADR-0018, ADR-0081).
       - name: Run canonical gate
-        run: make ci BASE="$BASE"
+        run: make ci-core BASE="$BASE"
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
 
@@ -102,7 +105,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangocairo-1.0-0 libcairo2
 
       # make gui-check is gui/'s gate: tidy diff, gofmt, golangci-lint, vet,
-      # tests. `make ci` above stays the root module's gate.
+      # tests. It is a prerequisite of `make ci` (which also runs the root
+      # module's ci-core and the harness syntax check), so a developer runs the
+      # same target here and locally.
       - name: Run gui/ gate
         run: make gui-check
 
@@ -187,6 +192,8 @@ jobs:
           persist-credentials: false
 
       # firn: root-requiring E2E harnesses live in test/e2e-*.sh and run
-      # outside hosted CI (KVM required). This job only checks shell syntax.
+      # outside hosted CI (KVM required). This job only parses them: the
+      # `e2e-harness-syntax` target runs `bash -n` on each file, 1 per recipe
+      # line, and is a prerequisite of `make ci` too.
       - name: Check E2E harness syntax
-        run: bash -n test/e2e-bootc-secure.sh test/e2e-bootc.sh test/e2e-tui.sh
+        run: make e2e-harness-syntax
