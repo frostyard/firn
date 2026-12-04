@@ -24,12 +24,16 @@ make build
 | --- | --- |
 | `make verify` | Non-mutating, credential-free gate: template checks, module tidy diff, third-party notices check, formatting check, pinned lint, vet and tests. |
 | `make check` | Formatting, lint, tests and the template gate; formatting can update source files. |
-| `make ci` | Verify plus coverage, the race detector and cross-architecture CLI builds. With `BASE=<ref>`, also checks the corrections records against the base (no record removed or renamed). |
+| `make ci` | The whole local gate: the 3 targets `.github/workflows/ci.yml` runs as its own jobs — `ci-core` (verify, plus coverage, the race detector and cross-architecture CLI builds; with `BASE=<ref>` also the corrections records check), `gui-check`, and `e2e-harness-syntax`. Needs Pango and Cairo for the GUI tests. |
+| `make ci-core` | The root module only: verify plus coverage, the race detector and cross-architecture CLI builds. With `BASE=<ref>`, also checks the corrections records against the base (no record removed or renamed). |
+| `make e2e-harness-syntax` | Parses each `test/e2e-*.sh` harness with `bash -n`. Syntax only: no harness command runs, so no root, KVM or VM is needed. |
 
 ```sh
 make verify
 make ci
 ```
+
+`make ci` runs the graphical installer's gate too, so install Pango and Cairo first (see [Build the graphical installer](#build-the-graphical-installer)); without them the GUI tests fall back to a text stub that draws nothing. The root/KVM E2E harnesses are only parsed locally (`make e2e-harness-syntax`); hosted CI parses them in the `E2E Harness Syntax` job with the same target.
 
 The packages and archives ship `THIRD_PARTY_NOTICES` and `gui/THIRD_PARTY_NOTICES`, the license and notice texts of the Go modules compiled into each binary. After a Go dependency change, regenerate them and commit the result; never hand-edit them:
 
@@ -37,7 +41,7 @@ The packages and archives ship `THIRD_PARTY_NOTICES` and `gui/THIRD_PARTY_NOTICE
 make notices
 ```
 
-The root targets do not enter the nested GUI module. Root/KVM end-to-end harnesses are separate from these checks and require their documented isolated environments. Read the repository's [AGENTS.md](https://github.com/frostyard/firn/blob/main/AGENTS.md) before using them.
+The root targets other than `make ci` do not enter the nested GUI module (`make ci` includes `gui-check`). Root/KVM end-to-end harnesses are separate from these checks and require their documented isolated environments; their syntax is parsed by `make e2e-harness-syntax`, which never runs them. Read the repository's [AGENTS.md](https://github.com/frostyard/firn/blob/main/AGENTS.md) before using them.
 
 ## Build the graphical installer
 

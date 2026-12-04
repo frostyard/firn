@@ -1,4 +1,4 @@
-.PHONY: all build clean fmt lint lint-version-check vuln verify verify-template ci test install help site site-serve notices
+.PHONY: all build clean fmt lint lint-version-check vuln verify verify-template ci ci-core e2e-harness-syntax test install help site site-serve notices
 
 # Build variables
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
@@ -128,20 +128,31 @@ verify:
 ## check: Run fmt, lint, test, and the template gate
 check: fmt lint test verify-template
 
-## ci: Credential-free gate mirroring CI's jobs (core ADR-0043/ADR-0022): verify, plus coverage, the race detector, cross-arch builds, and with BASE the corrections records check
-ci:
+## ci-core: Credential-free gate of the root module (core ADR-0043/ADR-0022): verify, plus coverage, the race detector, cross-arch builds, and with BASE the corrections records check
+ci-core:
 	@$(MAKE) --no-print-directory verify
-	@if [ -n "$(BASE)" ]; then echo "==> ci: corrections records vs $(BASE)"; node scripts/check-corrections.mjs --base "$(BASE)"; fi
-	@echo "==> ci: coverage"
+	@if [ -n "$(BASE)" ]; then echo "==> ci-core: corrections records vs $(BASE)"; node scripts/check-corrections.mjs --base "$(BASE)"; fi
+	@echo "==> ci-core: coverage"
 	$(GO) test -coverprofile=coverage.out ./...
-	@echo "==> ci: race detector"
+	@echo "==> ci-core: race detector"
 	$(GO) test -race -short ./internal/...
-	@echo "==> ci: cross-arch build"
+	@echo "==> ci-core: cross-arch build"
 	@for goarch in amd64 arm64; do \
 		echo "GOOS=linux GOARCH=$$goarch make build"; \
 		GOOS=linux GOARCH=$$goarch $(MAKE) --no-print-directory build || exit 1; \
 	done
-	@echo "==> ci passed"
+	@echo "==> ci-core passed"
+
+# ci is the 1 local gate (core ADR-0083): it aggregates the target of each CI
+# job that runs a check, so `make ci` and .github/workflows/ci.yml cannot
+# drift (core ADR-0073: each prerequisite below is a `run: make <target>` of
+# that workflow). It stays prerequisites-only: a recipe command here would
+# have to be a `run:` command of the workflow too. gui-check needs Pango and
+# Cairo, and this aggregate runs it, so `make ci` needs them as well (see the
+# gui/ section below).
+
+## ci: Run the whole local gate: the root module (ci-core), the graphical installer (gui-check) and the E2E harness syntax check
+ci: ci-core gui-check e2e-harness-syntax
 
 # ---------------------------------------------------------------------------
 # The graphical installer is a nested Go module (gui/, ADR-0021) on its own
@@ -229,3 +240,15 @@ e2e-bootc-secure:
 ## e2e-tui: Nested-VM bootc TUI E2E (root, QEMU/OVMF)
 e2e-tui:
 	sudo test/e2e-tui.sh
+
+# The harnesses above need root, KVM and a VM, so hosted CI cannot run them.
+# `bash -n` parses each one without running it, 1 recipe line per file, so a
+# syntax error fails this target and names the file it parsed. The hosted
+# `E2E Harness Syntax` job calls this same target, and `make ci` is an
+# aggregate that includes it.
+
+## e2e-harness-syntax: Parse the E2E harnesses with bash -n (never runs them)
+e2e-harness-syntax:
+	bash -n test/e2e-bootc-secure.sh
+	bash -n test/e2e-bootc.sh
+	bash -n test/e2e-tui.sh
