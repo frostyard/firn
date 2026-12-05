@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -256,6 +257,32 @@ func TestCloseRetriesBusyThenSucceeds(t *testing.T) {
 	if err != nil {
 		t.Errorf("Close: %v, want success", err)
 	}
+}
+
+// TestCloseRealBusyExitRetries pins the busy detection to the error wrap a real
+// failed process produces: runner.New wraps the *exec.ExitError in
+// fmt.Errorf("%s: %w ..."), so Close must still see exit status 5 through it.
+// Only sh runs for real; Close itself uses the fake runner below, so no
+// cryptsetup, udevadm, sleep or disk access happens.
+func TestCloseRealBusyExitRetries(t *testing.T) {
+	_, err := runner.New().Run(t.Context(), "sh", "-c", "exit 5")
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 5 {
+		t.Fatalf("runner.New().Run(sh -c 'exit 5') error = %v, want a wrapped *exec.ExitError with exit status 5", err)
+	}
+
+	rec := &closeRecorder{closeErrors: []error{err}}
+	if err := Close(t.Context(), rec.runner(t), "firn-root"); err != nil {
+		t.Errorf("Close: %v, want success after the retry", err)
+	}
+	rec.assertAttempts(t, 2, time.Second)
+	if len(rec.calls) != 4 {
+		t.Fatalf("expected settle and luksClose twice, got %d calls: %+v", len(rec.calls), rec.calls)
+	}
+	assertCall(t, &rec.recorder, 0, "udevadm", "settle")
+	assertCall(t, &rec.recorder, 1, "cryptsetup", "luksClose", "firn-root")
+	assertCall(t, &rec.recorder, 2, "udevadm", "settle")
+	assertCall(t, &rec.recorder, 3, "cryptsetup", "luksClose", "firn-root")
 }
 
 func restoreDiagnosticSeams(t *testing.T) {
