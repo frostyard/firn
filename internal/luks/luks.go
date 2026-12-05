@@ -21,7 +21,10 @@ const (
 	closeTries    = 5
 )
 
-// stat is a test seam for probing /dev/mapper nodes.
+// stat is a test seam for probing /dev/mapper nodes. Tests replace it and
+// restore the original in t.Cleanup, so this package's tests must stay serial:
+// a t.Parallel test could observe another test's seam or run after its cleanup
+// restored the real one. The same holds for the seams in holders.go.
 var stat = os.Stat
 
 // MapperPath returns the /dev/mapper/ device path for a mapper name.
