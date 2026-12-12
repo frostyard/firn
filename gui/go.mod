@@ -3,7 +3,7 @@ module github.com/frostyard/firn/gui
 // The graphical installer is a nested module (ADR-0021): mygo needs Go
 // 1.27.3 or later, while the root module keeps its own toolchain pin. The
 // replace makes firn's internal packages importable from this tree.
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/egoist/mygo v0.10.0

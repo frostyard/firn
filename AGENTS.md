@@ -91,7 +91,7 @@ removed. -->
   file under `.memory/corrections/` (name `<date>-pr-<N>-<words>.json`; core
   ADR-0018, ADR-0081).
 - The graphical installer is the nested Go module `gui/`
-  (`github.com/frostyard/firn/gui`, Go 1.27.4; mygo needs 1.27.3 or
+  (`github.com/frostyard/firn/gui`, Go pinned in `gui/go.mod`; mygo needs 1.27.3 or
   later; ADR-0021). Root verification targets never enter it (`make vuln`
   scans both modules): changes under `gui/` also
   run `make gui-check` (tidy diff, the `gui/THIRD_PARTY_NOTICES` check,

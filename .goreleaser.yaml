@@ -64,7 +64,7 @@ builds:
       - -s -w -X main.version={{ .Version }} -X main.commit={{ .Commit }} -X main.date={{ .CommitDate }} -X main.builtBy=goreleaser
 
   # The graphical installer is the nested module in gui/ (ADR-0021), which
-  # needs the Go of gui/go.mod (1.27.4; mygo needs Go 1.27.3 or later). The
+  # needs the Go of gui/go.mod (mygo needs Go 1.27.3 or later). The
   # workflows set up the root module's Go and actions/setup-go exports
   # GOTOOLCHAIN=local, so this build sets GOTOOLCHAIN=auto to let that go
   # fetch gui/go.mod's toolchain. mygo loads GTK, Pango and Cairo with
