@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "gui storage page (gui/internal/installer/pages.go)",
+  "correction": "A list that MyGo 1.0 rebuilds only when its key changes needs a key that covers everything the list shows: scanKey left out the partition labels each disk card lists, so a rescan that changed only labels kept the old tags. diskKey now covers every shown field, and a test changes each field in turn.",
+  "evidence": "Cross-review of the MyGo 1.0 port, part 4 (branch mygo-1.0-part/04-steps, head 21c64fe4): rescan with only partition labels changed left stale tags; part 4 head 790271ee adds the fix and scankey_test.go.",
+  "promoted_to": "gui/internal/installer/scankey_test.go"
+}
