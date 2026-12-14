@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 // Package installer is firn's graphical installer (ADR-0021): a mouse- and
 // keyboard-driven wizard drawn with mygo's native UI. Like the TUI it is a
 // recipe generator that runs firn's pipeline in-process; it adds no
@@ -17,6 +15,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/frostui"
 
@@ -78,7 +77,8 @@ var pageMeta = [pageCount]struct {
 }
 
 // app is the installer's state. The view reads it on the main thread; other
-// goroutines change it only through post.
+// goroutines change it only through post. After a change the view follows
+// rev (changed).
 type app struct {
 	be      backend
 	machine machineInfo
@@ -156,8 +156,11 @@ type app struct {
 	// application, asking OnBeforeQuit. Tests replace both.
 	quit    func()
 	quitApp func()
-	// t is the frame's theme, Frostyard or Frostyard light.
+	// t is the window's theme, Frostyard or Frostyard light.
 	t *ui.Theme
+	// rev is the state's revision, which changed bumps; tick moves on each
+	// second while an install runs.
+	rev, tick *ui.Signal[int]
 }
 
 // Run probes the machine, opens the installer window and returns when it
@@ -185,14 +188,19 @@ func (a *app) openWindow() *mygo.Window {
 		MinHeight: 640,
 		Content:   ui.View(a.view),
 	})
-	a.post = win.Update
+	a.post = func(fn func()) {
+		win.Update(func() {
+			fn()
+			a.changed()
+		})
+	}
 	a.quit = win.Close
 	// The window stays while an install runs, and while a recovery key
 	// waits to be acknowledged: it is shown once, and closing would lose it.
 	win.OnClose(func(e *mygo.CloseEvent) {
 		if !a.closeAllowed() {
 			e.PreventDefault()
-			win.Invalidate()
+			a.changed()
 		}
 	})
 	// Any other quit cancels a running install and waits for its cleanups;
@@ -200,7 +208,7 @@ func (a *app) openWindow() *mygo.Window {
 	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
 		if a.beforeQuitPrevented() {
 			e.PreventDefault()
-			win.Invalidate()
+			a.changed()
 		}
 	})
 	a.takeSignals()
@@ -214,10 +222,10 @@ func (a *app) openWindow() *mygo.Window {
 // the mounts and encrypted volumes it opened.
 func (a *app) takeSignals() {
 	var sigs []os.Signal
-	for _, s := range []os.Signal{syscall.SIGINT, syscall.SIGTERM} {
+	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM} {
 		// Keep signals the parent ignores ignored, as mygo does.
-		if !signal.Ignored(s) {
-			sigs = append(sigs, s)
+		if !signal.Ignored(sig) {
+			sigs = append(sigs, sig)
 		}
 	}
 	if len(sigs) == 0 {
@@ -313,6 +321,8 @@ func newApp(o Options) (*app, error) {
 		quit:    func() {},
 		quitApp: mygo.App.Quit,
 		kiosk:   o.Kiosk,
+		rev:     ui.NewSignal(0),
+		tick:    ui.NewSignal(0),
 	}
 	if warn != nil {
 		a.notices = append(a.notices, warn.Error())
@@ -342,9 +352,9 @@ func newApp(o Options) (*app, error) {
 		}
 	}
 	zoneinfo := m.env.ZoneinfoDir
-	s := detectSession(os.Getenv, zoneinfo, "/etc/localtime", "/etc/default/keyboard")
+	sess := detectSession(os.Getenv, zoneinfo, "/etc/localtime", "/etc/default/keyboard")
 	a.lists = loadRegionLists(zoneinfo, "/usr/share/i18n/SUPPORTED", "/usr/share/X11/xkb/rules/base.lst")
-	a.c = defaultChoices(a.catalog[0], s)
+	a.c = defaultChoices(a.catalog[0], sess)
 	return a, nil
 }
 
@@ -811,116 +821,234 @@ func (a *app) requestQuit() {
 
 // --- the view ---
 
-func (a *app) dark(c *ui.Context) bool {
-	switch a.themeMode {
-	case 1:
-		return false
-	case 2:
-		return true
+// The view is built once and follows the app's state through rev, its
+// revision: changed bumps it after every change, from a handler, a key or
+// the work a post brings back, and the parts that show state follow it.
+// The app's state stays plain Go; signals only connect it to the controls
+// that edit it (bind).
+
+// changed applies what follows from the state, revalidates it and has the
+// view follow it. Call it after changing the app's state outside a handler
+// made with act.
+func (a *app) changed() {
+	if a.c.advanced && a.machine.env.SecureBoot {
+		// firn's key enrollment stages a signed systemd-boot chain.
+		a.c.bootloader = "systemd"
 	}
-	return c.Theme().Dark
+	if a.c.disk != "" {
+		a.diskNotice = "" // the user chose again
+	}
+	a.errs = a.validate()
+	a.rev.Set(a.rev.Peek() + 1)
 }
 
-func (a *app) view(c *ui.Context) {
-	a.t = a.applyTheme(c)
-	a.errs = a.validate()
-	a.shortcuts(c)
+// act makes a handler of fn: it decides on fresh errors, and the view
+// follows what it changed.
+func (a *app) act(fn func()) func() {
+	return func() {
+		a.errs = a.validate()
+		fn()
+		a.changed()
+	}
+}
 
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Background(a.t.Background).Children(func() {
-		a.sidebar(c)
-		ui.Column(c).Grow(1).Shrink(1).Background(a.t.Background).Children(func() {
-			if a.page == pageWelcome {
-				a.welcomePage(c)
-				return
-			}
-			a.header(c)
-			ui.Scroll(c.Key(a.page)).Grow(1).Children(func() {
-				ui.Column(c).Padding(4, 40, 32).Gap(frostui.SpaceL).MaxWidth(880).AlignItems(ui.Stretch).Children(func() {
-					a.pageBody(c)
+// follow makes what fn makes again whenever the app's state changes. Keep
+// text inputs out of it: they bind their own signals (bind), and remaking
+// them on every keystroke would lose the caret and the input method's text.
+func (a *app) follow(fn func()) {
+	ui.Dynamic(func() {
+		a.rev.Get()
+		fn()
+	})
+}
+
+// shows reports cond, following the app's state: for ui.Show.
+func (a *app) shows(cond func() bool) func() bool {
+	return func() bool {
+		a.rev.Get()
+		return cond()
+	}
+}
+
+// bind connects a control to a value of the app's state: the signal it
+// returns follows get, and what the control writes to it goes through set.
+// It lasts as long as the component calling it.
+func bind[T comparable](a *app, get func() T, set func(T)) *ui.Signal[T] {
+	sig := ui.NewSignal(get())
+	ui.Watch(func() T {
+		a.rev.Get()
+		return get()
+	}, func(v, _ T) { sig.Set(v) })
+	ui.Watch(sig.Get, func(v, _ T) {
+		if v == get() {
+			return
+		}
+		set(v)
+		a.changed()
+		if now := get(); now != v {
+			sig.Set(now) // set refused or changed it
+		}
+	})
+	return sig
+}
+
+// flag binds a boolean of the app's state.
+func (a *app) flag(p *bool) *ui.Signal[bool] {
+	return bind(a, func() bool { return *p }, func(v bool) { *p = v })
+}
+
+// text binds a string of the app's state.
+func (a *app) text(p *string) *ui.Signal[string] {
+	return bind(a, func() string { return *p }, func(v string) { *p = v })
+}
+
+func (a *app) view() {
+	c := ui.Current()
+	// A chosen appearance is set before the kit adapts, so that the kit
+	// keeps it and only adds what high contrast asks for.
+	type look struct {
+		mode int
+		p    ui.Preferences
+	}
+	ui.Watch(func() look {
+		a.rev.Get()
+		return look{a.themeMode, c.Preferences()}
+	}, func(l, _ look) {
+		if l.mode == 0 {
+			return
+		}
+		p := l.p
+		p.Accent = s.Color{}
+		c.SetTheme(frostui.FrostyardTheme(l.mode == 2).WithPreferences(p))
+	})
+	frostui.Adapt()
+	ui.Watch(c.Theme, func(t, _ *ui.Theme) { a.t = t })
+	a.errs = a.validate()
+	a.shortcuts()
+	a.ticker()
+
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(s.Palette.Background)).Children(func() {
+		a.follow(a.sidebar)
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.Align(s.Stretch)).Children(func() {
+			ui.DynamicOn(func() page {
+				a.rev.Get()
+				return a.page
+			}, func(p page) {
+				if p == pageWelcome {
+					a.welcomePage()
+					return
+				}
+				a.follow(a.header)
+				ui.ScrollView().Style(s.Grow(1)).Children(func() {
+					ui.Column().Style(s.Padding(4, 40, 32), s.Gap(frostui.SpaceL), s.MaxWidth(880), s.Align(s.Stretch)).Children(func() {
+						a.pageBody(p)
+					})
 				})
+				a.follow(a.footer)
 			})
-			a.footer(c)
 		})
 	})
-	a.dialogs(c)
+	a.dialogs()
 }
 
-func (a *app) pageBody(c *ui.Context) {
-	switch a.page {
+// ticker moves the install page's elapsed time on each second while an
+// install runs.
+func (a *app) ticker() {
+	c := ui.Current()
+	var stop func()
+	var tick func()
+	tick = func() {
+		a.tick.Set(a.tick.Peek() + 1)
+		stop = nil
+		if a.installing() {
+			stop = c.After(time.Second, tick)
+		}
+	}
+	ui.Watch(a.shows(a.installing), func(on, _ bool) {
+		if stop != nil {
+			stop()
+			stop = nil
+		}
+		if on {
+			stop = c.After(time.Second, tick)
+		}
+	})
+	ui.OnCleanup(func() {
+		if stop != nil {
+			stop()
+		}
+	})
+}
+
+func (a *app) pageBody(p page) {
+	switch p {
 	case pageImage:
-		a.imagePage(c)
+		a.imagePage()
 	case pageStorage:
-		a.storagePage(c)
+		a.storagePage()
 	case pageSecurity:
-		a.securityPage(c)
+		a.securityPage()
 	case pageRegion:
-		a.regionPage(c)
+		a.regionPage()
 	case pageAccount:
-		a.accountPage(c)
+		a.accountPage()
 	case pageApps:
-		a.appsPage(c)
+		a.appsPage()
 	case pageReview:
-		a.reviewPage(c)
+		a.reviewPage()
 	case pageInstall:
-		a.installPage(c)
+		a.installPage()
 	}
 }
 
 // sidebar is the window's rail, on the kit's chrome: the brand, the steps
 // and the window's tools.
-func (a *app) sidebar(c *ui.Context) {
-	t := a.t
+func (a *app) sidebar() {
+	t := ui.Current().Theme()
 	k := frostui.ColorsOf(t)
-	ui.Column(c).Width(frostui.RailWidth).Shrink(0).Padding(frostui.SpaceL, frostui.SpaceS).Gap(2).AlignItems(ui.Stretch).
-		Background(k.Chrome).BorderWidth(0, 1, 0, 0).BorderColor(t.Border).Children(func() {
-		ui.Row(c).Gap(10).Padding(frostui.SpaceXS, 10, frostui.SpaceXL).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(36, 36).Radius(4).Center().Shrink(0).
-				LinearGradient(ui.LinearGradient{From: k.GradientFrom, To: k.GradientTo, Angle: 135}).Children(func() {
-				ui.Icon(c, logo).FontSize(22).TextColor(k.OnGradient)
+	ui.Column().Style(s.Width(frostui.RailWidth), s.NoShrink(true), s.Padding(frostui.SpaceL, frostui.SpaceS), s.Gap(2), s.Align(s.Stretch),
+		s.Background(k.Chrome), s.BorderWidth(0, 1, 0, 0), s.BorderColor(t.Border)).Children(func() {
+		ui.Row().Style(s.Gap(10), s.Padding(frostui.SpaceXS, 10, frostui.SpaceXL), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Size(36, 36), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+				gradientFill(k)).Children(func() {
+				ui.Icon(logo).Style(s.FontSize(22), s.TextColor(k.OnGradient))
 			})
-			ui.Column(c).Children(func() {
-				size := frostui.TextSize(c, 17)
-				ui.Text(c, "snosi").FontSize(size).FontWeight(720).LetterSpacing(-0.04 * size).SingleLine()
-				frostui.Caption(c, "Installer").SingleLine()
+			ui.Column().Children(func() {
+				size := frostui.TextSize(17)
+				ui.Text("snosi").Style(s.FontSize(size), s.FontWeight(720), s.LetterSpacing(-0.04*size), s.SingleLine(true))
+				frostui.Caption("Installer").Style(s.SingleLine(true))
 			})
 		})
-		frostui.Label(c, "Steps").Padding(frostui.SpaceXS, 10, 6).Role(ui.RoleHeading)
+		frostui.Label("Steps").Style(s.Padding(frostui.SpaceXS, 10, 6)).Role(ui.RoleHeading)
 		for pg := pageWelcome; pg < pageCount; pg++ {
-			a.stepItem(c, pg)
+			a.stepItem(t, pg)
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 		if a.machine.demo {
-			ui.Row(c).Gap(10).Padding(10, 12).Radius(frostui.RadiusChip).AlignItems(ui.Start).
-				Background(frostui.ToneFill(t, frostui.Warning)).Border(1, frostui.ToneLine(t, frostui.Warning)).Children(func() {
-				frostui.Icon(c, iconSparkle).TextColor(t.Warning).Shrink(0)
-				ui.Column(c).Gap(1).Shrink(1).Children(func() {
-					frostui.Strong(c, "Demo mode").TextColor(t.Warning)
-					frostui.Caption(c, "Nothing is written to disk.")
+			ui.Row().Style(s.Gap(10), s.Padding(10, 12), s.Radius(frostui.RadiusChip), s.Align(s.Start), toneFace(frostui.Warning)).Children(func() {
+				frostui.Icon(iconSparkle).Style(s.TextColor(t.Warning), s.NoShrink(true))
+				ui.Column().Style(s.Gap(1), s.Shrink(1)).Children(func() {
+					frostui.Strong("Demo mode").Style(s.TextColor(t.Warning))
+					frostui.Caption("Nothing is written to disk.")
 				})
 			})
 		}
-		ui.Row(c).Gap(frostui.SpaceXS).Padding(10, 2, 0).AlignItems(ui.Center).Children(func() {
-			if frostui.IconButton(c, iconKeyboard, "Keyboard shortcuts (F1)").Clicked() {
-				a.showHelp = true
-			}
+		ui.Row().Style(s.Gap(frostui.SpaceXS), s.Padding(10, 2, 0), s.Align(s.Center)).Children(func() {
+			frostui.IconButton(iconKeyboard, "Keyboard shortcuts (F1)").OnClick(a.act(func() { a.showHelp = true }))
 			themeIcon, themeTip := iconMoon, "Dark appearance (Ctrl+Shift+L)"
 			if t.Dark {
 				themeIcon, themeTip = iconSun, "Light appearance (Ctrl+Shift+L)"
 			}
-			if frostui.IconButton(c, themeIcon, themeTip).Clicked() {
-				a.toggleTheme()
-			}
+			frostui.IconButton(themeIcon, themeTip).OnClick(a.act(a.toggleTheme))
 			if a.kiosk && a.inst.phase == phaseIdle {
-				if frostui.IconButton(c, iconTerminal, "Use the console installer (Ctrl+Shift+T)").Clicked() {
-					a.useConsole()
-				}
+				frostui.IconButton(iconTerminal, "Use the console installer (Ctrl+Shift+T)").OnClick(a.act(a.useConsole))
 			}
-			ui.Spacer(c)
+			ui.Spacer()
 			v := a.machine.version
 			if v == "" {
 				v = "dev"
 			}
-			frostui.Caption(c, "firn "+v).SingleLine()
+			frostui.Caption("firn " + v).Style(s.SingleLine(true))
 		})
 	})
 }
@@ -936,8 +1064,7 @@ func (a *app) toggleTheme() {
 // stepItem is one step of the rail: done, current, or ahead. The current
 // step is the kit's selected row: the selected fill, an accent rule on its
 // leading edge and the selected text.
-func (a *app) stepItem(c *ui.Context, pg page) {
-	t := a.t
+func (a *app) stepItem(t *ui.Theme, pg page) {
 	k := frostui.ColorsOf(t)
 	current := pg == a.page
 	done := (pg < a.page && a.pageValid(pg)) || (pg == pageInstall && a.inst.phase == phaseDone)
@@ -946,75 +1073,67 @@ func (a *app) stepItem(c *ui.Context, pg page) {
 	// Tab skips them and they keep full contrast.
 	var row ui.Element
 	if reachable {
-		row = ui.ButtonBase(c.Key(pg)).Label(pageMeta[pg].nav).
-			Tooltip(fmt.Sprintf("Go to %s (Alt+%d)", pageMeta[pg].nav, int(pg)+1)).Cursor(ui.CursorPointer)
+		row = ui.ButtonBase().Label(pageMeta[pg].nav).
+			Tooltip(fmt.Sprintf("Go to %s (Alt+%d)", pageMeta[pg].nav, int(pg)+1)).
+			Style(s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover))).
+			OnClick(a.act(func() { a.jump(pg) }))
 	} else {
-		row = ui.Row(c.Key(pg))
+		row = ui.Row()
 	}
 	// Every row has the rule's width, so the current one does not shift.
-	row.Gap(10).Padding(7, 10).Radius(0).AlignItems(ui.Center).BorderWidth(0, 0, 0, 1).BorderColor(ui.Transparent).
-		Transition(ui.ElementTransition{Colors: true, Duration: 120 * time.Millisecond})
-	hovered := reachable && row.Hovered()
+	row = row.Key(pg).Style(s.Gap(10), s.Padding(7, 10), s.Radius(0), s.Align(s.Center), s.Justify(s.Start),
+		s.BorderWidth(0, 0, 0, 1), s.BorderColor(s.Transparent))
 	color := t.Text
 	switch {
 	case current:
-		row.Background(k.SelectedFill).BorderColor(t.Accent)
+		row = row.Style(s.Background(k.SelectedFill), s.BorderColor(t.Accent))
 		color = k.SelectedText
-	case hovered:
-		color = k.HoverText
 	case !done:
 		color = t.TextMuted
 	}
 	row.Children(func() {
-		frostui.Icon(c, pageMeta[pg].icon).TextColor(color).Shrink(0)
-		label := ui.Text(c, pageMeta[pg].nav).FontSize(frostui.TextSize(c, 13.5)).TextColor(color).Grow(1).SingleLine()
+		frostui.Icon(pageMeta[pg].icon).Style(s.TextColor(color), s.NoShrink(true))
+		label := ui.Text(pageMeta[pg].nav).Style(s.FontSize(frostui.TextSize(13.5)), s.TextColor(color), s.Grow(1), s.SingleLine(true))
 		if current {
-			label.FontWeight(600)
+			label.Style(s.FontWeight(600))
 		}
-		switch {
-		case hovered:
-			frostui.Shortcut(c, "Alt", fmt.Sprint(int(pg)+1))
-		case done:
-			frostui.Icon(c, iconCheck).TextColor(t.Success).Label("Done")
+		if done {
+			frostui.Icon(iconCheck).Style(s.TextColor(t.Success)).Label("Done")
 		}
 	})
-	if reachable && row.Clicked() {
-		a.jump(pg)
-	}
 }
 
-func (a *app) header(c *ui.Context) {
+func (a *app) header() {
 	meta := pageMeta[a.page]
-	ui.Column(c).Padding(28, 40, 18).Gap(6).MaxWidth(880).Children(func() {
+	ui.Column().Style(s.Padding(28, 40, 18), s.Gap(6), s.MaxWidth(880)).Children(func() {
 		if a.page < pageInstall {
-			frostui.Label(c, fmt.Sprintf("Step %d of %d", int(a.page), int(pageReview)))
+			frostui.Label(fmt.Sprintf("Step %d of %d", int(a.page), int(pageReview)))
 		}
 		title, subtitle := meta.title, meta.subtitle
 		if a.page == pageInstall {
 			title, subtitle = a.installHeadline()
 		}
-		frostui.Title(c, title).Role(ui.RoleHeading)
+		frostui.Title(title).Role(ui.RoleHeading)
 		if subtitle != "" {
-			frostui.Muted(c, subtitle).FontSize(frostui.TextSize(c, 13.5))
+			frostui.Muted(subtitle).Style(s.FontSize(frostui.TextSize(13.5)))
 		}
 	})
 }
 
 // footer holds the page's actions and the keyboard hints for them, on the
 // kit's chrome.
-func (a *app) footer(c *ui.Context) {
-	t := a.t
-	ui.Row(c).Padding(12, 40).Gap(10).AlignItems(ui.Center).Background(frostui.ColorsOf(t).Chrome).
-		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+func (a *app) footer() {
+	ui.Row().Style(s.Padding(12, 40), s.Gap(10), s.Align(s.Center), s.Background(themed(frostui.Chrome)),
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
 		if a.page == pageInstall {
-			a.installFooter(c)
+			a.installFooter()
 			return
 		}
-		ui.Row(c).Gap(14).Grow(1).Shrink(1).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(s.Gap(14), s.Grow(1), s.Shrink(1), s.Align(s.Center)).Children(func() {
 			hint := func(label string, combo ...string) {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					frostui.Shortcut(c, combo...)
-					frostui.Caption(c, label).SingleLine()
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					frostui.Shortcut(combo...)
+					frostui.Caption(label).Style(s.SingleLine(true))
 				})
 			}
 			hint("Back", "Alt", "←")
@@ -1022,19 +1141,13 @@ func (a *app) footer(c *ui.Context) {
 			hint("Shortcuts", "F1")
 		})
 		if msg := a.blockedHint(); msg != "" {
-			frostui.Toned(c, msg, frostui.Danger).SingleLine()
+			frostui.Toned(msg, frostui.Danger).Style(s.SingleLine(true))
 		}
-		if frostui.LabeledButton(c, iconArrowLeft, "Back", false).Clicked() {
-			a.back()
-		}
-		var next ui.Element
+		frostui.LabeledButton(iconArrowLeft, "Back", false).OnClick(a.act(a.back))
 		if a.page == pageReview {
-			next = dangerButton(c, "Install…", iconDownload).Tooltip("Erase the disk and install (Ctrl+Enter)")
+			dangerButton("Install…", iconDownload).Tooltip("Erase the disk and install (Ctrl+Enter)").OnClick(a.act(a.next))
 		} else {
-			next = gradientButton(c, "Continue", iconArrowRight).Tooltip("Continue (Alt+→ or Ctrl+Enter)")
-		}
-		if next.Clicked() {
-			a.next()
+			gradientButton("Continue", iconArrowRight).Tooltip("Continue (Alt+→ or Ctrl+Enter)").OnClick(a.act(a.next))
 		}
 	})
 }
@@ -1054,56 +1167,60 @@ func (a *app) blockedHint() string {
 	return ""
 }
 
-// shortcuts binds the window's keyboard shortcuts. Text inputs leave Alt with
-// the arrows and the function keys alone, so these work while typing.
-func (a *app) shortcuts(c *ui.Context) {
-	if c.Shortcut(0, ui.KeyF1) || c.Shortcut(ui.Ctrl, ui.KeySlash) || c.Shortcut(ui.Ctrl|ui.Shift, ui.KeySlash) {
-		a.showHelp = true
-	}
-	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyL) {
-		a.toggleTheme()
-	}
-	if !a.kiosk && c.Shortcut(ui.Ctrl, ui.KeyQ) {
-		a.requestQuit()
-	}
+// shortcuts binds the window's keyboard shortcuts, once: each decides by
+// the state when its key is pressed. Text inputs leave Alt with the arrows
+// and the function keys alone, so these work while typing.
+func (a *app) shortcuts() {
+	key := func(mods ui.Modifiers, k ui.Key, fn func()) { ui.Shortcut(mods, k, a.act(fn)) }
+	help := func() { a.showHelp = true }
+	key(0, ui.KeyF1, help)
+	key(ui.Ctrl, ui.KeySlash, help)
+	key(ui.Ctrl|ui.Shift, ui.KeySlash, help)
+	key(ui.Ctrl|ui.Shift, ui.KeyL, a.toggleTheme)
 	if a.kiosk {
-		a.kioskShortcuts(c)
+		a.kioskShortcuts(key)
+	} else {
+		key(ui.Ctrl, ui.KeyQ, a.requestQuit)
 	}
-	if a.page == pageInstall {
-		return
-	}
-	if c.Shortcut(ui.Alt, ui.KeyRight) || c.Shortcut(0, ui.KeyForward) || c.Shortcut(ui.Ctrl, ui.KeyEnter) {
-		a.next()
-	}
-	if c.Shortcut(ui.Alt, ui.KeyLeft) || c.Shortcut(0, ui.KeyBack) {
-		a.back()
-	}
-	digits := []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8}
-	for i, k := range digits {
-		if c.Shortcut(ui.Alt, k) {
-			a.jump(page(i))
+	onPages := func(fn func()) func() {
+		return func() {
+			if a.page != pageInstall {
+				fn()
+			}
 		}
 	}
-	if a.page == pageStorage && (c.Shortcut(ui.Ctrl, ui.KeyR) || c.Shortcut(0, ui.KeyF5)) {
-		a.rescan()
+	key(ui.Alt, ui.KeyRight, onPages(a.next))
+	key(0, ui.KeyForward, onPages(a.next))
+	key(ui.Ctrl, ui.KeyEnter, onPages(a.next))
+	key(ui.Alt, ui.KeyLeft, onPages(a.back))
+	key(0, ui.KeyBack, onPages(a.back))
+	digits := []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8}
+	for i, k := range digits {
+		key(ui.Alt, k, onPages(func() { a.jump(page(i)) }))
 	}
+	rescan := func() {
+		if a.page == pageStorage {
+			a.rescan()
+		}
+	}
+	key(ui.Ctrl, ui.KeyR, rescan)
+	key(0, ui.KeyF5, rescan)
 }
 
 // kioskShortcuts binds the shortcuts of kiosk mode. The console installer is
 // open to every page; restarting and powering off only to an outcome screen.
-func (a *app) kioskShortcuts(c *ui.Context) {
-	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyT) {
-		a.useConsole()
-	}
-	if !a.outcomeShown() {
-		return
-	}
-	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyR) {
-		a.reboot()
-	}
-	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyP) {
-		a.powerOff()
-	}
+func (a *app) kioskShortcuts(key func(ui.Modifiers, ui.Key, func())) {
+	key(ui.Ctrl|ui.Shift, ui.KeyT, a.useConsole)
+	key(ui.Ctrl|ui.Shift, ui.KeyR, func() {
+		if a.outcomeShown() {
+			a.reboot()
+		}
+	})
+	key(ui.Ctrl|ui.Shift, ui.KeyP, func() {
+		if a.outcomeShown() {
+			a.powerOff()
+		}
+	})
 }
 
 // outcomeShown reports whether the install page shows how the install ended.
@@ -1148,44 +1265,52 @@ var shortcutList = []frostui.ShortcutEntry{
 	{Group: "Window", Title: quitTitle, Keys: []string{"Ctrl", "Q"}},
 }
 
-func (a *app) dialogs(c *ui.Context) {
+func (a *app) dialogs() {
 	// Laid out as the kit's frostui.Info, whose open state is its own: the
 	// installer keeps showHelp, which F1 and the rail's button set.
-	ui.Modal(c, &a.showHelp, func() {
-		ui.Column(c).Width(520).Gap(frostui.SpaceM).AlignItems(ui.Stretch).Role(ui.RoleDialog).Label("Keyboard shortcuts").Children(func() {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				frostui.Icon(c, iconKeyboard).TextColor(a.t.Accent)
-				ui.Text(c, "Keyboard shortcuts").FontSize(frostui.TextSize(c, 18)).Bold().Grow(1)
-				if frostui.IconButton(c, iconClose, "Close").Clicked() {
-					a.showHelp = false
-				}
-			})
-			frostui.ShortcutsBody(helpShortcuts(a.kiosk))(c)
+	ui.Dialog(a.flag(&a.showHelp), func(panel ui.Element) {
+		panel.Style(s.Width(520), s.Gap(frostui.SpaceM), s.Align(s.Stretch)).Role(ui.RoleDialog).Label("Keyboard shortcuts")
+		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+			frostui.Icon(iconKeyboard).Style(s.TextColor(s.Palette.Accent))
+			ui.Text("Keyboard shortcuts").Style(s.FontSize(frostui.TextSize(18)), s.FontWeight(s.Bold), s.Grow(1))
+			frostui.IconButton(iconClose, "Close").OnClick(a.act(func() { a.showHelp = false }))
 		})
+		frostui.ShortcutsBody(helpShortcuts(a.kiosk))()
 	})
 
-	a.confirmDialog(c)
-	a.recoveryKeyDialog(c)
+	a.confirmDialog()
+	a.recoveryKeyDialog()
 
-	switch ui.AlertDialog(c, &a.askQuit, "Quit the installer?", "Nothing has been written to disk. Your answers will be lost.", "Keep going", "Quit") {
-	case 1:
-		a.quit()
+	lost := "Nothing has been written to disk. Your answers will be lost."
+	ui.AlertDialog(a.flag(&a.askQuit), "Quit the installer?", lost,
+		ui.AlertButton{Label: "Keep going"},
+		ui.AlertButton{Label: "Quit", OnClick: a.act(func() { a.quit() })})
+	ui.AlertDialog(a.flag(&a.askConsole), "Use the console installer?", lost,
+		ui.AlertButton{Label: "Keep going"},
+		ui.AlertButton{Label: "Use the console installer", OnClick: a.act(a.leaveForConsole)})
+	ui.AlertDialog(a.flag(&a.askCancel), "Stop the installation?", "The disk has already been changed and will not boot until you install again.",
+		ui.AlertButton{Label: "Keep installing"},
+		ui.AlertButton{Label: "Stop", OnClick: a.act(a.cancel)})
+	keyFirst := func() bool {
+		a.rev.Get()
+		return a.keyPending() && !a.installing()
 	}
-	switch ui.AlertDialog(c, &a.askConsole, "Use the console installer?", "Nothing has been written to disk. Your answers will be lost.", "Keep going", "Use the console installer") {
-	case 1:
-		a.leaveForConsole()
-	}
-	switch ui.AlertDialog(c, &a.askCancel, "Stop the installation?", "The disk has already been changed and will not boot until you install again.", "Keep installing", "Stop") {
-	case 1:
-		a.cancel()
-	}
-	if a.keyPending() && !a.installing() {
-		then := "close the installer"
-		if a.kiosk {
-			then = "restart, power off or use the console installer"
-		}
-		ui.AlertDialog(c, &a.closeDenied, "Save the recovery key first", "It is shown only once. Confirm you have stored it, then "+then+".", "OK")
-	} else {
-		ui.AlertDialog(c, &a.closeDenied, "Installation in progress", "Wait for the installation to finish, or stop it first.", "OK")
-	}
+	ui.AlertDialog(a.flag(&a.closeDenied),
+		func() string {
+			if keyFirst() {
+				return "Save the recovery key first"
+			}
+			return "Installation in progress"
+		},
+		func() string {
+			if keyFirst() {
+				then := "close the installer"
+				if a.kiosk {
+					then = "restart, power off or use the console installer"
+				}
+				return "It is shown only once. Confirm you have stored it, then " + then + "."
+			}
+			return "Wait for the installation to finish, or stop it first."
+		},
+		ui.AlertButton{Label: "OK"})
 }
