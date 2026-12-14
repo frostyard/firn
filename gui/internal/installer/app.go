@@ -139,6 +139,8 @@ type app struct {
 	showHelp    bool
 	confirmOpen bool
 	confirmText string
+	// confirmDisk is diskKey of the disk the open confirmation names.
+	confirmDisk string
 	askQuit     bool
 	askConsole  bool
 	askCancel   bool
@@ -460,6 +462,14 @@ func (a *app) rescan() {
 // disk. When the chosen disk is gone or refused, the choice is cleared with
 // a notice, so the user picks the target again.
 func (a *app) setDisks(disks []diskInfo, err error) {
+	// The confirmation names one disk. A scan that drops it or puts another
+	// disk at its path closes the confirmation and forgets the typed path,
+	// so the path never confirms a disk the dialog did not show.
+	defer func() {
+		if a.confirmOpen && !a.confirmedDiskUnchanged() {
+			a.closeConfirm()
+		}
+	}()
 	a.disksLoading = false
 	a.disks, a.disksErr = disks, ""
 	if err != nil {
@@ -645,8 +655,26 @@ func (a *app) openConfirm() {
 	if a.reviewed == nil || len(a.errs.onPage(pageReview)) > 0 {
 		return
 	}
+	d, ok := a.chosenDisk()
+	if !ok {
+		return
+	}
 	a.confirmText = ""
+	a.confirmDisk = diskKey(d)
 	a.confirmOpen = true
+}
+
+// confirmedDiskUnchanged reports whether the chosen disk is still the one
+// the confirmation was opened for.
+func (a *app) confirmedDiskUnchanged() bool {
+	d, ok := a.chosenDisk()
+	return ok && a.confirmDisk != "" && diskKey(d) == a.confirmDisk
+}
+
+func (a *app) closeConfirm() {
+	a.confirmOpen = false
+	a.confirmText = ""
+	a.confirmDisk = ""
 }
 
 // --- install ---

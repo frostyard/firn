@@ -268,14 +268,16 @@ func (a *app) kioskFooter() {
 // confirmDialog is the typed confirmation: the user must type the exact
 // disk path, the rule headless installs enforce with --confirm. Both ways to
 // go on, Enter in the field and the button, check the typed text again as
-// they run, so a disabled button is never the only guard.
+// they run, so a disabled button is never the only guard. They also check
+// that the disk at that path is still the one the dialog was opened for; a
+// scan that changes it closes the dialog (setDisks).
 func (a *app) confirmDialog() {
 	typed := a.text(&a.confirmText)
 	// confirmed takes what the field holds and reports whether it names the
-	// chosen disk while the dialog is open.
+	// chosen disk while the dialog is open, and that disk is unchanged.
 	confirmed := func() bool {
 		a.confirmText = typed.Peek()
-		return a.confirmOpen && a.c.disk != "" && a.confirmText == a.c.disk
+		return a.confirmOpen && a.c.disk != "" && a.confirmText == a.c.disk && a.confirmedDiskUnchanged()
 	}
 	install := a.act(func() {
 		if confirmed() {
@@ -283,21 +285,25 @@ func (a *app) confirmDialog() {
 		}
 	})
 	ui.DialogBase(a.flag(&a.confirmOpen), func(backdrop, panel ui.Element) {
-		d, _ := a.chosenDisk()
 		target := a.c.disk
 		dialogPanel(backdrop, panel, 500, "Confirm install")
-		ui.Row().Style(s.Gap(14), s.Align(s.Start)).Children(func() {
-			frostui.IconTile(iconWarning, frostui.Danger, 44).Style(s.NoShrink(true))
-			ui.Column().Style(s.Gap(6), s.Grow(1), s.Shrink(1)).Children(func() {
-				ui.Text("Erase "+d.title()+" and install "+displayName(a.c.entry.Name)+"?").
-					Style(s.FontSize(frostui.TextSize(17)), s.FontWeight(s.Bold))
-				frostui.Body(fmt.Sprintf("Everything on %s (%s) will be permanently destroyed. This cannot be undone.", target, humanBytes(d.Size))).
-					Style(s.TextColor(s.Palette.TextMuted))
+		// The disk's description follows the scan rather than being taken
+		// once, so it can never name a disk other than the chosen one.
+		a.follow(func() {
+			d, _ := a.chosenDisk()
+			ui.Row().Style(s.Gap(14), s.Align(s.Start)).Children(func() {
+				frostui.IconTile(iconWarning, frostui.Danger, 44).Style(s.NoShrink(true))
+				ui.Column().Style(s.Gap(6), s.Grow(1), s.Shrink(1)).Children(func() {
+					ui.Text("Erase "+d.title()+" and install "+displayName(a.c.entry.Name)+"?").
+						Style(s.FontSize(frostui.TextSize(17)), s.FontWeight(s.Bold))
+					frostui.Body(fmt.Sprintf("Everything on %s (%s) will be permanently destroyed. This cannot be undone.", d.Path, humanBytes(d.Size))).
+						Style(s.TextColor(s.Palette.TextMuted))
+				})
 			})
+			if ids := diskIdentity(d); ids != "" {
+				frostui.Mono(ids).Style(s.TextColor(s.Palette.TextMuted), s.Padding(10, 12), codeFace()).Selectable()
+			}
 		})
-		if ids := diskIdentity(d); ids != "" {
-			frostui.Mono(ids).Style(s.TextColor(s.Palette.TextMuted), s.Padding(10, 12), codeFace()).Selectable()
-		}
 		ui.Field("Type "+target+" to confirm", func() {
 			ui.TextInput(typed).Placeholder(target).OnSubmit(install).Style(s.Font("monospace")).AutoFocus()
 		})
