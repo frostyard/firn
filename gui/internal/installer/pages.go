@@ -270,9 +270,16 @@ func (a *app) scanKey() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%t\x00%s", a.disksLoading && len(a.disks) == 0, a.disksErr)
 	for _, d := range a.disks {
-		fmt.Fprintf(&b, "\x00%s\x01%s\x01%d\x01%s\x01%s\x01%s\x01%s", d.Path, d.title(), d.Size, d.Transport, d.Serial, d.WWN, d.refused)
+		b.WriteString("\x00" + diskKey(d))
 	}
 	return b.String()
+}
+
+// diskKey covers everything the page shows about one disk: when a rescan
+// changes any of it, the key changes. It includes the partition labels, which
+// the disk card lists.
+func diskKey(d diskInfo) string {
+	return fmt.Sprintf("%q %q %d %q %q %q %q %q", d.Path, d.title(), d.Size, d.Transport, d.Serial, d.WWN, d.refused, disk.Labels(d.Device))
 }
 
 // diskIdentity is the hardware identity the TUI's disk picker shows beside
