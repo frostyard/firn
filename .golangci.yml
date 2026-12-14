@@ -16,6 +16,12 @@ linters:
       - path: _test\.go$
         linters:
           - errcheck
+      # The graphical installer's window is parked behind the mygo1pending
+      # build tag while it moves to MyGo 1.0, which leaves the code it uses
+      # unreferenced in the default build. The port removes this rule.
+      - path: internal/installer/
+        linters:
+          - unused
 
 formatters:
   enable:

@@ -98,8 +98,9 @@ jobs:
       # mygo's text engine loads Pango and Cairo with dlopen. Without them it
       # falls back to a stub that lays out every rune as half an em and draws
       # nothing, and the headless page tests still pass: these libraries make
-      # them exercise real text layout. GTK 3 is only loaded to open a window,
-      # which the opt-in window smoke test does and CI does not.
+      # them exercise real text layout. GTK 4 (4.14 or later) is only loaded
+      # to open a window, which the opt-in window smoke test does and CI does
+      # not.
       - name: Install Pango and Cairo
         run: |
           sudo apt-get update
