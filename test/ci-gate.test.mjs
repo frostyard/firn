@@ -224,7 +224,9 @@ test("the workflow runs each prerequisite of make ci and no other shell check", 
 test("the workflow name, triggers, job IDs and check names are preserved", () => {
   assert.match(workflow, /^name: Tests$/m);
   assert.match(workflow, /^on:\n(?: {2}.*\n)*? {2}push:\n {4}branches: \[main\]\n/m);
-  assert.match(workflow, /^ {2}pull_request:\n {4}branches: \[main\]\n/m);
+  // Pull requests into the mygo-1.0 port branch get the same checks; push
+  // stays main-only (cmd/firn-cli/port_branch_workflow_contract_test.go).
+  assert.match(workflow, /^ {2}pull_request:\n(?: {4}#.*\n)* {4}branches: \[main, mygo-1\.0\]\n/m);
   assert.match(workflow, /^ {2}merge_group:$/m);
   // The ruleset requires these job names (core ADR-0076); each keeps its ID.
   const jobs = { gate: "Repository gate", gui: "Graphical installer gate", security: "Security Scan", "unit-test": "Unit Tests", "e2e-harness-syntax": "E2E Harness Syntax" };
