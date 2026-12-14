@@ -1,3 +1,5 @@
+//go:build mygo1pending
+
 // Package installer is firn's graphical installer (ADR-0021): a mouse- and
 // keyboard-driven wizard drawn with mygo's native UI. Like the TUI it is a
 // recipe generator that runs firn's pipeline in-process; it adds no
