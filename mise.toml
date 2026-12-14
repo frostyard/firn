@@ -8,7 +8,7 @@ lockfile = true
 [tools]
 golangci-lint = "2.16.0"
 # govulncheck is run by `make vuln` and the CI Security Scan job.
-"go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 # Node runs the template gate that `make verify` includes. The gate needs
 # Node 22 or later; this is the Node 24 LTS line.
 node = "24.22.2"
