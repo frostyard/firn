@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "AGENTS.md Releases and dependencies",
+  "correction": "Head 9d21ccc restricted APT publication to plain vX.Y.Z tags, but apt-publisher compares the release tag with refs/tags/v* as a shell glob, so a pre-release such as v1.2.3-rc.1 passes its tag filter. The same head promised a patch for any change with no feat or fix, while at v0 a breaking change (! or BREAKING CHANGE) is evaluated first and bumps the minor. The earlier head 0bef6af omitted the Pages deploy even though it already documented the nightly. Each fact now names the workflow, script or config that decides it, and the section carries a rule to write facts that way.",
+  "evidence": "frostyard/firn#195, cross-review of head 9d21ccc: apt-publisher scripts/fetch-release.sh compares [[ $tag == $pattern ]] with pattern v*, and .svu.yml sets v0: true; git show 0bef6af:AGENTS.md has the nightly snapshot but no site.yml deploy.",
+  "promoted_to": "AGENTS.md"
+}
