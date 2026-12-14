@@ -658,6 +658,12 @@ func (a *app) reviewSummary() {
 		}
 		callout(frostui.Danger, "The recipe has problems (a wizard bug — please report it)", strings.Join(msgs, "\n"))
 	}
+	switch {
+	case a.disksLoading:
+		callout(frostui.Warning, "", "Install waits for the disk scan to finish.")
+	case a.rescanned:
+		callout(frostui.Warning, "", "The disks were rescanned. Check the disk, then confirm again.")
+	}
 	if d, ok := a.chosenDisk(); ok {
 		callout(frostui.Danger, "Installing erases "+d.title(),
 			fmt.Sprintf("All data on %s (%s) will be destroyed. You will confirm by typing the disk's path.", d.Path, humanBytes(d.Size)))

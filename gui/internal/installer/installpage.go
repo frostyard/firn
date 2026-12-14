@@ -1,11 +1,10 @@
-//go:build mygo1pending
-
 package installer
 
 import (
 	"fmt"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/frostui"
 
@@ -33,138 +32,147 @@ func (a *app) installHeadline() (string, string) {
 	return "Installing " + name, fmt.Sprintf("to %s with %s. This usually takes several minutes.", a.c.disk, a.c.filesystem)
 }
 
-func (a *app) installPage(c *ui.Context) {
-	t := a.t
-	s := &a.inst
-	if s.phase == phaseRunning {
-		c.After(time.Second) // keep the elapsed time ticking
-	}
-	switch s.phase {
-	case phaseDone:
-		a.outcome(c, frostui.Success)
-	case phaseFailed:
-		a.outcome(c, frostui.Danger)
-	}
-
-	frostui.Card(c).Children(func() {
-		ui.Row(c).Gap(frostui.SpaceL).AlignItems(ui.End).Children(func() {
-			ui.Column(c).Gap(4).Grow(1).Shrink(1).Children(func() {
-				label := stepTitle(s.currentName())
-				switch {
-				case s.phase == phaseDone:
-					label = "Complete"
-				case s.phase == phaseFailed:
-					label = failedStepLabel(s.errCode, s.failedStep)
-				case s.current < 0:
-					label = "Starting…"
-				}
-				frostui.Heading(c, label).FontSize(frostui.TextSize(c, 16))
-				detail := ""
-				if s.stepTotal > 0 && s.phase == phaseRunning {
-					detail = humanBytes(s.stepBytes) + " of " + humanBytes(s.stepTotal)
-				}
-				if !s.started.IsZero() {
-					end := time.Now()
-					if !s.finished.IsZero() {
-						end = s.finished
-					}
-					if detail != "" {
-						detail += "  ·  "
-					}
-					detail += humanDuration(end.Sub(s.started)) + " elapsed"
-				}
-				frostui.Muted(c, detail).FontFeatures("tnum")
-			})
-			size := frostui.TextSize(c, 32)
-			ui.Text(c, fmt.Sprintf("%d%%", int(s.overall()*100+0.5))).FontSize(size).Bold().LetterSpacing(-0.05 * size).
-				FontFeatures("tnum").TextColor(t.Accent)
-		})
-		bar := ui.Progress(c, s.overall()).Label("Overall progress")
-		if s.phase == phaseFailed {
-			bar.TextColor(t.Danger)
+// installPage shows the install as it runs and how it ended. Its parts
+// follow the app's state, and the elapsed time the ticker too.
+func (a *app) installPage() {
+	a.follow(func() {
+		switch a.inst.phase {
+		case phaseDone:
+			a.outcome(frostui.Success)
+		case phaseFailed:
+			a.outcome(frostui.Danger)
 		}
 	})
 
-	ui.Grid(c).ColumnTracks(ui.Fr(1), ui.Fr(1.3)).Gap(frostui.SpaceM).AlignItems(ui.Start).Children(func() {
-		frostui.Card(c).Gap(4).Children(func() {
-			frostui.Heading(c, "Steps").Padding(0, 0, 8)
-			for i, st := range s.steps {
-				a.stepRow(c, i, stepTitle(st.Name))
-			}
-			if len(s.steps) == 0 {
-				frostui.Loading(c, "Preparing…")
-			}
+	frostui.Card().Children(func() {
+		a.follow(a.progressPanel)
+	})
+
+	ui.Box().Style(s.Columns(s.Tracks(s.Fr(1), s.Fr(1.3))), s.Gap(frostui.SpaceM), s.Align(s.Start)).Children(func() {
+		frostui.Card().Style(s.Gap(4)).Children(func() {
+			frostui.Heading("Steps").Style(s.Padding(0, 0, 8))
+			a.follow(func() {
+				for i, step := range a.inst.steps {
+					a.stepRow(i, stepTitle(step.Name))
+				}
+				if len(a.inst.steps) == 0 {
+					frostui.Loading("Preparing…")
+				}
+			})
 		})
-		frostui.Card(c).Children(func() {
-			frostui.Heading(c, "Activity")
-			ui.Column(c).Gap(6).Padding(12, 14).Radius(frostui.RadiusChip).Background(frostui.ColorsOf(t).Code).
-				Border(1, t.Border).MinHeight(180).Selectable().Children(func() {
-				lines := s.log
-				if len(lines) > 12 {
-					lines = lines[len(lines)-12:]
-				}
-				if len(lines) == 0 {
-					frostui.Mono(c, "Waiting for the first step…").TextColor(t.TextMuted)
-				}
-				for _, l := range lines {
-					line := frostui.Mono(c, l.text).LineHeight(1.4)
-					if l.warning {
-						line.TextColor(t.Warning)
-						frostui.Mono(c, "["+l.code+"]").FontSize(frostui.TextSize(c, 11.5)).TextColor(t.TextMuted)
+		frostui.Card().Children(func() {
+			frostui.Heading("Activity")
+			ui.Column().Style(s.Gap(6), s.Padding(12, 14), codeFace(), s.MinHeight(180)).Selectable().Children(func() {
+				a.follow(func() {
+					lines := a.inst.log
+					if len(lines) > 12 {
+						lines = lines[len(lines)-12:]
 					}
-				}
+					if len(lines) == 0 {
+						frostui.Mono("Waiting for the first step…").Style(s.TextColor(s.Palette.TextMuted))
+					}
+					for _, l := range lines {
+						line := frostui.Mono(l.text).Style(s.LineHeight(1.4))
+						if l.warning {
+							line.Style(s.TextColor(s.Palette.Warning))
+							frostui.Mono("["+l.code+"]").Style(s.FontSize(frostui.TextSize(11.5)), s.TextColor(s.Palette.TextMuted))
+						}
+					}
+				})
 			})
 		})
 	})
 }
 
-func (a *app) stepRow(c *ui.Context, i int, title string) {
-	t := a.t
-	s := &a.inst
-	done := i < s.current || s.phase == phaseDone
-	active := i == s.current && s.phase == phaseRunning
-	failed := s.phase == phaseFailed && i == s.current
-	ui.Row(c.Key(i)).Gap(10).Padding(5, 4).AlignItems(ui.Center).Children(func() {
-		box := ui.Row(c).Size(20, 20).Center().Shrink(0)
+// progressPanel is the current step, the elapsed time and the overall
+// progress.
+func (a *app) progressPanel() {
+	a.tick.Get() // the elapsed time moves each second
+	st := &a.inst
+	ui.Row().Style(s.Gap(frostui.SpaceL), s.Align(s.End)).Children(func() {
+		ui.Column().Style(s.Gap(4), s.Grow(1), s.Shrink(1)).Children(func() {
+			label := stepTitle(st.currentName())
+			switch {
+			case st.phase == phaseDone:
+				label = "Complete"
+			case st.phase == phaseFailed:
+				label = failedStepLabel(st.errCode, st.failedStep)
+			case st.current < 0:
+				label = "Starting…"
+			}
+			frostui.Heading(label).Style(s.FontSize(frostui.TextSize(16)))
+			detail := ""
+			if st.stepTotal > 0 && st.phase == phaseRunning {
+				detail = humanBytes(st.stepBytes) + " of " + humanBytes(st.stepTotal)
+			}
+			if !st.started.IsZero() {
+				end := time.Now()
+				if !st.finished.IsZero() {
+					end = st.finished
+				}
+				if detail != "" {
+					detail += "  ·  "
+				}
+				detail += humanDuration(end.Sub(st.started)) + " elapsed"
+			}
+			frostui.Muted(detail).Style(s.FontFeatures("tnum"))
+		})
+		size := frostui.TextSize(32)
+		ui.Text(fmt.Sprintf("%d%%", int(st.overall()*100+0.5))).Style(s.FontSize(size), s.FontWeight(s.Bold),
+			s.LetterSpacing(-0.05*size), s.FontFeatures("tnum"), s.TextColor(s.Palette.Accent))
+	})
+	bar := ui.ProgressBar(st.overall()).Label("Overall progress")
+	if st.phase == phaseFailed {
+		bar.Style(s.TextColor(s.Palette.Danger))
+	}
+}
+
+func (a *app) stepRow(i int, title string) {
+	st := &a.inst
+	done := i < st.current || st.phase == phaseDone
+	active := i == st.current && st.phase == phaseRunning
+	failed := st.phase == phaseFailed && i == st.current
+	ui.Row().Key(i).Style(s.Gap(10), s.Padding(5, 4), s.Align(s.Center)).Children(func() {
+		box := ui.Row().Style(s.Size(20, 20), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
 		switch {
 		case failed:
-			box.Children(func() { frostui.Icon(c, iconError).FontSize(18).TextColor(t.Danger) })
+			box.Children(func() { frostui.Icon(iconError).Style(s.FontSize(18), s.TextColor(s.Palette.Danger)) })
 		case done:
-			box.Radius(frostui.RadiusChip).Background(frostui.ToneFill(t, frostui.Success)).Children(func() {
-				frostui.Icon(c, iconCheck).FontSize(13).TextColor(t.Success)
-			})
+			box.Style(s.Radius(frostui.RadiusChip), s.Background(themed(func(t *ui.Theme) s.Color { return frostui.ToneFill(t, frostui.Success) }))).
+				Children(func() {
+					frostui.Icon(iconCheck).Style(s.FontSize(13), s.TextColor(s.Palette.Success))
+				})
 		case active:
-			box.Children(func() { ui.Spinner(c).Size(16, 16) })
+			box.Children(func() { ui.Spinner().Style(s.Size(16, 16)) })
 		default:
-			box.Children(func() { ui.Box(c).Size(6, 6).Radius(3).Background(frostui.ToneLine(t, frostui.Neutral)) })
+			box.Children(func() {
+				ui.Box().Style(s.Size(6, 6), s.Radius(3), s.Background(themed(func(t *ui.Theme) s.Color { return frostui.ToneLine(t, frostui.Neutral) })))
+			})
 		}
-		label := frostui.Body(c, title).Grow(1).SingleLine()
+		label := frostui.Body(title).Style(s.Grow(1), s.SingleLine(true))
 		switch {
 		case active:
-			label.FontWeight(600)
+			label.Style(s.FontWeight(600))
 		case failed:
-			label.TextColor(t.Danger).FontWeight(600)
+			label.Style(s.TextColor(s.Palette.Danger), s.FontWeight(600))
 		case !done:
-			label.TextColor(t.TextMuted)
+			label.Style(s.TextColor(s.Palette.TextMuted))
 		}
-		if active && s.stepFraction > 0 {
-			frostui.Caption(c, fmt.Sprintf("%d%%", int(s.stepFraction*100))).FontFeatures("tnum")
+		if active && st.stepFraction > 0 {
+			frostui.Caption(fmt.Sprintf("%d%%", int(st.stepFraction*100))).Style(s.FontFeatures("tnum"))
 		}
 	})
 }
 
 // outcome is the success or failure panel above the progress, in tone.
-func (a *app) outcome(c *ui.Context, tone frostui.Tone) {
-	t := a.t
-	s := &a.inst
-	color := frostui.ToneColor(t, tone)
-	ui.Column(c).Padding(20).Gap(14).Radius(frostui.RadiusCard).AlignItems(ui.Stretch).
-		Background(frostui.ToneFill(t, tone)).Border(1, frostui.ToneLine(t, tone)).Children(func() {
-		ui.Row(c).Gap(14).AlignItems(ui.Start).Children(func() {
-			frostui.Icon(c, toneIcon(tone)).FontSize(32).TextColor(color).Shrink(0)
-			ui.Column(c).Gap(3).Grow(1).Shrink(1).Children(func() {
+func (a *app) outcome(tone frostui.Tone) {
+	st := &a.inst
+	ui.Column().Style(s.Padding(20), s.Gap(14), s.Radius(frostui.RadiusCard), s.Align(s.Stretch), toneFace(tone)).Children(func() {
+		ui.Row().Style(s.Gap(14), s.Align(s.Start)).Children(func() {
+			frostui.Icon(toneIcon(tone)).Style(s.FontSize(32), s.TextColor(toned(tone)), s.NoShrink(true))
+			ui.Column().Style(s.Gap(3), s.Grow(1), s.Shrink(1)).Children(func() {
 				headline := func(text string) ui.Element {
-					return ui.Text(c, text).FontSize(frostui.TextSize(c, 18)).Bold()
+					return ui.Text(text).Style(s.FontSize(frostui.TextSize(18)), s.FontWeight(s.Bold))
 				}
 				switch {
 				case tone == frostui.Success:
@@ -179,79 +187,67 @@ func (a *app) outcome(c *ui.Context, tone frostui.Tone) {
 					if a.machine.env.SecureBoot && a.c.mok == "enroll" {
 						next += " MokManager will ask for your one-time password: choose Enroll MOK."
 					}
-					frostui.Body(c, next)
-				case s.stoppedByUser():
+					frostui.Body(next)
+				case st.stoppedByUser():
 					headline("The installation was stopped")
-					frostui.Body(c, "The disk will not boot until you install again.")
+					frostui.Body("The disk will not boot until you install again.")
 				default:
-					ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Center).Children(func() {
-						headline(failureTitle(s.errCode))
-						if s.errCode != "" {
-							tag(c, s.errCode, frostui.Danger, true)
+					ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+						headline(failureTitle(st.errCode))
+						if st.errCode != "" {
+							tag(st.errCode, frostui.Danger, true)
 						}
 					})
-					if hint := failureHint(s.errCode); hint != "" {
-						frostui.Body(c, hint)
+					if hint := failureHint(st.errCode); hint != "" {
+						frostui.Body(hint)
 					}
-					frostui.Body(c, s.errMessage).Selectable()
+					frostui.Body(st.errMessage).Selectable()
 				}
 			})
 		})
-		for _, item := range s.summary {
-			callout(c, frostui.Warning, summaryTitle(item.Code), item.Detail)
+		for _, item := range st.summary {
+			callout(frostui.Warning, summaryTitle(item.Code), item.Detail)
 		}
-		if s.recipePath != "" {
-			ui.Column(c).Gap(6).AlignItems(ui.Stretch).Children(func() {
-				frostui.Muted(c, "Reproduce this install without the wizard:")
-				codeBlock(c, reproduceCommand(a.c.disk, s.recipePath))
+		if st.recipePath != "" {
+			ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {
+				frostui.Muted("Reproduce this install without the wizard:")
+				codeBlock(reproduceCommand(a.c.disk, st.recipePath))
 				if !a.machine.demo {
-					frostui.Caption(c, "The recipe and its secret files remain until this environment restarts.")
+					frostui.Caption("The recipe and its secret files remain until this environment restarts.")
 				}
 			})
 		}
 		if a.status != "" {
-			frostui.Muted(c, a.status)
+			frostui.Muted(a.status)
 		}
 	})
 }
 
-func (a *app) installFooter(c *ui.Context) {
-	t := a.t
-	s := &a.inst
-	switch s.phase {
+func (a *app) installFooter() {
+	st := &a.inst
+	switch st.phase {
 	case phaseRunning:
-		ui.Row(c).Gap(frostui.SpaceS).Grow(1).Shrink(1).AlignItems(ui.Center).Children(func() {
-			frostui.Icon(c, iconPower).TextColor(t.TextMuted)
-			frostui.Muted(c, "Keep the computer plugged in and awake until the install finishes.").SingleLine()
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Grow(1), s.Shrink(1), s.Align(s.Center)).Children(func() {
+			frostui.Icon(iconPower).Style(s.TextColor(s.Palette.TextMuted))
+			frostui.Muted("Keep the computer plugged in and awake until the install finishes.").Style(s.SingleLine(true))
 		})
-		stop := ghostButton(c, "Stop installation").Disabled(s.canceling)
-		if stop.Clicked() {
-			a.askCancel = true
-		}
+		ghostButton("Stop installation").Disabled(st.canceling).OnClick(a.act(func() { a.askCancel = true }))
 	case phaseDone:
-		ui.Spacer(c)
+		ui.Spacer()
 		if a.kiosk {
-			a.kioskFooter(c)
+			a.kioskFooter()
 			return
 		}
-		if ghostButton(c, "Close").Clicked() {
-			a.quit()
-		}
-		if frostui.LabeledButton(c, iconPower, "Restart now", true).Clicked() {
-			a.reboot()
-		}
+		ghostButton("Close").OnClick(a.act(a.quit))
+		frostui.LabeledButton(iconPower, "Restart now", true).OnClick(a.act(a.reboot))
 	case phaseFailed:
-		ui.Spacer(c)
+		ui.Spacer()
 		if a.kiosk {
-			a.kioskFooter(c)
+			a.kioskFooter()
 			return
 		}
-		if ghostButton(c, "Close").Clicked() {
-			a.quit()
-		}
-		if frostui.LabeledButton(c, iconArrowLeft, "Back to review", true).Clicked() {
-			a.retry()
-		}
+		ghostButton("Close").OnClick(a.act(a.quit))
+		frostui.LabeledButton(iconArrowLeft, "Back to review", true).OnClick(a.act(a.retry))
 	}
 }
 
@@ -259,56 +255,60 @@ func (a *app) installFooter(c *ui.Context) {
 // does nothing: the console installer, power off and restart, with a way
 // back to the review after a failure. Restart is the primary action after a
 // success, "Back to review" after a failure.
-func (a *app) kioskFooter(c *ui.Context) {
+func (a *app) kioskFooter() {
 	failed := a.inst.phase == phaseFailed
-	if ghostButton(c, "Use the console installer").Tooltip("Use the console installer (Ctrl+Shift+T)").Clicked() {
-		a.useConsole()
+	ghostButton("Use the console installer").Tooltip("Use the console installer (Ctrl+Shift+T)").OnClick(a.act(a.useConsole))
+	if failed {
+		frostui.LabeledButton(iconArrowLeft, "Back to review", true).OnClick(a.act(a.retry))
 	}
-	if failed && frostui.LabeledButton(c, iconArrowLeft, "Back to review", true).Clicked() {
-		a.retry()
-	}
-	if frostui.LabeledButton(c, iconPower, "Power off", false).Tooltip("Power off (Ctrl+Shift+P)").Clicked() {
-		a.powerOff()
-	}
-	if frostui.LabeledButton(c, iconRefresh, "Restart", !failed).Tooltip("Restart (Ctrl+Shift+R)").Clicked() {
-		a.reboot()
-	}
+	frostui.LabeledButton(iconPower, "Power off", false).Tooltip("Power off (Ctrl+Shift+P)").OnClick(a.act(a.powerOff))
+	frostui.LabeledButton(iconRefresh, "Restart", !failed).Tooltip("Restart (Ctrl+Shift+R)").OnClick(a.act(a.reboot))
 }
 
 // confirmDialog is the typed confirmation: the user must type the exact
-// disk path, the rule headless installs enforce with --confirm.
-func (a *app) confirmDialog(c *ui.Context) {
-	t := a.t
-	d, _ := a.chosenDisk()
-	matches := func() bool { return a.confirmText == a.c.disk }
-	ui.DialogBase(c, &a.confirmOpen, func(backdrop, panel ui.Element) {
-		dialogPanel(c, backdrop, panel, 500, "Confirm install")
-		ui.Row(c).Gap(14).AlignItems(ui.Start).Children(func() {
-			frostui.IconTile(c, iconWarning, frostui.Danger, 44).Shrink(0)
-			ui.Column(c).Gap(6).Grow(1).Shrink(1).Children(func() {
-				ui.Text(c, "Erase "+d.title()+" and install "+displayName(a.c.entry.Name)+"?").FontSize(frostui.TextSize(c, 17)).Bold()
-				frostui.Body(c, fmt.Sprintf("Everything on %s (%s) will be permanently destroyed. This cannot be undone.", a.c.disk, humanBytes(d.Size))).
-					TextColor(t.TextMuted)
-			})
-		})
-		if ids := diskIdentity(d); ids != "" {
-			frostui.Mono(c, ids).TextColor(t.TextMuted).Padding(10, 12).Radius(frostui.RadiusChip).
-				Background(frostui.ColorsOf(t).Code).Border(1, t.Border).Selectable()
+// disk path, the rule headless installs enforce with --confirm. Both ways to
+// go on, Enter in the field and the button, check the typed text again as
+// they run, so a disabled button is never the only guard. Neither goes on
+// while a disk scan runs, and a finished scan closes the dialog (setDisks).
+func (a *app) confirmDialog() {
+	typed := a.text(&a.confirmText)
+	// confirmed takes what the field holds and reports whether it names the
+	// chosen disk while the dialog is open and no scan runs.
+	confirmed := func() bool {
+		a.confirmText = typed.Peek()
+		return a.confirmOpen && !a.disksLoading && a.c.disk != "" && a.confirmText == a.c.disk
+	}
+	install := a.act(func() {
+		if confirmed() {
+			a.startInstall()
 		}
-		ui.Field(c, "Type "+a.c.disk+" to confirm", func() {
-			in := ui.TextInput(c, &a.confirmText).Placeholder(a.c.disk).Font("monospace").AutoFocus()
-			if in.Submitted() && matches() {
-				a.startInstall()
+	})
+	ui.DialogBase(a.flag(&a.confirmOpen), func(backdrop, panel ui.Element) {
+		target := a.c.disk
+		dialogPanel(backdrop, panel, 500, "Confirm install")
+		// The disk's description follows the scan rather than being taken
+		// once, so it can never name a disk other than the chosen one.
+		a.follow(func() {
+			d, _ := a.chosenDisk()
+			ui.Row().Style(s.Gap(14), s.Align(s.Start)).Children(func() {
+				frostui.IconTile(iconWarning, frostui.Danger, 44).Style(s.NoShrink(true))
+				ui.Column().Style(s.Gap(6), s.Grow(1), s.Shrink(1)).Children(func() {
+					ui.Text("Erase "+d.title()+" and install "+displayName(a.c.entry.Name)+"?").
+						Style(s.FontSize(frostui.TextSize(17)), s.FontWeight(s.Bold))
+					frostui.Body(fmt.Sprintf("Everything on %s (%s) will be permanently destroyed. This cannot be undone.", d.Path, humanBytes(d.Size))).
+						Style(s.TextColor(s.Palette.TextMuted))
+				})
+			})
+			if ids := diskIdentity(d); ids != "" {
+				frostui.Mono(ids).Style(s.TextColor(s.Palette.TextMuted), s.Padding(10, 12), codeFace()).Selectable()
 			}
 		})
-		ui.Row(c).Gap(frostui.SpaceS).Justify(ui.End).Children(func() {
-			if ghostButton(c, "Cancel").Clicked() {
-				a.confirmOpen = false
-			}
-			erase := dangerButton(c, "Erase and install", "").Disabled(!matches())
-			if erase.Clicked() && matches() {
-				a.startInstall()
-			}
+		ui.Field("Type "+target+" to confirm", func() {
+			ui.TextInput(typed).Placeholder(target).OnSubmit(install).Style(s.Font("monospace")).AutoFocus()
+		})
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.End)).Children(func() {
+			ghostButton("Cancel").OnClick(a.act(func() { a.confirmOpen = false }))
+			dangerButton("Erase and install", "").Disabled(func() bool { return typed.Get() != target }).OnClick(install)
 		})
 	})
 }
@@ -328,42 +328,48 @@ func keyGroups(key string, n int) []string {
 
 // recoveryKeyDialog shows a generated recovery key until the user says it
 // is stored, then forgets it (progress protocol, recovery-key disclosure).
-func (a *app) recoveryKeyDialog(c *ui.Context) {
-	t := a.t
-	open := a.inst.recoveryKey != ""
-	if !open {
-		return
-	}
-	ui.DialogBase(c, &open, func(backdrop, panel ui.Element) {
-		dialogPanel(c, backdrop, panel, 540, "Recovery key")
-		ui.Row(c).Gap(14).AlignItems(ui.Start).Children(func() {
-			frostui.IconTile(c, iconKey, frostui.Warning, 44).Shrink(0)
-			ui.Column(c).Gap(6).Grow(1).Shrink(1).Children(func() {
-				ui.Text(c, "Save your recovery key").FontSize(frostui.TextSize(c, 17)).Bold()
-				frostui.Body(c, "If the TPM ever cannot unlock the disk — after a firmware update or on another computer — this key is the only way in. Write it down or photograph it now; it will not be shown again.").
-					TextColor(t.TextMuted)
+func (a *app) recoveryKeyDialog() {
+	// The dialog shows while a key waits. Escape and a press outside close
+	// nothing: the watch sets it open again while the key is pending.
+	open := ui.NewSignal(false)
+	ui.Watch(a.shows(a.keyPending), func(on, _ bool) { open.Set(on) })
+	ui.Watch(open.Get, func(on, _ bool) {
+		if !on && a.keyPending() {
+			open.Set(true)
+		}
+	})
+	saved := a.flag(&a.keySaved)
+	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		dialogPanel(backdrop, panel, 540, "Recovery key")
+		ui.Row().Style(s.Gap(14), s.Align(s.Start)).Children(func() {
+			frostui.IconTile(iconKey, frostui.Warning, 44).Style(s.NoShrink(true))
+			ui.Column().Style(s.Gap(6), s.Grow(1), s.Shrink(1)).Children(func() {
+				ui.Text("Save your recovery key").Style(s.FontSize(frostui.TextSize(17)), s.FontWeight(s.Bold))
+				frostui.Body("If the TPM ever cannot unlock the disk — after a firmware update or on another computer — this key is the only way in. Write it down or photograph it now; it will not be shown again.").
+					Style(s.TextColor(s.Palette.TextMuted))
 			})
 		})
-		ui.Column(c).Gap(10).Padding(16).Radius(frostui.RadiusChip).Background(frostui.ColorsOf(t).Code).
-			Border(1, t.Border).Unselectable().Children(func() {
-			ui.Grid(c).Columns(4).GapX(10).GapY(8).Children(func() {
+		ui.Column().Style(s.Gap(10), s.Padding(16), codeFace()).Unselectable().Children(func() {
+			grid(4).Style(s.GapX(10), s.GapY(8)).Children(func() {
 				for _, group := range keyGroups(a.inst.recoveryKey, 8) {
-					ui.Text(c, group).Font("monospace").FontSize(frostui.TextSize(c, 18)).FontWeight(600).LetterSpacing(0.5).
-						TextAlign(ui.Center).FontFeatures("tnum")
+					ui.Text(group).Style(s.Font("monospace"), s.FontSize(frostui.TextSize(18)), s.FontWeight(600), s.LetterSpacing(0.5),
+						s.TextAlign(s.Center), s.FontFeatures("tnum"))
 				}
 			})
-			frostui.Caption(c, "Grouped for reading: type it as one string, without spaces.").TextAlign(ui.Center)
+			frostui.Caption("Grouped for reading: type it as one string, without spaces.").Style(s.TextAlign(s.Center))
 		})
 		// No Copy button and no text selection: the clipboard outlives the
 		// installer (mygo hands it to the clipboard manager on quit), and the
 		// key must stay in-process (progress protocol, recovery-key
 		// disclosure). The window cannot close until the key is acknowledged.
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Checkbox(c, &a.keySaved, "I have written down or photographed this key")
-			ui.Spacer(c)
-			if gradientButton(c, "Continue", iconArrowRight).Disabled(!a.keySaved).Clicked() && a.keySaved {
-				a.inst.recoveryKey = ""
-			}
+		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Checkbox(saved, "I have written down or photographed this key")
+			ui.Spacer()
+			gradientButton("Continue", iconArrowRight).Disabled(func() bool { return !saved.Get() }).OnClick(a.act(func() {
+				if a.keySaved {
+					a.inst.recoveryKey = ""
+				}
+			}))
 		})
 	})
 }

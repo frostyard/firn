@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "gui install confirmation (gui/internal/installer/app.go)",
+  "correction": "The typed confirmation must not depend on matching a disk identity across scans: identity fields can be blank or unchanged while the disk differs. The rule is strict instead: no confirmation and no install while a disk scan runs, any finished rescan closes the dialog and clears the typed path, and the review says the disks were rescanned so the user checks and confirms again.",
+  "evidence": "Cross-review of the MyGo 1.0 port, part 5 (branch mygo-1.0-part/05-install-page, head 658b11d8): confirming before a running scan returned installed from the old disk list, and a finished scan with blank serial and WWN and only a partition filesystem changed kept the confirmation open.",
+  "promoted_to": "gui/internal/installer/confirm_rescan_test.go"
+}
