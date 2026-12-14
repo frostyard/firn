@@ -298,8 +298,10 @@ it after `make verify` and before GoReleaser.
 pushes run `Tests` on `main` only
 (`cmd/firn-cli/port_branch_workflow_contract_test.go`).
 The UI is mygo native UI (`github.com/egoist/mygo`, exact pin in
-`gui/go.mod`): drawn in Go with OpenGL or the CPU, GTK 3, Pango and Cairo
-loaded with `dlopen`, no cgo, no webview. It is drawn in frostyard's
+`gui/go.mod`; MyGo 1.0, see ADR-0021's amendment): GTK 4 (4.14 or later),
+Pango and Cairo loaded with `dlopen`, drawn with Vulkan where there is a GPU
+and with GTK's Cairo renderer on the CPU where there is none, no cgo, no
+webview. It is drawn in frostyard's
 Frostyard look through frostui (`github.com/frostyard/frostui`, exact pin
 in `gui/go.mod`;
 [ADR-0022](../adr/0022-draw-the-graphical-installer-with-frostui.md)); see
@@ -342,6 +344,17 @@ installer profile.
 It follows the TUI's model exactly: a recipe generator running the
 pipeline in-process.
 
+- **State and view.** The view is built once (MyGo 1.0) and follows one
+  revision signal, `app.rev`. The state stays plain Go in `app`;
+  `app.changed` derives what follows from it (the Secure Boot bootloader,
+  the disk notice), revalidates it and bumps the revision. Handlers made
+  with `app.act` and every function the pipeline or a scan posts back
+  (`app.post`) call it, and code that changes the state elsewhere, a test
+  included, must call it too. Parts that show state are remade on a new
+  revision (`app.follow`, `app.shows`, the page in a `ui.DynamicOn`);
+  controls bind their own signals to the state (`app.text`, `app.flag`),
+  so a text input is never remade while the user types.
+
 - **Pages.** Welcome (machine capabilities, catalog notices) → System
   (catalog entry; opt-in advanced `target_ref` and bootloader, GRUB 2
   offered only with Secure Boot inactive) → Storage (disk cards with
@@ -380,7 +393,12 @@ pipeline in-process.
   rescan never moves the choice, and clears it with a notice when the
   chosen disk is gone or newly refused (`app.setDisks`).
 - **Confirmation and cancel.** Installing requires typing the exact target
-  disk path in a dialog; one install runs at a time. During the install,
+  disk path in a dialog; one install runs at a time. While a disk scan
+  runs, the dialog does not open and the install does not start
+  (`app.openConfirm`, `confirmDialog`). Any finished rescan closes the
+  dialog and clears the typed path, whether or not a disk changed, and the
+  review then says the disks were rescanned and to check the disk and
+  confirm again (`app.setDisks`). During the install,
   Stop cancels the pipeline's context so it unwinds its cleanups, and the
   pipeline's own returned error is kept on the outcome screen
   (`installState.finish`). A `recovery_key` event opens a dialog that
@@ -440,11 +458,12 @@ pipeline in-process.
   modifiers exactly, so Ctrl+Shift+R is not the storage page's Ctrl+R).
   Cards are radio groups, so the arrow keys choose images, disks and
   encryption modes.
-- <a id="gui-look"></a>**Look.** Each frame, `app.applyTheme` sets
-  `frostui.FrostyardTheme` for the appearance (`--appearance`,
-  Ctrl+Shift+L, else the desktop's) with the desktop's high contrast and
-  text size but not its accent, and `frostui.Adapt` registers the kit's
-  Inter. The window is a rail of steps on the kit's chrome (the current
+- <a id="gui-look"></a>**Look.** A watch in `app.view` sets
+  `frostui.FrostyardTheme` for a chosen appearance (`--appearance`,
+  Ctrl+Shift+L) with the desktop's high contrast and text size but not its
+  accent, and follows changes to either. `frostui.Adapt` registers the
+  kit's Inter and, with no chosen appearance, sets Frostyard or Frostyard
+  light for the desktop's, also without its accent. The window is a rail of steps on the kit's chrome (the current
   step is the kit's selected row: selected fill, accent rule, selected
   text), a header with the step as a `frostui.Label` and the page title as
   `frostui.Title`, the page, and a footer of actions on the chrome. Pages
