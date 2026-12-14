@@ -268,16 +268,15 @@ func (a *app) kioskFooter() {
 // confirmDialog is the typed confirmation: the user must type the exact
 // disk path, the rule headless installs enforce with --confirm. Both ways to
 // go on, Enter in the field and the button, check the typed text again as
-// they run, so a disabled button is never the only guard. They also check
-// that the disk at that path is still the one the dialog was opened for; a
-// scan that changes it closes the dialog (setDisks).
+// they run, so a disabled button is never the only guard. Neither goes on
+// while a disk scan runs, and a finished scan closes the dialog (setDisks).
 func (a *app) confirmDialog() {
 	typed := a.text(&a.confirmText)
 	// confirmed takes what the field holds and reports whether it names the
-	// chosen disk while the dialog is open, and that disk is unchanged.
+	// chosen disk while the dialog is open and no scan runs.
 	confirmed := func() bool {
 		a.confirmText = typed.Peek()
-		return a.confirmOpen && a.c.disk != "" && a.confirmText == a.c.disk && a.confirmedDiskUnchanged()
+		return a.confirmOpen && !a.disksLoading && a.c.disk != "" && a.confirmText == a.c.disk
 	}
 	install := a.act(func() {
 		if confirmed() {

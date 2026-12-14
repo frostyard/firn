@@ -2,94 +2,149 @@ package installer
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// openTypedConfirmation opens the confirmation on the review page and types
-// the chosen disk's path into it, the step before Enter erases the disk.
-func openTypedConfirmation(t *testing.T) (*app, *ui.Tester, diskInfo) {
+// The rule for the confirmation and disk scans is simple and strict: no
+// confirmation and no install while a scan runs, and any finished rescan
+// closes the confirmation and clears the typed path, changed disk or not.
+// The review then says why, so the user checks the disk and confirms again.
+
+const (
+	scanRunningLine = "Install waits for the disk scan to finish."
+	rescannedLine   = "The disks were rescanned. Check the disk, then confirm again."
+)
+
+// reviewReady is an app with every answer given, on the review page.
+func reviewReady(t *testing.T) (*app, *testQueue, *ui.Tester) {
 	t.Helper()
-	a, _ := newTestApp(t, Options{})
+	a, q := newTestApp(t, Options{})
 	ready(t, a)
 	completeAnswers(a)
 	a.furthest = pageReview
 	a.goTo(pageReview)
-	tt := ui.NewTester(a.view, 1120, 760)
-	tt.Key(ui.Ctrl, ui.KeyEnter)
-	shown, ok := a.chosenDisk()
-	if !a.confirmOpen || !ok {
-		t.Fatal("Ctrl+Enter on the review did not ask for confirmation of a chosen disk")
-	}
-	tt.Type(shown.Path)
-	tt.Frame()
-	if a.confirmText != shown.Path {
-		t.Fatalf("typed %q, want %q", a.confirmText, shown.Path)
-	}
-	return a, tt, shown
+	a.changed()
+	return a, q, ui.NewTester(a.view, 1120, 760)
 }
 
-// A scan can land while the confirmation is open (one started on the
-// storage page takes up to 30 seconds). When it puts another disk at the
-// confirmed path, the dialog must not stay up with the old disk's name while
-// Enter would erase the new one: it closes and forgets the typed path.
-func TestRescanThatReplacesTheConfirmedDiskClosesTheConfirmation(t *testing.T) {
-	a, tt, shown := openTypedConfirmation(t)
-
-	swapped := append([]diskInfo(nil), a.disks...)
-	for i := range swapped {
-		if swapped[i].Path == shown.Path {
-			swapped[i].Vendor, swapped[i].Model = "Other", "Replacement Disk"
-			swapped[i].Serial, swapped[i].WWN = "NEW0000001", "eui.00000000000000ff"
-			swapped[i].Size = shown.Size * 2
-		}
+// typeConfirmation opens the confirmation and types the chosen disk's path,
+// the step before Enter erases the disk.
+func typeConfirmation(t *testing.T, a *app, tt *ui.Tester) {
+	t.Helper()
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if !a.confirmOpen {
+		t.Fatal("Ctrl+Enter on the review did not ask for confirmation")
 	}
-	a.setDisks(swapped, nil)
+	tt.Type(a.c.disk)
+	tt.Frame()
+	if a.confirmText != a.c.disk {
+		t.Fatalf("typed %q, want %q", a.confirmText, a.c.disk)
+	}
+}
+
+// waitForScan applies the running scan's result.
+func waitForScan(t *testing.T, a *app, q *testQueue, tt *ui.Tester) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for q.drain() == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if a.disksLoading {
+		t.Fatal("the scan did not finish")
+	}
+	tt.Frame()
+}
+
+// Reviewer's first case: rescan, go to the review and confirm before the
+// scan returns. Neither the confirmation nor the install may go ahead on
+// the old disk list.
+func TestNoConfirmationOrInstallWhileAScanRuns(t *testing.T) {
+	a, q, tt := reviewReady(t)
+	a.goTo(pageStorage)
 	a.changed()
 	tt.Frame()
-
-	if a.c.disk != shown.Path {
-		t.Fatalf("the rescan moved the choice to %q", a.c.disk)
+	tt.Key(ui.Ctrl, ui.KeyR)
+	if !a.disksLoading {
+		t.Fatal("Ctrl+R did not start a rescan")
 	}
+	a.goTo(pageReview)
+	a.changed()
+	tt.Frame()
+	if !tt.HasText(scanRunningLine) {
+		t.Errorf("the review does not say install waits for the scan: %q", tt.Texts())
+	}
+	tt.Key(ui.Ctrl, ui.KeyEnter)
 	if a.confirmOpen {
-		t.Error("the confirmation stayed open after a rescan replaced the disk at " + shown.Path)
+		t.Error("the confirmation opened while a scan was running")
 	}
-	if a.confirmText != "" {
-		t.Errorf("the typed path %q survived the disk's replacement", a.confirmText)
-	}
-	if old := diskIdentity(shown); tt.HasText(old) {
-		t.Errorf("the window still shows the replaced disk (%s): %q", old, tt.Texts())
-	}
+	// The install is refused too, even from a confirmation already open.
+	a.confirmOpen, a.confirmText = true, ""
+	a.changed()
+	tt.Frame()
+	tt.Type(a.c.disk)
 	tt.Key(0, ui.KeyEnter)
 	if a.page == pageInstall || a.installing() {
-		t.Fatal("Enter after the disk was replaced started the install")
+		t.Fatal("the install started from the old disk list while a scan was running")
 	}
+	waitForScan(t, a, q, tt)
 }
 
-// A rescan that finds the same disk again leaves the confirmation as it is.
-func TestRescanOfTheSameDiskKeepsTheConfirmation(t *testing.T) {
-	a, tt, shown := openTypedConfirmation(t)
+// Reviewer's second case: a finished scan where serial and WWN are blank,
+// everything the cards show matches, and only a partition's filesystem
+// changed. Any rescan closes the confirmation, whatever changed.
+func TestRescanClosesTheConfirmationWhateverChanged(t *testing.T) {
+	a, _, tt := reviewReady(t)
+	blank := append([]diskInfo(nil), a.disks...)
+	for i := range blank {
+		blank[i].Serial, blank[i].WWN = "", ""
+	}
+	a.setDisks(blank, nil)
+	a.changed()
+	tt.Frame()
+	typeConfirmation(t, a, tt)
+
+	refs := append([]diskInfo(nil), blank...)
+	for i := range refs {
+		if refs[i].Path == a.c.disk {
+			kids := append(refs[i].Children[:0:0], refs[i].Children...)
+			kids[len(kids)-1].Fstype = "ext4"
+			refs[i].Children = kids
+		}
+	}
+	a.setDisks(refs, nil)
+	a.changed()
+	tt.Frame()
+	assertClosedByRescan(t, a, tt)
+}
+
+// A rescan that finds exactly the same disks closes the confirmation too.
+func TestRescanOfTheSameDisksClosesTheConfirmation(t *testing.T) {
+	a, _, tt := reviewReady(t)
+	typeConfirmation(t, a, tt)
 	a.setDisks(append([]diskInfo(nil), a.disks...), nil)
 	a.changed()
 	tt.Frame()
-	if !a.confirmOpen || a.confirmText != shown.Path {
-		t.Fatalf("an unchanged rescan closed the confirmation (open %t, typed %q)", a.confirmOpen, a.confirmText)
-	}
+	assertClosedByRescan(t, a, tt)
 }
 
-// A rescan that drops the chosen disk closes the confirmation too.
-func TestRescanThatDropsTheConfirmedDiskClosesTheConfirmation(t *testing.T) {
-	a, tt, shown := openTypedConfirmation(t)
-	var rest []diskInfo
-	for _, d := range a.disks {
-		if d.Path != shown.Path {
-			rest = append(rest, d)
-		}
-	}
-	a.setDisks(rest, nil)
-	a.changed()
-	tt.Frame()
+func assertClosedByRescan(t *testing.T, a *app, tt *ui.Tester) {
+	t.Helper()
 	if a.confirmOpen || a.confirmText != "" {
-		t.Fatalf("the confirmation outlived its disk (open %t, typed %q)", a.confirmOpen, a.confirmText)
+		t.Errorf("a rescan kept the confirmation (open %t, typed %q)", a.confirmOpen, a.confirmText)
+	}
+	if !tt.HasText(rescannedLine) {
+		t.Errorf("the review does not say the disks were rescanned: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnter)
+	if a.page == pageInstall || a.installing() {
+		t.Fatal("Enter after the rescan started the install")
+	}
+	// Confirming again clears the line.
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	tt.Frame()
+	if !a.confirmOpen || tt.HasText(rescannedLine) {
+		t.Errorf("confirming again: open %t, line still shown %t", a.confirmOpen, tt.HasText(rescannedLine))
 	}
 }
