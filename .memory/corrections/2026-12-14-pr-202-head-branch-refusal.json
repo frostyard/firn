@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "ci (.github/workflows/ci.yml)",
+  "correction": "Tests must not refuse a pull request by its head branch: syncing main into mygo-1.0 opens one whose head is main, and the snapshot guard (an event of push) already keeps publishing off it. Removing such a step is not enough: a contract test must fail when a job or step of ci.yml reads the head branch, or the step can come back with the tests green.",
+  "evidence": "frostyard/firn#202, cross-review of head f03863c (a step refused a head named main into mygo-1.0) and of head 7ca7765 (restoring that step left the tests green)",
+  "promoted_to": "cmd/firn-cli/port_branch_workflow_contract_test.go"
+}
