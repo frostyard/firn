@@ -293,11 +293,10 @@ CI runs it as the `gui` job of `.github/workflows/ci.yml`, with Go from
 `gui/go.mod` and Pango and Cairo installed, and the release workflow runs
 it after `make verify` and before GoReleaser.
 `ci.yml` runs on pushes to `main` and on pull requests into `main` or the
-`mygo-1.0` port branch (MyGo 1.0); nothing publishes from `mygo-1.0`. Its
-`Repository gate` job first fails a pull request into `mygo-1.0` whose head
-branch is named `main`, because `snapshot.yml` matches the head branch of
-the `Tests` run: sync `main` into the port branch from a branch with
-another name (`cmd/firn-cli/port_branch_workflow_contract_test.go`).
+`mygo-1.0` port branch (MyGo 1.0); nothing publishes from `mygo-1.0`:
+`snapshot.yml` follows only a successful `Tests` run from a push, and
+pushes run `Tests` on `main` only
+(`cmd/firn-cli/port_branch_workflow_contract_test.go`).
 The UI is mygo native UI (`github.com/egoist/mygo`, exact pin in
 `gui/go.mod`): drawn in Go with OpenGL or the CPU, GTK 3, Pango and Cairo
 loaded with `dlopen`, no cgo, no webview. It is drawn in frostyard's
