@@ -393,7 +393,12 @@ pipeline in-process.
   rescan never moves the choice, and clears it with a notice when the
   chosen disk is gone or newly refused (`app.setDisks`).
 - **Confirmation and cancel.** Installing requires typing the exact target
-  disk path in a dialog; one install runs at a time. During the install,
+  disk path in a dialog; one install runs at a time. While a disk scan
+  runs, the dialog does not open and the install does not start
+  (`app.openConfirm`, `confirmDialog`). Any finished rescan closes the
+  dialog and clears the typed path, whether or not a disk changed, and the
+  review then says the disks were rescanned and to check the disk and
+  confirm again (`app.setDisks`). During the install,
   Stop cancels the pipeline's context so it unwinds its cleanups, and the
   pipeline's own returned error is kept on the outcome screen
   (`installState.finish`). A `recovery_key` event opens a dialog that

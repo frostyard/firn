@@ -165,7 +165,10 @@ native UI without cgo. What changes:
   the refusals to close or quit while an install runs or a key awaits
   acknowledgement, and kiosk mode keep their rules; the recipe, its
   validation and the pipeline are untouched. The confirmation now also
-  requires its dialog to be open and a disk to be chosen.
+  requires its dialog to be open, a disk to be chosen, and no disk scan
+  to be running: during a scan it does not open and the install does not
+  start. Any finished rescan closes it and clears the typed path, and the
+  review says the disks were rescanned and to confirm again.
 - **Look.** Where MyGo 1.0 has a simpler way, the installer takes it
   over pixel parity: disabled controls take MyGo's own dimming, cards
   show the accent on hover, a step in the rail shows a hover background
