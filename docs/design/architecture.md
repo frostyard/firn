@@ -586,7 +586,8 @@ uses the same engine preflight as headless installation.
   ([ADR-0010](../adr/0010-single-installer-iso-in-snosi.md)), with
   `frostyard-firn-gui` for its graphical boot entry (snosi
   [ADR-0022](https://github.com/frostyard/snosi/blob/main/docs/adr/0022-installer-graphical-and-console-boot-entries.md)). The nightly
-  `dev` snapshot builds both packages but is never published to APT.
+  `dev` snapshot builds both packages but is never published to APT; it
+  runs only after a successful `Tests` run that a push to `main` started.
   Every archive and package carries firn's `LICENSE` and `NOTICE` and the
   license and notice texts of the Go modules compiled into its binary
   ([ADR-0023](../adr/0023-ship-license-texts-and-third-party-notices-in-packages.md)):

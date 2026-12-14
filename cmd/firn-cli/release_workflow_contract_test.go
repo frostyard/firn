@@ -40,12 +40,23 @@ type releaseWorkflow struct {
 	Jobs        map[string]workflowJob `yaml:"jobs"`
 }
 
-// snapshotWorkflow is .github/workflows/snapshot.yml: these tests read only
-// its permissions and its steps.
+// snapshotWorkflow is .github/workflows/snapshot.yml: these tests read its
+// workflow_run trigger, its permissions, its job guards and its steps.
 type snapshotWorkflow struct {
+	On map[string]struct {
+		Workflows []string `yaml:"workflows"`
+		Types     []string `yaml:"types"`
+		Branches  []string `yaml:"branches"`
+	} `yaml:"on"`
 	Permissions map[string]string      `yaml:"permissions"`
 	Jobs        map[string]workflowJob `yaml:"jobs"`
 }
+
+// snapshotGuard is the whole condition of the snapshot job. The workflow_run
+// branches filter matches the Tests run's head branch, so a pull request
+// whose head is named main matches it too: the job must follow only a
+// successful Tests run that a push started.
+const snapshotGuard = "${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}"
 
 // readWorkflow returns the bytes of a workflow file under .github/workflows.
 func readWorkflow(t *testing.T, name string) []byte {
@@ -290,6 +301,39 @@ func TestSnapshotWorkflowLeastPrivilege(t *testing.T) {
 		"contents": "write",
 	})
 	requireCheckoutWithoutPersistedCredentials(t, "snapshot workflow", workflow.Jobs)
+}
+
+// TestSnapshotPublishesOnlyAfterAPushToMain pins the snapshot workflow to a
+// successful Tests run from a push to main: one workflow_run trigger on the
+// completed Tests workflow for main, a single snapshot job, and its exact
+// guard, so a weakened operator (|| for &&) or a dropped clause fails.
+func TestSnapshotPublishesOnlyAfterAPushToMain(t *testing.T) {
+	workflow := loadSnapshotWorkflow(t)
+
+	run, ok := workflow.On["workflow_run"]
+	if len(workflow.On) != 1 || !ok {
+		t.Fatalf("snapshot workflow triggers on %d events, want only workflow_run", len(workflow.On))
+	}
+	if got, want := run.Workflows, []string{"Tests"}; !slices.Equal(got, want) {
+		t.Errorf("snapshot workflow_run workflows = %v, want %v", got, want)
+	}
+	if got, want := run.Types, []string{"completed"}; !slices.Equal(got, want) {
+		t.Errorf("snapshot workflow_run types = %v, want %v", got, want)
+	}
+	if got, want := run.Branches, []string{"main"}; !slices.Equal(got, want) {
+		t.Errorf("snapshot workflow_run branches = %v, want %v", got, want)
+	}
+
+	if len(workflow.Jobs) != 1 {
+		t.Fatalf("snapshot workflow has %d jobs, want only snapshot", len(workflow.Jobs))
+	}
+	job, ok := workflow.Jobs["snapshot"]
+	if !ok {
+		t.Fatal("snapshot workflow is missing snapshot job")
+	}
+	if job.If != snapshotGuard {
+		t.Errorf("snapshot job guard = %q, want exactly %q", job.If, snapshotGuard)
+	}
 }
 
 // TestReleaseWorkflowPinsActionsToCommits pins core ADR-0021 for the release
