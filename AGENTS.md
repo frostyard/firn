@@ -158,6 +158,52 @@ removed. -->
 - Files copied or substantially derived from fisherman keep a provenance
   comment at the top identifying their origin (see `NOTICE`).
 
+## Releases and dependencies
+
+- Tag format: `vX.Y.Z` by convention (for example `v0.13.2`), plus the
+  rolling `dev` tag and pre-release, which each nightly replaces.
+- How a release starts: a tag push runs `.github/workflows/release.yml`
+  (workflow name `goreleaser`), whose filter `*` matches any tag without a
+  `/`, so a tag with a `/` starts nothing; it runs `make verify` and
+  `make gui-check` first, then GoReleaser Pro builds the release, attests
+  every asset, and sends 1 `publish-deb` request to frostyard/apt-publisher,
+  which publishes the `.deb` files and dispatches snosi's rebuild (ADR-0017).
+  apt-publisher accepts firn only when the tag matches the pattern
+  `refs/tags/v*` in its `config/producers.tsv`, compared as a shell glob, so
+  a pre-release such as `v1.2.3-rc.1` matches too. A merge to `main` also
+  publishes: when the `Tests` workflow succeeds,
+  `.github/workflows/snapshot.yml` runs GoReleaser `release --nightly`, which
+  replaces the `dev` tag and its pre-release; and a merge touching `site/**`,
+  `Makefile` or `.github/workflows/site.yml` deploys the documentation site to
+  GitHub Pages (`.github/workflows/site.yml`).
+- Who tags: the maintainer, with `make bump`: svu computes the next
+  version, and the target creates the annotated tag and pushes it after the
+  build, tests, fmt and lint and a clean tree check. Agents never tag, push
+  tags or release.
+- Version rule: semver computed by svu from the Conventional Commit
+  subjects since the last tag. A `!` or `BREAKING CHANGE` footer is evaluated
+  first and, because `.svu.yml` sets `v0: true`, bumps the minor while the
+  major is 0, even when no commit is a `feat` or `fix`; otherwise a `feat`
+  bumps the minor and a `fix` the patch, and `always: true` makes a patch the
+  fallback when no commit calls for any bump.
+- Internal dependencies:
+  - `github.com/frostyard/clix` in `go.mod` and `github.com/frostyard/std`,
+    `go.mod`'s indirect module dependency;
+  - `github.com/frostyard/frostui` in `gui/go.mod` (the `replace` there
+    points firn at the local tree, not frostui);
+  - frostyard/core's pr-triage workflow, pinned to a commit, in
+    `.github/workflows/risk-paths.yml`;
+  - core's `scripts/lib/risk-paths.mjs` and
+    `scripts/check-corrections.mjs`, copied and sha256-pinned in
+    `scripts/check-template.mjs`.
+- Who uses this repository: frostyard/snosi pins `frostyard-firn` and
+  `frostyard-firn-gui` in `shared/firn-installer/mkosi.conf`, the single
+  installer ISO for all four products; apt-publisher serves the `.deb` files
+  from https://repository.frostyard.org/debian/.
+- Write each fact here from the workflow, script or config that decides
+  it, and use `only` or `nothing` only after checking every path that
+  reaches the outcome.
+
 ## Repository boundary
 
 <!-- What does NOT belong in this repo (secrets, personal data, generated
