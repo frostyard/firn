@@ -6,16 +6,26 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
 )
 
-// ciWorkflow is .github/workflows/ci.yml: these tests read its triggers.
+// ciWorkflow is .github/workflows/ci.yml: these tests read its triggers and
+// the conditions and scripts of its jobs.
 type ciWorkflow struct {
 	On map[string]struct {
 		Branches []string `yaml:"branches"`
 	} `yaml:"on"`
+	Jobs map[string]struct {
+		If    string `yaml:"if"`
+		Steps []struct {
+			Name string `yaml:"name"`
+			If   string `yaml:"if"`
+			Run  string `yaml:"run"`
+		} `yaml:"steps"`
+	} `yaml:"jobs"`
 }
 
 func loadCIWorkflow(t *testing.T) ciWorkflow {
@@ -46,5 +56,31 @@ func TestPortBranchGetsChecksButCannotPublish(t *testing.T) {
 	}
 	if guard := snapshot.Jobs["snapshot"].If; guard != snapshotGuard {
 		t.Errorf("snapshot job guard = %q, want exactly %q", guard, snapshotGuard)
+	}
+}
+
+// TestPortBranchAcceptsAHeadNamedMain keeps Tests from refusing a pull
+// request by its head branch. Syncing main into mygo-1.0 opens a pull request
+// whose head is main; it gets the same checks as any other, and publishing
+// is kept off it by the snapshot guard above (an event of push), not by a
+// step that fails the run. A job or step that reads the head branch is how
+// such a refusal comes back, so none may.
+func TestPortBranchAcceptsAHeadNamedMain(t *testing.T) {
+	ci := loadCIWorkflow(t)
+	if len(ci.Jobs) == 0 {
+		t.Fatal("ci.yml has no jobs")
+	}
+	readsHead := func(s string) bool {
+		return strings.Contains(s, "head_ref") || strings.Contains(s, "pull_request.head.")
+	}
+	for name, job := range ci.Jobs {
+		if readsHead(job.If) {
+			t.Errorf("ci.yml job %s is conditioned on the head branch: %q", name, job.If)
+		}
+		for _, step := range job.Steps {
+			if readsHead(step.If) || readsHead(step.Run) {
+				t.Errorf("ci.yml job %s step %q reads the head branch; a pull request into mygo-1.0 from main must get the same checks", name, step.Name)
+			}
+		}
 	}
 }
