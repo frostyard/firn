@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package installer
 
 import (
@@ -366,6 +364,7 @@ func TestKioskUseConsole(t *testing.T) {
 		t.Fatalf("Keep going: askConsole %v status %q leaving %v", a.askConsole, a.status, a.leaving)
 	}
 	a.useConsole()
+	a.changed()
 	tt.Frame()
 	if err := tt.Click("Use the console installer"); err != nil {
 		t.Fatal(err)
@@ -402,6 +401,7 @@ func TestKioskUseConsoleButtons(t *testing.T) {
 		t.Fatal("only the welcome page has the text button")
 	}
 	setOutcome(a, "done")
+	a.changed()
 	tt.Frame()
 	if _, ok := tt.Find("Use the console installer (Ctrl+Shift+T)"); ok {
 		t.Fatal("the rail offers the console installer once the install has ended")

@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package installer
 
 import (
@@ -53,7 +51,8 @@ func newTestApp(t *testing.T, o Options) (*app, *testQueue) {
 	t.Cleanup(a.cleanup)
 	a.be.(*demoBackend).pace = 0
 	q := &testQueue{}
-	a.post = q.post
+	// Window.Update would have the view follow what the work changed.
+	a.post = func(fn func()) { q.post(func() { fn(); a.changed() }) }
 	a.quit = func() { a.status = "quit" }
 	a.quitApp = func() { a.status = "quit app" }
 	return a, q
@@ -106,7 +105,7 @@ func snapshot(t *testing.T, a *app, dir, name string, dark bool, before func(tt 
 // snapshotSized renders at a given window height, to see a long page whole.
 func snapshotSized(t *testing.T, a *app, dir, name string, dark bool, height int, before func(tt *ui.Tester)) *ui.Tester {
 	t.Helper()
-	tt := ui.NewTester(a.view, 1120, height)
+	tt := ui.NewTester(a.view, 1120, float32(height))
 	tt.SetDark(dark)
 	if before != nil {
 		before(tt)

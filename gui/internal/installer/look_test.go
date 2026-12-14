@@ -1,11 +1,10 @@
-//go:build mygo1pending
-
 package installer
 
 import (
 	"bytes"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/frostui"
 )
@@ -14,7 +13,7 @@ import (
 // for the appearance the user or the desktop picks, in Inter, with the
 // brand's accent rather than the desktop's.
 func TestFrostyardLook(t *testing.T) {
-	desktopAccent := ui.Hex("#e01b24")
+	desktopAccent := s.Hex("#e01b24")
 	cases := []struct {
 		name        string
 		appearance  string
@@ -79,8 +78,8 @@ func TestIconsAreTheInstallers(t *testing.T) {
 
 // sameSVG compares two icons by how they draw at one size.
 func sameSVG(a, b *ui.SVG) bool {
-	draw := func(s *ui.SVG) []byte {
-		tt := ui.NewTester(func(c *ui.Context) { ui.Icon(c, s).FontSize(24) }, 32, 32)
+	draw := func(svg *ui.SVG) []byte {
+		tt := ui.NewTester(func() { ui.Icon(svg).Style(s.FontSize(24)) }, 32, 32)
 		tt.Frame()
 		return tt.Image().Pix
 	}
