@@ -111,6 +111,15 @@ removed. -->
   re-render with
   `FIRN_GUI_SNAPSHOTS=<dir> go test ./internal/installer -run TestSnapshots`
   (from `gui/`) and look at both appearances.
+- The installer runs on MyGo 1.0 (ADR-0021's amendment; GTK 4 4.14 or
+  later at run time): views are built once and follow the revision
+  `app.rev`. After changing `app`'s state outside a handler made with
+  `app.act` or a function passed to `app.post` (a test included), call
+  `app.changed()`, or the window keeps showing the old state. Show state
+  through `app.follow`/`app.shows`; bind controls with `app.text`/
+  `app.flag` and never put a text input inside `app.follow`, which would
+  remake it on every keystroke. Read the theme in a style function
+  (`themed`, `s.Dynamic`), not in a view body.
 - Layout follows the frostyard Go conventions with documented
   deviations (ADR-0011): `cmd/firn-cli/main.go` is the clix entry,
   `cmd/firn/` holds cobra handlers, and — deviating from SDK-first —

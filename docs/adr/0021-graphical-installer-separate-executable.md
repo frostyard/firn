@@ -6,6 +6,7 @@
   unaffected, since its boot menu adds a graphical entry that runs `firn-gui`
   full screen beside the console entry that keeps the TUI kiosk.
   Amended (2026-11-10, [frostyard/firn#128](https://github.com/frostyard/firn/issues/128)): the root module moved to Go 1.27.3, and golangci-lint 2.15.0, built with go1.27.0, typechecks go1.27.3 code, so the export-data limit in Context does not hold for it and `make gui-check` runs the pinned golangci-lint.
+  Amended (2026-12-14, MyGo 1.0): see [Amendment: MyGo 1.0](#amendment-mygo-10-2026-12-14).
 - **Date:** 2026-10-25
 
 ## Context
@@ -113,7 +114,8 @@ in a separate project.
   falls back to drawing on the CPU). They are loaded with `dlopen`, so a
   machine missing them fails at startup with a clear error rather than at
   link time. The installer ISO, which has no graphics stack, is
-  unaffected and keeps the TUI kiosk.
+  unaffected and keeps the TUI kiosk. *Changed by the MyGo 1.0
+  amendment: GTK 4 (4.14 or later), Pango and Cairo; no OpenGL.*
 - A root GTK client joins the user's compositor. `pkexec` strips the
   environment, so the GUI forwards an allowlist of display variables to
   itself. Desktops that refuse root clients need the TUI instead.
@@ -133,6 +135,45 @@ in a separate project.
   ([ADR-0017](0017-publish-debian-packages-through-apt-publisher.md)).
 - ADR-0007 stays Accepted, amended by this ADR where it limits firn to a
   TUI.
+
+## Amendment: MyGo 1.0 (2026-12-14)
+
+`gui/` moves to MyGo 1.0 (`github.com/egoist/mygo` v1.0.0-beta.13) with
+frostui v0.12.0, its MyGo 1.0 port, as ChairLift did. The decision above
+stands: a separate executable in its own module, the pipeline in-process,
+native UI without cgo. What changes:
+
+- **Runtime dependencies.** MyGo 1.0 loads GTK 4 (4.14 or later), Pango
+  and Cairo with `dlopen` (purego); there is still no cgo. With a GPU,
+  GTK draws with Vulkan; without one, with its Cairo renderer on the CPU.
+  OpenGL and GTK 3 are no longer used. WebKitGTK loads only for a window
+  that shows a web page, and `firn-gui` shows none. Media that carry
+  `frostyard-firn-gui` must ship GTK 4.14 or later; the package still
+  declares no dependencies.
+- **Views are built once.** A MyGo 1.0 view runs once and follows
+  signals, where a 0.x view was rebuilt every frame. The installer's state
+  stays plain Go in `app`, and the view follows one revision signal,
+  `app.rev`: `app.changed` revalidates the answers and bumps it, handlers
+  made with `app.act` call it after they run, and the work the install
+  pipeline posts back calls it too. Parts that show state are remade when
+  it changes (`app.follow`, `app.shows`); text inputs and other controls
+  bind their own signals to the state (`app.text`, `app.flag`), so typing
+  keeps its caret. Code that changes `app`'s state outside a handler, a
+  test included, calls `app.changed` afterwards.
+- **The safety gates do not change.** The typed disk confirmation, the
+  recovery-key dialog that cannot be dismissed and has no Copy button,
+  the refusals to close or quit while an install runs or a key awaits
+  acknowledgement, and kiosk mode keep their rules; the recipe, its
+  validation and the pipeline are untouched. The confirmation now also
+  requires its dialog to be open, a disk to be chosen, and no disk scan
+  to be running: during a scan it does not open and the install does not
+  start. Any finished rescan closes it and clears the typed path, and the
+  review says the disks were rescanned and to confirm again.
+- **Look.** Where MyGo 1.0 has a simpler way, the installer takes it
+  over pixel parity: disabled controls take MyGo's own dimming, cards
+  show the accent on hover, a step in the rail shows a hover background
+  in place of the hover text color, and cards and steps no longer fade
+  between colors.
 
 ## Alternatives considered
 

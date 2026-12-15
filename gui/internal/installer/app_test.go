@@ -149,6 +149,7 @@ func TestTypedConfirmationStartsTheInstall(t *testing.T) {
 		t.Fatal("a wrong disk path started the install")
 	}
 	a.confirmText = ""
+	a.changed()
 	tt.Frame()
 	tt.Type("/dev/nvme0n1")
 	tt.Key(0, ui.KeyEnter)
@@ -374,8 +375,10 @@ func TestDiskIdentityShowsSerialAndWWN(t *testing.T) {
 	}
 	completeAnswers(a)
 	a.goTo(pageReview)
+	a.changed()
 	tt.Frame()
 	a.openConfirm()
+	a.changed()
 	tt.Frame()
 	if !a.confirmOpen || !tt.HasText("serial S5GXNF0R123456  ·  wwn eui.002538b111b2c3d4") {
 		t.Errorf("confirmation lacks serial and WWN: %q", tt.Texts())

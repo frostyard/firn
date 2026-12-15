@@ -54,7 +54,7 @@ TPM auto-unlock fails
 :   Use the recovery material for the mode you selected: the generated recovery key for `tpm2-luks`, or your fallback passphrase for `tpm2-luks-passphrase`. Keep those outside the encrypted system.
 
 The GUI does not open
-:   It needs a usable graphical session and GTK 3, Pango and Cairo. Unprivileged installation also needs `pkexec`; the package permits elevation only in an active local session. A desktop can refuse root clients. Use the terminal wizard from live media when graphics are unavailable.
+:   It needs a usable graphical session and GTK 4 (4.14 or later), Pango and Cairo. Unprivileged installation also needs `pkexec`; the package permits elevation only in an active local session. A desktop can refuse root clients. Use the terminal wizard from live media when graphics are unavailable.
 
 The GUI refuses update leftovers beside its executable
 :   Use the packaged layout, with the real executable alone in `/usr/libexec/firn-gui/`. Do not place it directly in a shared directory such as `/usr/bin`; see the [trust model](../concepts/trust.md).

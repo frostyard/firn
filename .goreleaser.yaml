@@ -224,8 +224,8 @@ nfpms:
   # symlink: at startup mygo deletes every ".*.old-*" entry beside its
   # executable (its self-updater's leftovers), which must never be a shared
   # directory such as /usr/bin. Like frostyard-firn, the package declares no
-  # Depends: GTK 3, Pango and Cairo are loaded with dlopen, and the live
-  # desktop image provides them, pkexec and the install tools.
+  # Depends: GTK 4 (4.14 or later), Pango and Cairo are loaded with dlopen,
+  # and the live desktop image provides them, pkexec and the install tools.
   - id: firn-gui
     ids:
       - firn-gui

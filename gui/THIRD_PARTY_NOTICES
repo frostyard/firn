@@ -328,6 +328,11 @@ github.com/frostyard/frostui/NOTICE
 frostui
 Copyright (c) the frostui authors, under the MIT license (LICENSE).
 
+The Linux suite window and menu code adapts Frostmail's Wails client
+(https://github.com/frostyard/frostmail/tree/main/cmd/frostmail-wails),
+copyright (c) 2026 Brian Ketelsen. The source and this adaptation use the
+MIT license in LICENSE.
+
 The SVG files in icons/ are icons of Lucide (https://lucide.dev), taken from
 the icon data of the lucide-react package, version 1.52.0, and written as
 plain SVG files with their upstream names, except cpu.svg, copied unchanged

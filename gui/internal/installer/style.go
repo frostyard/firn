@@ -1,6 +1,9 @@
 package installer
 
 import (
+	"sync"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/frostui"
 )
@@ -11,80 +14,121 @@ import (
 // (choice cards, titled notes, the strength meter) is built here from the
 // kit's colors and metrics, so it changes when the kit's look does.
 
-// applyTheme sets the frame's theme, Frostyard or Frostyard light, as the
-// user or the desktop chose, with the desktop's high contrast and text size
-// but not its accent, and returns it. frostui.Adapt keeps the theme and
-// registers Inter on its first call.
-func (a *app) applyTheme(c *ui.Context) *ui.Theme {
-	prefs := c.Preferences()
-	prefs.Accent = ui.Color{}
-	c.SetTheme(frostui.FrostyardTheme(a.dark(c)).WithPreferences(prefs))
-	return frostui.Adapt(c)
+// themed is a color the theme decides, which the element follows as the
+// theme changes: pick reads the window's theme each time it is asked.
+func themed(pick func(t *ui.Theme) s.Color) func() s.Color {
+	c := ui.Current()
+	return func() s.Color { return pick(c.Theme()) }
+}
+
+// toned is tone's foreground color in the window's theme.
+func toned(tone frostui.Tone) func() s.Color {
+	return themed(func(t *ui.Theme) s.Color { return frostui.ToneColor(t, tone) })
 }
 
 // cardHeader titles a card with an icon tile.
-func cardHeader(c *ui.Context, icon, title, subtitle string) {
-	ui.Row(c).Gap(frostui.SpaceM).AlignItems(ui.Center).Children(func() {
-		frostui.IconTile(c, icon, frostui.Accent, 36).Shrink(0)
-		ui.Column(c).Gap(2).Grow(1).Shrink(1).Children(func() {
-			frostui.Heading(c, title)
+func cardHeader(icon, title, subtitle string) {
+	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
+		frostui.IconTile(icon, frostui.Accent, 36).Style(s.NoShrink(true))
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1)).Children(func() {
+			frostui.Heading(title)
 			if subtitle != "" {
-				frostui.Muted(c, subtitle)
+				frostui.Muted(subtitle)
 			}
 		})
 	})
+}
+
+// cardHeaderWith is cardHeader with a control at its end, as a switch.
+func cardHeaderWith(icon string, tone frostui.Tone, title, subtitle string, end func()) {
+	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
+		frostui.IconTile(icon, tone, 36).Style(s.NoShrink(true))
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1)).Children(func() {
+			frostui.Heading(title)
+			frostui.Muted(subtitle)
+		})
+		end()
+	})
+}
+
+// chosenFace is the face of a choice card or filesystem card: the selected
+// fill inside an accent hairline while chosen, the panel otherwise, with an
+// accent hairline under the pointer.
+func chosenFace(chosen func() bool) s.Attr {
+	return s.Of(
+		s.Radius(frostui.RadiusCard), s.BorderWidth(1), s.Cursor(s.CursorPointer),
+		s.Background(themed(func(t *ui.Theme) s.Color {
+			k := frostui.ColorsOf(t)
+			if chosen() {
+				return k.SelectedFill.Over(k.Panel)
+			}
+			return k.Panel
+		})),
+		s.BorderColor(themed(func(t *ui.Theme) s.Color {
+			if chosen() {
+				return t.Accent
+			}
+			return t.Border
+		})),
+		s.Hover(s.BorderColor(s.Palette.Accent)),
+	)
+}
+
+// chosenTitle is a choice's title, in the selected text while chosen.
+func chosenTitle(title string, chosen func() bool) ui.Element {
+	return frostui.Heading(title).Style(s.TextColor(themed(func(t *ui.Theme) s.Color {
+		if chosen() {
+			return frostui.ColorsOf(t).SelectedText
+		}
+		return t.Text
+	})))
 }
 
 // choiceCard is a selectable card on a radio base: the arrows move among the
 // cards of its radio group, and Space or a click chooses one. The chosen
 // card takes the selected fill inside an accent hairline.
-func choiceCard[T comparable](c *ui.Context, selected *T, value T, icon, title, body string, extra func()) ui.Element {
-	t := c.Theme()
-	k := frostui.ColorsOf(t)
-	chosen := *selected == value
-	card := ui.RadioBase(c, selected, value).Padding(14, 16).Gap(14).Radius(frostui.RadiusCard).AlignItems(ui.Start).
-		Background(k.Panel).Border(1, t.Border).Label(title).Cursor(ui.CursorPointer).
-		Transition(ui.ElementTransition{Colors: true, Duration: 140_000_000})
-	switch {
-	case chosen:
-		card.Background(k.SelectedFill.Over(k.Panel)).Border(1, t.Accent)
-	case card.Hovered():
-		card.Border(1, frostui.ToneLine(t, frostui.Accent))
-	}
-	tone := frostui.Neutral
-	if chosen {
-		tone = frostui.Accent
-	}
-	card.Children(func() {
-		frostui.IconTile(c, icon, tone, 36).Shrink(0)
-		ui.Column(c).Gap(4).Grow(1).Shrink(1).Children(func() {
-			title := frostui.Heading(c, title)
-			if chosen {
-				title.TextColor(k.SelectedText)
-			}
+func choiceCard[T comparable](selected *ui.Signal[T], value T, icon, title, body string, extra func()) ui.Element {
+	chosen := func() bool { return selected.Get() == value }
+	return ui.RadioBase(selected, value).Style(s.Padding(14, 16), s.Gap(14), s.Align(s.Start), chosenFace(chosen)).
+		Label(title).Children(func() {
+		ui.Box().Style(s.NoShrink(true)).Children(func() {
+			ui.Show(chosen,
+				func() { frostui.IconTile(icon, frostui.Accent, 36) },
+				func() { frostui.IconTile(icon, frostui.Neutral, 36) })
+		})
+		ui.Column().Style(s.Gap(4), s.Grow(1), s.Shrink(1)).Children(func() {
+			chosenTitle(title, chosen)
 			if body != "" {
-				frostui.Muted(c, body)
+				frostui.Muted(body)
 			}
 			if extra != nil {
 				extra()
 			}
 		})
-		radioMark(c, chosen)
+		radioMark(chosen)
 	})
-	return card
 }
 
 // radioMark is the round mark at a choice card's end.
-func radioMark(c *ui.Context, on bool) {
-	t := c.Theme()
-	mark := ui.Row(c).Size(20, 20).Radius(10).Center().Shrink(0)
-	if on {
-		mark.Background(t.Accent).Children(func() {
-			frostui.Icon(c, iconCheck).FontSize(13).TextColor(t.AccentText)
+func radioMark(on func() bool) {
+	ui.Row().Style(s.Size(20, 20), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		s.BorderWidth(func() float32 {
+			if on() {
+				return 0
+			}
+			return 1.5
+		}),
+		s.BorderColor(themed(func(t *ui.Theme) s.Color { return frostui.ToneLine(t, frostui.Neutral) })),
+		s.Background(func() s.Color {
+			if on() {
+				return s.Palette.Accent
+			}
+			return s.Transparent
+		})).Children(func() {
+		ui.Show(on, func() {
+			frostui.Icon(iconCheck).Style(s.FontSize(13), s.TextColor(s.Palette.AccentText))
 		})
-	} else {
-		mark.Border(1.5, frostui.ToneLine(t, frostui.Neutral))
-	}
+	})
 }
 
 // toneIcon is the icon a note in tone leads with.
@@ -100,19 +144,24 @@ func toneIcon(tone frostui.Tone) string {
 	return iconInfo
 }
 
+// toneFace is the soft face and hairline of a note in tone.
+func toneFace(tone frostui.Tone) s.Attr {
+	return s.Of(s.BorderWidth(1),
+		s.Background(themed(func(t *ui.Theme) s.Color { return frostui.ToneFill(t, tone) })),
+		s.BorderColor(themed(func(t *ui.Theme) s.Color { return frostui.ToneLine(t, tone) })))
+}
+
 // callout is a note in a tone: the kit's banner, with a title over its text.
-func callout(c *ui.Context, tone frostui.Tone, title, body string) ui.Element {
-	t := c.Theme()
-	color := frostui.ToneColor(t, tone)
-	return ui.Row(c).Gap(frostui.SpaceM).Padding(frostui.SpaceM, frostui.SpaceL).Radius(frostui.RadiusChip).
-		Background(frostui.ToneFill(t, tone)).Border(1, frostui.ToneLine(t, tone)).AlignItems(ui.Start).Children(func() {
-		frostui.Icon(c, toneIcon(tone)).FontSize(frostui.TextSize(c, 17)).TextColor(color).Shrink(0)
-		ui.Column(c).Gap(2).Grow(1).Shrink(1).Children(func() {
+func callout(tone frostui.Tone, title, body string) ui.Element {
+	return ui.Row().Style(s.Gap(frostui.SpaceM), s.Padding(frostui.SpaceM, frostui.SpaceL), s.Radius(frostui.RadiusChip),
+		toneFace(tone), s.Align(s.Start)).Children(func() {
+		frostui.Icon(toneIcon(tone)).Style(s.FontSize(frostui.TextSize(17)), s.TextColor(toned(tone)), s.NoShrink(true))
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1)).Children(func() {
 			if title != "" {
-				frostui.Strong(c, title).TextColor(color)
+				frostui.Strong(title).Style(s.TextColor(toned(tone)))
 			}
 			if body != "" {
-				frostui.Body(c, body).FontSize(frostui.TextSize(c, 13))
+				frostui.Body(body).Style(s.FontSize(frostui.TextSize(13)))
 			}
 		})
 	})
@@ -121,16 +170,18 @@ func callout(c *ui.Context, tone frostui.Tone, title, body string) ui.Element {
 // tag is a small outlined name that keeps its case, as an image reference,
 // a partition label or a Flatpak ID: frostui.Pill sets its text in capitals,
 // which suits a status but would misquote a name.
-func tag(c *ui.Context, text string, tone frostui.Tone, mono bool) ui.Element {
-	t := c.Theme()
-	color := frostui.ColorsOf(t).TagText
-	if tone != frostui.Neutral {
-		color = frostui.ToneColor(t, tone)
-	}
-	el := ui.Text(c, text).FontSize(frostui.TextSize(c, 12)).TextColor(color).SingleLine().
-		Padding(2, 7).Radius(frostui.RadiusChip).Border(1, frostui.ToneLine(t, tone))
+func tag(text string, tone frostui.Tone, mono bool) ui.Element {
+	color := themed(func(t *ui.Theme) s.Color {
+		if tone == frostui.Neutral {
+			return frostui.ColorsOf(t).TagText
+		}
+		return frostui.ToneColor(t, tone)
+	})
+	el := ui.Text(text).Style(s.FontSize(frostui.TextSize(12)), s.TextColor(color), s.SingleLine(true),
+		s.Padding(2, 7), s.Radius(frostui.RadiusChip), s.BorderWidth(1),
+		s.BorderColor(themed(func(t *ui.Theme) s.Color { return frostui.ToneLine(t, tone) })))
 	if mono {
-		el.Font("monospace")
+		el = el.Style(s.Font("monospace"))
 	}
 	return el
 }
@@ -138,31 +189,54 @@ func tag(c *ui.Context, text string, tone frostui.Tone, mono bool) ui.Element {
 // gradientButton is the kit's primary button, on the brand gradient, with
 // its icon after the label: a step forward. frostui.LabeledButton puts the
 // icon first.
-func gradientButton(c *ui.Context, label, icon string) ui.Element {
-	k := frostui.ColorsOf(c.Theme())
-	return ui.PrimaryButton(c, "").Label(label).
-		LinearGradient(ui.LinearGradient{From: k.GradientFrom, To: k.GradientTo, Angle: 135}).TextColor(k.OnGradient).
+func gradientButton(label, icon string) ui.Element {
+	return ui.PrimaryButton("").Label(label).
+		Style(brandFill(), s.TextColor(themed(func(t *ui.Theme) s.Color { return frostui.ColorsOf(t).OnGradient }))).
 		Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label).SingleLine().FontWeight(600)
-				frostui.Icon(c, icon)
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Text(label).Style(s.SingleLine(true), s.FontWeight(600))
+				frostui.Icon(icon)
 			})
 		})
+}
+
+// brandFill is the kit's brand gradient, at 135 degrees, following the
+// window's theme: high contrast moves its end.
+func brandFill() s.Attr {
+	c := ui.Current()
+	return s.Dynamic(func() s.Attr { return gradientFill(frostui.ColorsOf(c.Theme())) })
+}
+
+// gradientFills holds each brand gradient made, since a style compares a
+// gradient as the value given and gradients are to be made once.
+var gradientFills = struct {
+	sync.Mutex
+	m map[[2]s.Color]s.Attr
+}{m: map[[2]s.Color]s.Attr{}}
+
+func gradientFill(k frostui.ThemeColors) s.Attr {
+	gradientFills.Lock()
+	defer gradientFills.Unlock()
+	key := [2]s.Color{k.GradientFrom, k.GradientTo}
+	fill, ok := gradientFills.m[key]
+	if !ok {
+		fill = ui.GradientFill(ui.LinearGradient{From: k.GradientFrom, To: k.GradientTo, Angle: 135})
+		gradientFills.m[key] = fill
+	}
+	return fill
 }
 
 // dangerButton is a primary button for an action that erases a disk, drawn
 // as the kit draws a destructive confirmation: the danger tone's face,
 // outline and text.
-func dangerButton(c *ui.Context, label, icon string) ui.Element {
-	t := c.Theme()
-	return ui.PrimaryButton(c, "").Label(label).
-		Background(frostui.ToneFill(t, frostui.Danger)).TextColor(t.Danger).Border(1, frostui.ToneLine(t, frostui.Danger)).
+func dangerButton(label, icon string) ui.Element {
+	return ui.PrimaryButton("").Label(label).Style(toneFace(frostui.Danger), s.TextColor(s.Palette.Danger)).
 		Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				if icon != "" {
-					frostui.Icon(c, icon)
+					frostui.Icon(icon)
 				}
-				ui.Text(c, label).SingleLine().FontWeight(600)
+				ui.Text(label).Style(s.SingleLine(true), s.FontWeight(600))
 			})
 		})
 }
@@ -170,21 +244,27 @@ func dangerButton(c *ui.Context, label, icon string) ui.Element {
 // dialogPanel draws a dialog's backdrop and panel as the kit draws what
 // floats over the window: the panel face inside a strong hairline, square
 // and without a shadow.
-func dialogPanel(c *ui.Context, backdrop, panel ui.Element, width float32, label string) {
-	t := c.Theme()
-	k := frostui.ColorsOf(t)
-	backdrop.Background(ui.RGBA(2, 8, 15, 0.6))
-	panel.Width(width).Padding(24).Gap(frostui.SpaceL).Radius(frostui.RadiusCard).Background(k.Panel).
-		Border(1, k.LineStrong).Role(ui.RoleAlertDialog).Label(label)
+func dialogPanel(backdrop, panel ui.Element, width float32, label string) {
+	backdrop.Style(s.Background(s.RGBA(2, 8, 15, 0.6)))
+	panel.Style(s.Width(width), s.Padding(24), s.Gap(frostui.SpaceL), s.Radius(frostui.RadiusCard), s.Align(s.Stretch),
+		s.Background(themed(frostui.Panel)), s.BorderWidth(1),
+		s.BorderColor(themed(func(t *ui.Theme) s.Color { return frostui.ColorsOf(t).LineStrong }))).
+		Role(ui.RoleAlertDialog).Label(label)
+}
+
+// codeFace is the face of monospace text: the kit's code color in a
+// hairline.
+func codeFace() s.Attr {
+	return s.Of(s.Radius(frostui.RadiusChip), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Background(themed(func(t *ui.Theme) s.Color { return frostui.ColorsOf(t).Code })))
 }
 
 // codeBlock shows monospace text that can be selected and copied. Long
 // lines scroll sideways rather than wrap, so what is shown is byte-exact.
-func codeBlock(c *ui.Context, text string) ui.Element {
-	t := c.Theme()
-	return ui.Column(c).Radius(frostui.RadiusChip).Background(frostui.ColorsOf(t).Code).Border(1, t.Border).Clip().Children(func() {
-		ui.ScrollHorizontal(c).Padding(12, 14).Selectable().Children(func() {
-			ui.Text(c, text).Font("monospace").FontSize(frostui.TextSize(c, 12.5)).LineHeight(1.5).NoWrap()
+func codeBlock(text string) ui.Element {
+	return ui.Column().Style(codeFace(), s.Overflow(s.Clip)).Children(func() {
+		ui.Box().Style(s.Overflow(s.ScrollX), s.Padding(12, 14)).Selectable().Children(func() {
+			ui.Text(text).Style(s.Font("monospace"), s.FontSize(frostui.TextSize(12.5)), s.LineHeight(1.5), s.NoWrap(true))
 		})
 	})
 }
@@ -227,35 +307,34 @@ func strength(pw string) int {
 	}
 }
 
-// strengthMeter shows strength as four segments and a word.
-func strengthMeter(c *ui.Context, pw string) {
-	s := strength(pw)
-	if s == 0 {
-		return
-	}
-	t := c.Theme()
+// strengthMeter shows the strength of what pw holds as four segments and a
+// word, following it as it is typed.
+func strengthMeter(pw *ui.Signal[string]) {
 	labels := []string{"", "Weak", "Fair", "Good", "Strong"}
 	tones := []frostui.Tone{frostui.Neutral, frostui.Danger, frostui.Warning, frostui.Accent, frostui.Success}
-	color := frostui.ToneColor(t, tones[s])
-	ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Gap(frostui.SpaceXS).Grow(1).Children(func() {
-			for i := 1; i <= 4; i++ {
-				seg := ui.Box(c).Height(4).Grow(1).Radius(frostui.RadiusChip).Background(frostui.ToneFill(t, frostui.Neutral))
-				if i <= s {
-					seg.Background(color)
+	level := func() int { return strength(pw.Get()) }
+	color := themed(func(t *ui.Theme) s.Color { return frostui.ToneColor(t, tones[level()]) })
+	ui.Show(func() bool { return level() > 0 }, func() {
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(frostui.SpaceXS), s.Grow(1)).Children(func() {
+				for i := 1; i <= 4; i++ {
+					ui.Box().Style(s.Height(4), s.Grow(1), s.Radius(frostui.RadiusChip),
+						s.Background(themed(func(t *ui.Theme) s.Color {
+							if i <= level() {
+								return frostui.ToneColor(t, tones[level()])
+							}
+							return frostui.ToneFill(t, frostui.Neutral)
+						})))
 				}
-			}
+			})
+			ui.Text(func() string { return labels[level()] }).Style(s.FontSize(frostui.TextSize(12)), s.FontWeight(600),
+				s.TextColor(color), s.Width(52), s.TextAlign(s.End))
 		})
-		ui.Text(c, labels[s]).FontSize(frostui.TextSize(c, 12)).FontWeight(600).TextColor(color).Width(52).TextAlign(ui.End)
 	})
 }
 
 // ghostButton is a secondary button as the kit draws one: a hairline and no
-// face, its text in the hover color while the pointer is over it.
-func ghostButton(c *ui.Context, label string) ui.Element {
-	b := ui.Button(c, label).Background(ui.Transparent)
-	if b.Hovered() {
-		b.TextColor(frostui.ColorsOf(c.Theme()).HoverText)
-	}
-	return b
+// face until the pointer is over it.
+func ghostButton(label string) ui.Element {
+	return ui.Button(label).Style(s.Background(s.Transparent), s.Hover(s.Background(s.Palette.SurfaceHover)))
 }

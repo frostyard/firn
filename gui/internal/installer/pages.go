@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/frostui"
 
@@ -16,41 +17,71 @@ import (
 	"github.com/frostyard/firn/internal/disk"
 )
 
+// Each page is made as it opens. What it shows of the app's state follows
+// it: conditions through shows, messages through live, and the parts
+// without text inputs through follow.
+
+// live is a text that follows the app's state.
+func (a *app) live(fn func() string) func() string {
+	return func() string {
+		a.rev.Get()
+		return fn()
+	}
+}
+
+// errOf is the message to show under field, following the app's state.
+func (a *app) errOf(field string) func() string {
+	return a.live(func() string { return a.errText(field) })
+}
+
+// switchLabeled is a switch named for assistive technology, with no text of
+// its own: the row it ends shows the text.
+func switchLabeled(on *ui.Signal[bool], label string) ui.Element {
+	return ui.Switch(on, "").Label(label)
+}
+
+// grid lays its children out in n columns of equal width.
+func grid(n int) ui.Element {
+	return ui.Box().Style(s.Columns(s.Repeat(n, s.Fr(1))))
+}
+
 // --- welcome ---
 
-func (a *app) welcomePage(c *ui.Context) {
-	if c.Shortcut(0, ui.KeyEnter) {
-		a.next()
-	}
-	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Padding(48, 56, 40).Gap(frostui.SpaceXL).MaxWidth(860).AlignItems(ui.Stretch).Children(func() {
-			frostui.Hero(c, frostui.HeroIcon{Logo: logo}, "Install snosi on this computer",
+func (a *app) welcomePage() {
+	ui.Shortcut(0, ui.KeyEnter, a.act(func() {
+		if a.page == pageWelcome {
+			a.next()
+		}
+	}))
+	ui.ScrollView().Style(s.Grow(1)).Children(func() {
+		ui.Column().Style(s.Padding(48, 56, 40), s.Gap(frostui.SpaceXL), s.MaxWidth(860), s.Align(s.Stretch)).Children(func() {
+			frostui.Hero(frostui.HeroIcon{Logo: logo}, "Install snosi on this computer",
 				"Answer a few questions, review every choice, and only then does anything touch your disk. Defaults are filled in for you; change whatever you like.")
 
-			frostui.Card(c).Children(func() {
-				cardHeader(c, iconChip, "This computer", "What the installer detected")
-				ui.Row(c).Gap(frostui.SpaceS).Wrap().Children(func() {
+			frostui.Card().Children(func() {
+				cardHeader(iconChip, "This computer", "What the installer detected")
+				ui.Row().Style(s.Gap(frostui.SpaceS), s.Wrap(true)).Children(func() {
 					m := a.machine
 					capability := func(icon, yes, no string, ok bool) {
 						text, tone := no, frostui.Neutral
 						if ok {
 							text, tone = yes, frostui.Success
 						}
-						frostui.IconPill(c, icon, text, tone)
+						frostui.IconPill(icon, text, tone)
 					}
 					capability(iconChip, "UEFI firmware", "No UEFI firmware", m.uefi)
 					capability(iconShield, "Secure Boot on", "Secure Boot off", m.env.SecureBoot)
 					capability(iconKey, "TPM 2.0 present", "No TPM 2.0", m.env.TPM)
 				})
 				if !a.machine.uefi {
-					callout(c, frostui.Danger, "This computer cannot run snosi", a.errs[fieldUEFI].msg)
+					callout(frostui.Danger, "This computer cannot run snosi", a.errs[fieldUEFI].msg)
 				}
 				for _, n := range a.notices {
-					callout(c, frostui.Warning, "Image list", n)
+					callout(frostui.Warning, "Image list", n)
 				}
 			})
 
-			ui.Grid(c).Columns(3).Gap(frostui.SpaceM).Children(func() {
+			grid(3).Style(s.Gap(frostui.SpaceM)).Children(func() {
 				steps := []struct {
 					icon, title, body string
 				}{
@@ -58,34 +89,31 @@ func (a *app) welcomePage(c *ui.Context) {
 					{iconEye, "Review", "See every choice and the exact recipe firn will run."},
 					{iconDownload, "Install", "Confirm the disk by name; firn does the rest."},
 				}
-				for i, s := range steps {
-					frostui.Card(c.Key(i)).Gap(10).Children(func() {
-						ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-							frostui.IconTile(c, s.icon, frostui.Accent, 32)
-							frostui.Label(c, fmt.Sprintf("%d", i+1))
+				for i, st := range steps {
+					frostui.Card().Key(i).Style(s.Gap(10)).Children(func() {
+						ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+							frostui.IconTile(st.icon, frostui.Accent, 32)
+							frostui.Label(fmt.Sprintf("%d", i+1))
 						})
-						frostui.Heading(c, s.title)
-						frostui.Muted(c, s.body)
+						frostui.Heading(st.title)
+						frostui.Muted(st.body)
 					})
 				}
 			})
 
-			ui.Row(c).Gap(frostui.SpaceL).AlignItems(ui.Center).Children(func() {
-				start := gradientButton(c, "Get started", iconArrowRight).Padding(10, 20).Disabled(!a.machine.uefi)
-				if start.Clicked() {
-					a.next()
-				}
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					frostui.Caption(c, "or press")
-					frostui.Shortcut(c, "Enter")
+			ui.Row().Style(s.Gap(frostui.SpaceL), s.Align(s.Center)).Children(func() {
+				gradientButton("Get started", iconArrowRight).Style(s.Padding(10, 20)).Disabled(!a.machine.uefi).OnClick(a.act(a.next))
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					frostui.Caption("or press")
+					frostui.Shortcut("Enter")
 				})
-				ui.Spacer(c)
-				if a.kiosk && ghostButton(c, "Use the console installer").Tooltip("Use the console installer (Ctrl+Shift+T)").Clicked() {
-					a.useConsole()
+				ui.Spacer()
+				if a.kiosk {
+					ghostButton("Use the console installer").Tooltip("Use the console installer (Ctrl+Shift+T)").OnClick(a.act(a.useConsole))
 				}
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					frostui.Shortcut(c, "F1")
-					frostui.Caption(c, "keyboard shortcuts")
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					frostui.Shortcut("F1")
+					frostui.Caption("keyboard shortcuts")
 				})
 			})
 		})
@@ -94,62 +122,51 @@ func (a *app) welcomePage(c *ui.Context) {
 
 // --- system image ---
 
-func (a *app) imagePage(c *ui.Context) {
-	sel := 0
-	for i, e := range a.catalog {
-		if e.Name == a.c.entry.Name && e.Ref == a.c.entry.Ref {
-			sel = i
-		}
-	}
-	ui.RadioGroup(c, func() {
+func (a *app) imagePage() {
+	sel := bind(a, func() int { return max(indexOf(a.catalog, a.c.entry), 0) }, func(i int) { a.c.setEntry(a.catalog[i]) })
+	ui.RadioGroup(func() {
 		for i, e := range a.catalog {
-			choiceCard(c.Key(e.Name), &sel, i, imageIcon(e), displayName(e.Name), e.Description, func() {
-				ui.Row(c).Gap(6).Padding(4, 0, 0).AlignItems(ui.Center).Children(func() {
-					tag(c, e.Ref, frostui.Neutral, true)
+			choiceCard(sel, i, imageIcon(e), displayName(e.Name), e.Description, func() {
+				ui.Row().Style(s.Gap(6), s.Padding(4, 0, 0), s.Align(s.Center)).Children(func() {
+					tag(e.Ref, frostui.Neutral, true)
 					if e.CosignPubKey != "" {
-						frostui.Pill(c, "signed", frostui.Success)
+						frostui.Pill("signed", frostui.Success)
 					}
 				})
-			})
+			}).Key(e.Name)
 		}
-	}).Gap(10).Label("System image")
-	if sel != indexOf(a.catalog, a.c.entry) {
-		a.c.setEntry(a.catalog[sel])
-	}
-	if msg := a.errText("image.ref"); msg != "" {
-		callout(c, frostui.Danger, "This image cannot be installed", msg)
-	}
-	if msg := a.errText("image.cosign_pub_key"); msg != "" {
-		callout(c, frostui.Danger, "The image's signing key is missing", msg)
-	}
+	}).Style(s.Gap(10)).Label("System image")
+	a.follow(func() {
+		if msg := a.errText("image.ref"); msg != "" {
+			callout(frostui.Danger, "This image cannot be installed", msg)
+		}
+		if msg := a.errText("image.cosign_pub_key"); msg != "" {
+			callout(frostui.Danger, "The image's signing key is missing", msg)
+		}
+	})
 
-	frostui.Card(c).Children(func() {
-		ui.Row(c).Gap(frostui.SpaceM).AlignItems(ui.Center).Children(func() {
-			frostui.IconTile(c, iconSparkle, frostui.Neutral, 36).Shrink(0)
-			ui.Column(c).Gap(2).Grow(1).Shrink(1).Children(func() {
-				frostui.Heading(c, "Advanced options")
-				frostui.Muted(c, "Update source and bootloader. Most people can leave these alone.")
-			})
-			ui.Switch(c, &a.c.advanced).Label("Advanced options")
+	frostui.Card().Children(func() {
+		cardHeaderWith(iconSparkle, frostui.Neutral, "Advanced options", "Update source and bootloader. Most people can leave these alone.", func() {
+			switchLabeled(a.flag(&a.c.advanced), "Advanced options")
 		})
-		if !a.c.advanced {
-			return
-		}
-		ui.Field(c, "Update reference", func() {
-			ui.TextInput(c, &a.c.targetRef).Placeholder(a.c.entry.Ref).Font("monospace")
-		}).Description("Where the installed system looks for updates. Leave empty to follow " + a.c.entry.Ref + ".").
-			Error(a.errText("image.target_ref"))
-		desc := "GRUB 2 is available because Secure Boot is off."
-		if a.machine.env.SecureBoot {
-			desc = "Secure Boot is on, so systemd-boot is required: firn's key enrollment stages a signed systemd-boot chain."
-			a.c.bootloader = "systemd"
-		}
-		ui.Field(c, "Bootloader", func() {
-			ui.RadioGroup(c, func() {
-				ui.Radio(c, &a.c.bootloader, "systemd", "systemd-boot (default)")
-				ui.Radio(c, &a.c.bootloader, "grub2", "GRUB 2").Disabled(a.machine.env.SecureBoot)
-			}).Row().Gap(20)
-		}).Description(desc).Error(a.errText("target.bootloader"))
+		ui.Show(a.shows(func() bool { return a.c.advanced }), func() {
+			ui.Field("Update reference", func() {
+				ui.TextInput(a.text(&a.c.targetRef)).Placeholder(a.live(func() string { return a.c.entry.Ref })).Style(s.Font("monospace"))
+			}).Description(a.live(func() string {
+				return "Where the installed system looks for updates. Leave empty to follow " + a.c.entry.Ref + "."
+			})).Error(a.errOf("image.target_ref"))
+			desc := "GRUB 2 is available because Secure Boot is off."
+			if a.machine.env.SecureBoot {
+				desc = "Secure Boot is on, so systemd-boot is required: firn's key enrollment stages a signed systemd-boot chain."
+			}
+			ui.Field("Bootloader", func() {
+				boot := a.text(&a.c.bootloader)
+				ui.RadioGroup(func() {
+					ui.Radio(boot, "systemd", "systemd-boot (default)")
+					ui.Radio(boot, "grub2", "GRUB 2").Disabled(a.machine.env.SecureBoot)
+				}).Style(s.Direction(s.Horizontal), s.Gap(20))
+			}).Description(desc).Error(a.errOf("target.bootloader"))
+		})
 	})
 }
 
@@ -184,68 +201,85 @@ func displayName(name string) string {
 
 // --- storage ---
 
-func (a *app) storagePage(c *ui.Context) {
-	frostui.Card(c).Children(func() {
-		ui.Row(c).Gap(frostui.SpaceM).AlignItems(ui.Center).Children(func() {
-			frostui.IconTile(c, iconDrive, frostui.Accent, 36).Shrink(0)
-			ui.Column(c).Gap(2).Grow(1).Shrink(1).Children(func() {
-				frostui.Heading(c, "Disk")
-				frostui.Muted(c, "The whole disk is used. Partitions are created for you.")
-			})
-			rescan := frostui.LabeledButton(c, iconRefresh, "Rescan", false).Tooltip("Rescan disks (Ctrl+R)").Disabled(a.disksLoading)
-			if rescan.Clicked() {
-				a.rescan()
+func (a *app) storagePage() {
+	chosen := a.text(&a.c.disk)
+	frostui.Card().Children(func() {
+		cardHeaderWith(iconDrive, frostui.Accent, "Disk", "The whole disk is used. Partitions are created for you.", func() {
+			frostui.LabeledButton(iconRefresh, "Rescan", false).Tooltip("Rescan disks (Ctrl+R)").
+				Disabled(a.shows(func() bool { return a.disksLoading })).OnClick(a.act(a.rescan))
+		})
+		// The list is made again when a scan changes it, not when the
+		// choice moves among its cards.
+		ui.DynamicOn(a.live(a.scanKey), func(string) {
+			switch {
+			case a.disksLoading && len(a.disks) == 0:
+				frostui.Loading("Looking for disks…")
+			case a.disksErr != "":
+				callout(frostui.Danger, "Could not list disks", a.disksErr)
+			case len(a.disks) == 0:
+				callout(frostui.Accent, "No disks found", "Connect a disk, then rescan.")
+			default:
+				ui.RadioGroup(func() {
+					for _, d := range a.disks {
+						a.diskCard(chosen, d)
+					}
+				}).Style(s.Gap(frostui.SpaceS)).Label("Target disk")
 			}
 		})
-		switch {
-		case a.disksLoading && len(a.disks) == 0:
-			frostui.Loading(c, "Looking for disks…")
-		case a.disksErr != "":
-			callout(c, frostui.Danger, "Could not list disks", a.disksErr)
-		case len(a.disks) == 0:
-			callout(c, frostui.Accent, "No disks found", "Connect a disk, then rescan.")
-		default:
-			ui.RadioGroup(c, func() {
-				for _, d := range a.disks {
-					a.diskCard(c, d)
-				}
-			}).Gap(frostui.SpaceS).Label("Target disk")
-		}
-		if a.c.disk != "" {
-			a.diskNotice = "" // the user chose again
-		}
-		if a.diskNotice != "" {
-			callout(c, frostui.Warning, "Your disk choice was cleared", a.diskNotice)
-		}
-		if msg := a.errText(fieldDisk); msg != "" {
-			frostui.Problem(c, msg)
-		}
+		a.follow(func() {
+			if a.diskNotice != "" {
+				callout(frostui.Warning, "Your disk choice was cleared", a.diskNotice)
+			}
+			if msg := a.errText(fieldDisk); msg != "" {
+				frostui.Problem(msg)
+			}
+		})
 	})
 
-	frostui.Card(c).Children(func() {
-		cardHeader(c, iconFile, "Filesystem", "How the system partition is formatted.")
-		ui.RadioGroup(c, func() {
-			ui.Grid(c).Columns(3).Gap(frostui.SpaceS).Children(func() {
-				a.fsCard(c, "btrfs", "Btrfs", "Checksums and snapshots. Recommended.")
-				a.fsCard(c, "xfs", "XFS", "Fast and proven, great with large files.")
-				a.fsCard(c, "ext4", "ext4", "The classic Linux filesystem.")
+	frostui.Card().Children(func() {
+		cardHeader(iconFile, "Filesystem", "How the system partition is formatted.")
+		fs := a.text(&a.c.filesystem)
+		ui.RadioGroup(func() {
+			grid(3).Style(s.Gap(frostui.SpaceS)).Children(func() {
+				fsCard(fs, "btrfs", "Btrfs", "Checksums and snapshots. Recommended.")
+				fsCard(fs, "xfs", "XFS", "Fast and proven, great with large files.")
+				fsCard(fs, "ext4", "ext4", "The classic Linux filesystem.")
 			})
 		}).Label("Filesystem")
-		if a.c.filesystem == "btrfs" {
-			ui.Row(c).Gap(frostui.SpaceM).Padding(4, 2, 0).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Gap(2).Grow(1).Shrink(1).Children(func() {
-					frostui.Strong(c, "Create subvolumes")
-					frostui.Muted(c, "Top-level @, @home and @snapshots, for snapshot tools such as Snapper.")
+		ui.Show(func() bool { return fs.Get() == "btrfs" }, func() {
+			ui.Row().Style(s.Gap(frostui.SpaceM), s.Padding(4, 2, 0), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1)).Children(func() {
+					frostui.Strong("Create subvolumes")
+					frostui.Muted("Top-level @, @home and @snapshots, for snapshot tools such as Snapper.")
 				})
-				ui.Switch(c, &a.c.btrfsSubvolumes).Label("Create subvolumes")
+				switchLabeled(a.flag(&a.c.btrfsSubvolumes), "Create subvolumes")
 			})
-		}
+		})
 	})
 
-	if d, ok := a.chosenDisk(); ok {
-		callout(c, frostui.Warning, "Everything on this disk will be erased",
-			fmt.Sprintf("%s (%s, %s) is wiped when you install. Make sure anything you need from it is backed up.", d.title(), d.Path, humanBytes(d.Size)))
+	a.follow(func() {
+		if d, ok := a.chosenDisk(); ok {
+			callout(frostui.Warning, "Everything on this disk will be erased",
+				fmt.Sprintf("%s (%s, %s) is wiped when you install. Make sure anything you need from it is backed up.", d.title(), d.Path, humanBytes(d.Size)))
+		}
+	})
+}
+
+// scanKey changes whenever a scan changes what the disk list shows.
+func (a *app) scanKey() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%t\x00%s", a.disksLoading && len(a.disks) == 0, a.disksErr)
+	for _, d := range a.disks {
+		b.WriteString("\x00" + diskKey(d))
 	}
+	return b.String()
+}
+
+// diskKey covers everything the page shows about one disk: when a rescan
+// changes any of it, the key changes. It includes the partition labels, which
+// the disk card lists.
+func diskKey(d diskInfo) string {
+	return fmt.Sprintf("%q %q %d %q %q %q %q %q", d.Path, d.title(), d.Size, d.Transport, d.Serial, d.WWN, d.refused, disk.Labels(d.Device))
 }
 
 // diskIdentity is the hardware identity the TUI's disk picker shows beside
@@ -253,8 +287,8 @@ func (a *app) storagePage(c *ui.Context) {
 // the same model.
 func diskIdentity(d diskInfo) string {
 	var parts []string
-	if s := strings.TrimSpace(d.Serial); s != "" {
-		parts = append(parts, "serial "+s)
+	if serial := strings.TrimSpace(d.Serial); serial != "" {
+		parts = append(parts, "serial "+serial)
 	}
 	if w := strings.TrimSpace(d.WWN); w != "" {
 		parts = append(parts, "wwn "+w)
@@ -271,8 +305,7 @@ func (a *app) chosenDisk() (diskInfo, bool) {
 	return diskInfo{}, false
 }
 
-func (a *app) diskCard(c *ui.Context, d diskInfo) {
-	t := a.t
+func (a *app) diskCard(chosen *ui.Signal[string], d diskInfo) {
 	icon := iconDrive
 	if d.Transport == "usb" {
 		icon = iconUSB
@@ -282,183 +315,161 @@ func (a *app) diskCard(c *ui.Context, d diskInfo) {
 		parts = append(parts, strings.ToUpper(d.Transport))
 	}
 	body := strings.Join(parts, "  ·  ")
-	card := choiceCard(c.Key(d.Path), &a.c.disk, d.Path, icon, d.title(), body, func() {
+	choiceCard(chosen, d.Path, icon, d.title(), body, func() {
 		if ids := diskIdentity(d); ids != "" {
-			frostui.Mono(c, ids).FontSize(frostui.TextSize(c, 11.5)).TextColor(t.TextMuted)
+			frostui.Mono(ids).Style(s.FontSize(frostui.TextSize(11.5)), s.TextColor(s.Palette.TextMuted))
 		}
 		labels := disk.Labels(d.Device)
 		if len(labels) == 0 && d.refused == "" {
-			frostui.Caption(c, "No labeled partitions")
+			frostui.Caption("No labeled partitions")
 		}
 		if len(labels) > 0 {
-			ui.Row(c).Gap(6).Wrap().Padding(2, 0, 0).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Wrap(true), s.Padding(2, 0, 0)).Children(func() {
 				for _, l := range labels {
-					tag(c, l, frostui.Neutral, false)
+					tag(l, frostui.Neutral, false)
 				}
 			})
 		}
 		if d.refused != "" {
-			ui.Row(c).Gap(6).Padding(2, 0, 0).AlignItems(ui.Center).Children(func() {
-				frostui.Icon(c, iconWarning).FontSize(frostui.TextSize(c, 13)).TextColor(t.Warning)
-				frostui.Toned(c, "Can't use: "+d.refused, frostui.Warning)
+			ui.Row().Style(s.Gap(6), s.Padding(2, 0, 0), s.Align(s.Center)).Children(func() {
+				frostui.Icon(iconWarning).Style(s.FontSize(frostui.TextSize(13)), s.TextColor(s.Palette.Warning))
+				frostui.Toned("Can't use: "+d.refused, frostui.Warning)
 			})
 		}
-	})
-	if d.refused != "" {
-		card.Disabled(true).Opacity(0.72)
-	}
+	}).Key(d.Path).Disabled(d.refused != "")
 }
 
-func (a *app) fsCard(c *ui.Context, value, title, body string) {
-	t := a.t
-	k := frostui.ColorsOf(t)
-	chosen := a.c.filesystem == value
-	b := ui.RadioBase(c.Key(value), &a.c.filesystem, value).Padding(12, 14).Gap(6).Radius(frostui.RadiusCard).Column().AlignItems(ui.Stretch).
-		Background(k.Panel).Border(1, t.Border).Label(title).Cursor(ui.CursorPointer)
-	switch {
-	case chosen:
-		b.Background(k.SelectedFill.Over(k.Panel)).Border(1, t.Accent)
-	case b.Hovered():
-		b.Border(1, frostui.ToneLine(t, frostui.Accent))
-	}
-	b.Children(func() {
-		ui.Row(c).Gap(frostui.SpaceS).AlignItems(ui.Center).Children(func() {
-			name := frostui.Heading(c, title).Grow(1)
-			if chosen {
-				name.TextColor(k.SelectedText)
-			}
-			radioMark(c, chosen)
+func fsCard(fs *ui.Signal[string], value, title, body string) {
+	chosen := func() bool { return fs.Get() == value }
+	ui.RadioBase(fs, value).Key(value).Label(title).
+		Style(s.Direction(s.Vertical), s.Padding(12, 14), s.Gap(6), s.Align(s.Stretch), chosenFace(chosen)).Children(func() {
+		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
+			chosenTitle(title, chosen).Style(s.Grow(1))
+			radioMark(chosen)
 		})
-		frostui.Muted(c, body)
+		frostui.Muted(body)
 	})
 }
 
 // --- security ---
 
-func (a *app) securityPage(c *ui.Context) {
-	t := a.t
+func (a *app) securityPage() {
 	m := a.machine
-	frostui.Card(c).Children(func() {
-		cardHeader(c, iconLock, "Disk encryption", "Choose explicitly; the installer starts at no encryption.")
+	frostui.Card().Children(func() {
+		cardHeader(iconLock, "Disk encryption", "Choose explicitly; the installer starts at no encryption.")
 		noTPM := "Needs a TPM 2.0 chip, and none was found."
-		ui.RadioGroup(c, func() {
-			choiceCard(c.Key("none"), &a.c.encryption, "none", iconUnlock, "No encryption",
+		enc := a.text(&a.c.encryption)
+		ui.RadioGroup(func() {
+			choiceCard(enc, "none", iconUnlock, "No encryption",
 				"Simplest. Anyone with physical access to the disk can read it.", nil)
-			choiceCard(c.Key("luks"), &a.c.encryption, "luks-passphrase", iconLock, "Passphrase",
+			choiceCard(enc, "luks-passphrase", iconLock, "Passphrase",
 				"LUKS2 encryption. Type the passphrase each time the computer starts.", nil)
-			tpm := choiceCard(c.Key("tpm"), &a.c.encryption, "tpm2-luks", iconChip, "Automatic unlock with the TPM",
-				"This computer's TPM unlocks the disk at boot. You get a recovery key to store safely.", func() {
-					if !m.env.TPM {
-						frostui.Toned(c, noTPM, frostui.Warning)
-					}
-				})
-			both := choiceCard(c.Key("tpm-pass"), &a.c.encryption, "tpm2-luks-passphrase", iconShield, "TPM with a passphrase fallback",
-				"The TPM unlocks automatically; the passphrase opens the disk if it cannot.", func() {
-					if !m.env.TPM {
-						frostui.Toned(c, noTPM, frostui.Warning)
-					}
-				})
-			if !m.env.TPM {
-				tpm.Disabled(true).Opacity(0.6)
-				both.Disabled(true).Opacity(0.6)
+			needsTPM := func() {
+				if !m.env.TPM {
+					frostui.Toned(noTPM, frostui.Warning)
+				}
 			}
-		}).Gap(frostui.SpaceS).Label("Disk encryption")
-		if msg := a.errText("security.encryption"); msg != "" {
-			frostui.Problem(c, msg)
-		}
-		if needsPassphrase(a.c.encryption) {
-			frostui.RowDivider(c).Margin(4, 0)
-			a.secretPair(c, "Encryption passphrase", &a.c.passphrase, &a.c.passphraseConfirm,
+			choiceCard(enc, "tpm2-luks", iconChip, "Automatic unlock with the TPM",
+				"This computer's TPM unlocks the disk at boot. You get a recovery key to store safely.", needsTPM).Disabled(!m.env.TPM)
+			choiceCard(enc, "tpm2-luks-passphrase", iconShield, "TPM with a passphrase fallback",
+				"The TPM unlocks automatically; the passphrase opens the disk if it cannot.", needsTPM).Disabled(!m.env.TPM)
+		}).Style(s.Gap(frostui.SpaceS)).Label("Disk encryption")
+		a.follow(func() {
+			if msg := a.errText("security.encryption"); msg != "" {
+				frostui.Problem(msg)
+			}
+		})
+		ui.Show(func() bool { return needsPassphrase(enc.Get()) }, func() {
+			frostui.RowDivider().Style(s.Margin(4, 0))
+			a.secretPair("Encryption passphrase", &a.c.passphrase, &a.c.passphraseConfirm,
 				fieldPassphrase, fieldPassphraseConfirm, "You will type this at every boot (or when the TPM cannot unlock). It cannot be recovered if lost.")
-		}
+		})
 	})
 
-	frostui.Card(c).Children(func() {
-		cardHeader(c, iconShield, "Secure Boot", "")
+	frostui.Card().Children(func() {
+		cardHeader(iconShield, "Secure Boot", "")
 		if !m.env.SecureBoot {
-			frostui.Body(c, "Secure Boot is off on this computer, so no key needs enrolling. You can turn Secure Boot on later from the firmware settings.").
-				TextColor(t.TextMuted)
+			frostui.Body("Secure Boot is off on this computer, so no key needs enrolling. You can turn Secure Boot on later from the firmware settings.").
+				Style(s.TextColor(s.Palette.TextMuted))
 			return
 		}
-		frostui.Body(c, "Secure Boot is on. snosi's bootloader is signed with snosi's Machine Owner Key (MOK), which the firmware must trust.").
-			TextColor(t.TextMuted)
-		ui.RadioGroup(c, func() {
-			choiceCard(c.Key("enroll"), &a.c.mok, "enroll", iconKey, "Enroll snosi's key",
+		frostui.Body("Secure Boot is on. snosi's bootloader is signed with snosi's Machine Owner Key (MOK), which the firmware must trust.").
+			Style(s.TextColor(s.Palette.TextMuted))
+		mok := a.text(&a.c.mok)
+		ui.RadioGroup(func() {
+			choiceCard(mok, "enroll", iconKey, "Enroll snosi's key",
 				"At the next boot, MokManager asks for a one-time password to trust the key. Recommended.", nil)
-			choiceCard(c.Key("skip"), &a.c.mok, "skip", iconSparkle, "Skip enrollment",
+			choiceCard(mok, "skip", iconSparkle, "Skip enrollment",
 				"For people who manage Secure Boot keys themselves.", nil)
-		}).Gap(frostui.SpaceS).Label("MOK enrollment")
-		if a.c.mok == "enroll" {
-			frostui.RowDivider(c).Margin(4, 0)
-			a.secretPair(c, "One-time MOK password", &a.c.mokPassword, &a.c.mokConfirm,
+		}).Style(s.Gap(frostui.SpaceS)).Label("MOK enrollment")
+		ui.Show(func() bool { return mok.Get() == "enroll" }, func() {
+			frostui.RowDivider().Style(s.Margin(4, 0))
+			a.secretPair("One-time MOK password", &a.c.mokPassword, &a.c.mokConfirm,
 				fieldMokPassword, fieldMokConfirm, "Choose something simple: you type it once in MokManager at the next boot, with a US keyboard layout.")
-		}
+		})
 	})
 }
 
 // secretPair asks for a secret twice, with a show/hide toggle and a
 // strength meter.
-func (a *app) secretPair(c *ui.Context, label string, secret, confirm *string, field, confirmField, help string) {
-	ui.Grid(c).Columns(2).GapX(14).GapY(4).Children(func() {
-		ui.Field(c, label, func() {
-			in := ui.TextInput(c, secret).Label(label)
-			if !a.showSecret {
-				in.Password()
-			}
-		}).Error(a.errText(field))
-		ui.Field(c, "Confirm", func() {
-			in := ui.TextInput(c, confirm).Label("Confirm " + strings.ToLower(label))
-			if !a.showSecret {
-				in.Password()
-			}
-		}).Error(a.errText(confirmField))
+func (a *app) secretPair(label string, secret, confirm *string, field, confirmField, help string) {
+	first, second := a.text(secret), a.text(confirm)
+	hidden := a.shows(func() bool { return !a.showSecret })
+	grid(2).Style(s.GapX(14), s.GapY(4)).Children(func() {
+		ui.Field(label, func() {
+			ui.TextInput(first).Password(hidden).Label(label)
+		}).Error(a.errOf(field))
+		ui.Field("Confirm", func() {
+			ui.TextInput(second).Password(hidden).Label("Confirm " + strings.ToLower(label))
+		}).Error(a.errOf(confirmField))
 	})
-	strengthMeter(c, *secret)
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		frostui.Muted(c, help).Grow(1).Shrink(1)
-		eye, word := iconEye, "Show"
-		if a.showSecret {
-			eye, word = iconEyeOff, "Hide"
-		}
-		if frostui.LabeledButton(c, eye, word, false).Label(word + " passwords").Clicked() {
-			a.showSecret = !a.showSecret
-		}
+	strengthMeter(first)
+	ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+		frostui.Muted(help).Style(s.Grow(1), s.Shrink(1))
+		a.follow(func() {
+			eye, word := iconEye, "Show"
+			if a.showSecret {
+				eye, word = iconEyeOff, "Hide"
+			}
+			frostui.LabeledButton(eye, word, false).Label(word + " passwords").
+				OnClick(a.act(func() { a.showSecret = !a.showSecret }))
+		})
 	})
 }
 
 // --- region ---
 
-func (a *app) regionPage(c *ui.Context) {
-	frostui.Card(c).Children(func() {
-		cardHeader(c, iconMonitor, "Computer name", "")
-		hostname := a.c.hostname
-		ui.Field(c, "Hostname", func() {
-			ui.TextInput(c, &a.c.hostname).Placeholder("snow")
-		}).Description("How this computer appears on the network: letters, digits and hyphens.").Error(a.errText("system.hostname"))
-		if a.c.hostname != hostname {
+func (a *app) regionPage() {
+	frostui.Card().Children(func() {
+		cardHeader(iconMonitor, "Computer name", "")
+		hostname := bind(a, func() string { return a.c.hostname }, func(v string) {
+			a.c.hostname = v
 			a.c.hostnameAuto = false
-		}
+		})
+		ui.Field("Hostname", func() {
+			ui.TextInput(hostname).Placeholder("snow")
+		}).Description("How this computer appears on the network: letters, digits and hyphens.").Error(a.errOf("system.hostname"))
 	})
 
-	frostui.Card(c).Children(func() {
-		cardHeader(c, iconGlobe, "Language and region", "Leave a field empty to keep the image's default.")
-		ui.Field(c, "Language and formats", func() {
-			ui.Autocomplete(c, &a.c.locale, a.lists.locales).Placeholder("Image default")
-		}).Description("A glibc locale such as en_US.UTF-8.").Error(a.errText("system.locale"))
-		ui.Field(c, "Time zone", func() {
-			ui.Autocomplete(c, &a.c.timezone, a.lists.timezones).Placeholder("Image default")
-		}).Description(a.zoneDescription()).Error(a.errText("system.timezone"))
-		ui.Field(c, "Keyboard layout", func() {
-			ui.Autocomplete(c, &a.c.keyboard, a.lists.keyboards).Placeholder("Image default")
-		}).Description(a.keyboardDescription()).Error(a.errText("system.keyboard"))
+	frostui.Card().Children(func() {
+		cardHeader(iconGlobe, "Language and region", "Leave a field empty to keep the image's default.")
+		ui.Field("Language and formats", func() {
+			ui.Autocomplete(a.text(&a.c.locale), a.lists.locales).Placeholder("Image default")
+		}).Description("A glibc locale such as en_US.UTF-8.").Error(a.errOf("system.locale"))
+		ui.Field("Time zone", func() {
+			ui.Autocomplete(a.text(&a.c.timezone), a.lists.timezones).Placeholder("Image default")
+		}).Description(a.live(a.zoneDescription)).Error(a.errOf("system.timezone"))
+		ui.Field("Keyboard layout", func() {
+			ui.Autocomplete(a.text(&a.c.keyboard), a.lists.keyboards).Placeholder("Image default")
+		}).Description(a.live(a.keyboardDescription)).Error(a.errOf("system.keyboard"))
 	})
 
-	frostui.Card(c).Children(func() {
-		ui.Collapsible(c, "Remote access for root (SSH)", &a.advancedSSH, func() {
-			ui.Field(c, "Authorized SSH keys", func() {
-				ui.TextArea(c, &a.c.rootSSHKey).Lines(3, 6).Font("monospace").Placeholder("ssh-ed25519 AAAA… you@laptop")
+	frostui.Card().Children(func() {
+		ui.Collapsible("Remote access for root (SSH)", a.flag(&a.advancedSSH), func() {
+			ui.Field("Authorized SSH keys", func() {
+				ui.TextArea(a.text(&a.c.rootSSHKey)).Lines(3, 6).Placeholder("ssh-ed25519 AAAA… you@laptop").Style(s.Font("monospace"))
 			}).Description("Paste one or more OpenSSH public keys, one per line, to allow root to sign in over SSH.").
-				Error(a.errText("system.root_ssh_authorized_key"))
+				Error(a.errOf("system.root_ssh_authorized_key"))
 		})
 	})
 }
@@ -492,149 +503,175 @@ func (a *app) keyboardDescription() string {
 
 // --- account ---
 
-func (a *app) accountPage(c *ui.Context) {
-	frostui.Card(c).Children(func() {
-		ui.Row(c).Gap(frostui.SpaceM).AlignItems(ui.Center).Children(func() {
-			frostui.IconTile(c, iconUser, frostui.Accent, 36).Shrink(0)
-			ui.Column(c).Gap(2).Grow(1).Shrink(1).Children(func() {
-				frostui.Heading(c, "User account")
-				frostui.Muted(c, "Recommended. You can add more accounts after installing.")
-			})
-			ui.Switch(c, &a.c.createUser).Label("Create a user account")
+func (a *app) accountPage() {
+	createUser := a.shows(func() bool { return a.c.createUser })
+	frostui.Card().Children(func() {
+		cardHeaderWith(iconUser, frostui.Accent, "User account", "Recommended. You can add more accounts after installing.", func() {
+			switchLabeled(a.flag(&a.c.createUser), "Create a user account")
 		})
-		if !a.c.createUser {
-			callout(c, frostui.Warning, "No user account", "Only root can sign in, and only over SSH with a key added on the Region step.")
-			return
-		}
-		ui.Grid(c).Columns(2).GapX(14).GapY(12).Children(func() {
-			fullname := a.c.fullname
-			ui.Field(c, "Full name", func() {
-				ui.TextInput(c, &fullname).Placeholder("Ada Lovelace").AutoFocus()
-			}).Description("Optional; shown on the sign-in screen.").Error(a.errText("system.user.fullname"))
-			if fullname != a.c.fullname {
-				a.c.setFullname(fullname)
-			}
-			username := a.c.username
-			ui.Field(c, "Username", func() {
-				ui.TextInput(c, &a.c.username).Placeholder("ada")
-			}).Description("Lowercase letters, digits, - and _.").Error(a.errText("system.user.name"))
-			if a.c.username != username {
-				a.c.usernameAuto = false
-			}
-		})
-		frostui.RowDivider(c).Margin(2, 0)
-		a.secretPair(c, "Password", &a.c.password, &a.c.passwordConfirm, fieldPassword, fieldPasswordConfirm,
-			"Used to sign in and for administrator tasks with sudo.")
-	})
-
-	if !a.c.createUser {
-		return
-	}
-	frostui.Card(c).Children(func() {
-		cardHeader(c, iconShield, "Groups", "Preselected for "+displayName(a.c.entry.Name)+". Groups the image lacks are skipped at install.")
-		ui.Grid(c).Columns(2).GapX(16).GapY(10).Children(func() {
-			for i := range a.c.groups {
-				g := &a.c.groups[i]
-				ui.Row(c.Key(g.Name)).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Checkbox(c, &g.on, g.Name)
-					if g.Description != "" {
-						frostui.Muted(c, "— "+g.Description).SingleLine().Shrink(1)
-					}
+		ui.Show(createUser, func() {
+			grid(2).Style(s.GapX(14), s.GapY(12)).Children(func() {
+				fullname := bind(a, func() string { return a.c.fullname }, a.c.setFullname)
+				ui.Field("Full name", func() {
+					ui.TextInput(fullname).Placeholder("Ada Lovelace").AutoFocus()
+				}).Description("Optional; shown on the sign-in screen.").Error(a.errOf("system.user.fullname"))
+				username := bind(a, func() string { return a.c.username }, func(v string) {
+					a.c.username = v
+					a.c.usernameAuto = false
 				})
-			}
+				ui.Field("Username", func() {
+					ui.TextInput(username).Placeholder("ada")
+				}).Description("Lowercase letters, digits, - and _.").Error(a.errOf("system.user.name"))
+			})
+			frostui.RowDivider().Style(s.Margin(2, 0))
+			a.secretPair("Password", &a.c.password, &a.c.passwordConfirm, fieldPassword, fieldPasswordConfirm,
+				"Used to sign in and for administrator tasks with sudo.")
+		}, func() {
+			callout(frostui.Warning, "No user account", "Only root can sign in, and only over SSH with a key added on the Region step.")
 		})
-		ui.Field(c, "Additional groups", func() {
-			ui.TextInput(c, &a.c.extraGroups).Placeholder("wheel, games")
-		}).Description("Comma- or space-separated.").Error(a.errText("system.user.groups"))
 	})
 
-	frostui.Card(c).Children(func() {
-		who := a.c.username
-		if who == "" {
-			who = "this user"
-		}
-		ui.Collapsible(c, "Remote access for "+who+" (SSH)", &a.userSSH, func() {
-			ui.Field(c, "Authorized SSH keys", func() {
-				ui.TextArea(c, &a.c.userSSHKey).Lines(3, 6).Font("monospace").Placeholder("ssh-ed25519 AAAA… you@laptop")
-			}).Description("Paste one or more OpenSSH public keys, one per line.").Error(a.errText("system.user.ssh_authorized_key"))
+	ui.Show(createUser, func() {
+		frostui.Card().Children(func() {
+			cardHeader(iconShield, "Groups", "Preselected for "+displayName(a.c.entry.Name)+". Groups the image lacks are skipped at install.")
+			grid(2).Style(s.GapX(16), s.GapY(10)).Children(func() {
+				for i := range a.c.groups {
+					g := &a.c.groups[i]
+					on := bind(a, func() bool { return g.on }, func(v bool) { g.on = v })
+					ui.Row().Key(g.Name).Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Checkbox(on, g.Name)
+						if g.Description != "" {
+							frostui.Muted("— "+g.Description).Style(s.SingleLine(true), s.Shrink(1))
+						}
+					})
+				}
+			})
+			ui.Field("Additional groups", func() {
+				ui.TextInput(a.text(&a.c.extraGroups)).Placeholder("wheel, games")
+			}).Description("Comma- or space-separated.").Error(a.errOf("system.user.groups"))
+		})
+
+		frostui.Card().Children(func() {
+			open := a.flag(&a.userSSH)
+			keys := a.text(&a.c.userSSHKey)
+			// The title names the user, so it is made again when the
+			// username changes; the keys' text is kept in its signal.
+			ui.DynamicOn(a.live(func() string { return a.c.username }), func(who string) {
+				if who == "" {
+					who = "this user"
+				}
+				ui.Collapsible("Remote access for "+who+" (SSH)", open, func() {
+					ui.Field("Authorized SSH keys", func() {
+						ui.TextArea(keys).Lines(3, 6).Placeholder("ssh-ed25519 AAAA… you@laptop").Style(s.Font("monospace"))
+					}).Description("Paste one or more OpenSSH public keys, one per line.").Error(a.errOf("system.user.ssh_authorized_key"))
+				})
+			})
 		})
 	})
 }
 
 // --- apps ---
 
-func (a *app) appsPage(c *ui.Context) {
+func (a *app) appsPage() {
 	name := displayName(a.c.entry.Name)
-	frostui.Card(c).Children(func() {
-		cardHeader(c, iconPackage, name+"'s core apps", "The everyday apps this image is designed around, as Flatpaks.")
-		if a.preview.ref != a.c.entry.Ref {
-			frostui.Loading(c, "Reading "+name+"'s app list…")
-			return
-		}
-		toggle := func(title string) {
-			ui.Row(c).Gap(frostui.SpaceM).AlignItems(ui.Center).Children(func() {
-				frostui.Strong(c, title).Grow(1)
-				ui.Switch(c, &a.c.coreFlatpaks).Label(title)
-			})
-		}
-		switch a.preview.state {
-		case corePreviewAvailable:
-			toggle(fmt.Sprintf("Install %d core apps", len(a.preview.apps)))
-			ui.Row(c).Gap(6).Wrap().Opacity(map[bool]float32{true: 1, false: 0.5}[a.c.coreFlatpaks]).Children(func() {
-				for _, app := range a.preview.apps {
-					tag(c, app.Name, frostui.Neutral, false)
-				}
-			})
-		case corePreviewNone:
-			callout(c, frostui.Accent, "No core app set", name+" publishes no core apps.")
-		case corePreviewInvalid:
-			callout(c, frostui.Warning, "Core app set unavailable", "This image's app list is malformed, so it cannot be installed. "+a.preview.detail)
-		default:
-			toggle("Install the core apps")
-			detail := "The list could not be read right now; if this stays on, it is read again during the install."
-			if a.preview.detail != "" {
-				detail += " (" + a.preview.detail + ")"
+	frostui.Card().Children(func() {
+		cardHeader(iconPackage, name+"'s core apps", "The everyday apps this image is designed around, as Flatpaks.")
+		a.follow(func() {
+			if a.preview.ref != a.c.entry.Ref {
+				frostui.Loading("Reading " + name + "'s app list…")
+				return
 			}
-			frostui.Muted(c, detail)
-		}
+			toggle := func(title string) {
+				ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
+					frostui.Strong(title).Style(s.Grow(1))
+					switchLabeled(a.flag(&a.c.coreFlatpaks), title)
+				})
+			}
+			switch a.preview.state {
+			case corePreviewAvailable:
+				toggle(fmt.Sprintf("Install %d core apps", len(a.preview.apps)))
+				opacity := float32(0.5)
+				if a.c.coreFlatpaks {
+					opacity = 1
+				}
+				ui.Row().Style(s.Gap(6), s.Wrap(true), s.Opacity(opacity)).Children(func() {
+					for _, app := range a.preview.apps {
+						tag(app.Name, frostui.Neutral, false)
+					}
+				})
+			case corePreviewNone:
+				callout(frostui.Accent, "No core app set", name+" publishes no core apps.")
+			case corePreviewInvalid:
+				callout(frostui.Warning, "Core app set unavailable", "This image's app list is malformed, so it cannot be installed. "+a.preview.detail)
+			default:
+				toggle("Install the core apps")
+				detail := "The list could not be read right now; if this stays on, it is read again during the install."
+				if a.preview.detail != "" {
+					detail += " (" + a.preview.detail + ")"
+				}
+				frostui.Muted(detail)
+			}
+		})
 	})
 
-	frostui.Card(c).Children(func() {
-		cardHeader(c, iconDownload, "More apps", "Any Flatpak from Flathub, by application ID.")
-		ui.Field(c, "Application IDs", func() {
-			ui.TextArea(c, &a.c.flatpaksRaw).Lines(3, 8).Font("monospace").Placeholder("org.mozilla.firefox\nio.github.celluloid_player.Celluloid")
-		}).Description("Separate IDs with spaces, commas or new lines.").Error(a.errText("system.flatpaks"))
-		if ids := splitList(a.c.flatpaksRaw); len(ids) > 0 {
-			ui.Row(c).Gap(6).Wrap().Children(func() {
-				for _, id := range ids {
-					tag(c, id, frostui.Accent, true)
-				}
-			})
-		}
+	frostui.Card().Children(func() {
+		cardHeader(iconDownload, "More apps", "Any Flatpak from Flathub, by application ID.")
+		ui.Field("Application IDs", func() {
+			ui.TextArea(a.text(&a.c.flatpaksRaw)).Lines(3, 8).Placeholder("org.mozilla.firefox\nio.github.celluloid_player.Celluloid").Style(s.Font("monospace"))
+		}).Description("Separate IDs with spaces, commas or new lines.").Error(a.errOf("system.flatpaks"))
+		a.follow(func() {
+			if ids := splitList(a.c.flatpaksRaw); len(ids) > 0 {
+				ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
+					for _, id := range ids {
+						tag(id, frostui.Accent, true)
+					}
+				})
+			}
+		})
 	})
 }
 
 // --- review ---
 
-func (a *app) reviewPage(c *ui.Context) {
+func (a *app) reviewPage() {
+	a.follow(a.reviewSummary)
+	if a.reviewed != nil {
+		frostui.Card().Children(func() {
+			ui.Collapsible("Show the recipe", a.flag(&a.recipeOpen), func() {
+				frostui.Muted("This exact TOML is saved and installed. Secrets are referenced as private files under " + a.session + ", never written inline.")
+				codeBlock(strings.TrimRight(string(a.reviewed), "\n"))
+			})
+		})
+	}
+}
+
+// reviewSummary is the review's warnings and a card for each page's
+// answers.
+func (a *app) reviewSummary() {
 	if a.installErr != "" {
-		callout(c, frostui.Danger, "Could not start the install", a.installErr)
+		callout(frostui.Danger, "Could not start the install", a.installErr)
 	}
 	if errs := a.errs.onPage(pageReview); len(errs) > 0 {
 		var msgs []string
 		for field, e := range errs {
 			msgs = append(msgs, field+": "+e.msg)
 		}
-		callout(c, frostui.Danger, "The recipe has problems (a wizard bug — please report it)", strings.Join(msgs, "\n"))
+		callout(frostui.Danger, "The recipe has problems (a wizard bug — please report it)", strings.Join(msgs, "\n"))
+	}
+	switch {
+	case a.disksLoading:
+		callout(frostui.Warning, "", "Install waits for the disk scan to finish.")
+	case a.rescanned:
+		callout(frostui.Warning, "", "The disks were rescanned. Check the disk, then confirm again.")
 	}
 	if d, ok := a.chosenDisk(); ok {
-		callout(c, frostui.Danger, "Installing erases "+d.title(),
+		callout(frostui.Danger, "Installing erases "+d.title(),
 			fmt.Sprintf("All data on %s (%s) will be destroyed. You will confirm by typing the disk's path.", d.Path, humanBytes(d.Size)))
 	}
 
-	ui.Grid(c).Columns(2).Gap(frostui.SpaceM).Children(func() {
+	grid(2).Style(s.Gap(frostui.SpaceM)).Children(func() {
 		e := a.c.entry
-		a.summary(c, pageImage, []frostui.KeyValue{
+		a.summary(pageImage, []frostui.KeyValue{
 			{Key: "Image", Value: displayName(e.Name)},
 			{Key: "Source", Value: e.Ref, Mono: true},
 			{Key: "Updates from", Value: a.updateRef(), Mono: a.updateRef() != sameAsSource},
@@ -651,15 +688,15 @@ func (a *app) reviewPage(c *ui.Context) {
 		if fs == "btrfs" && a.c.btrfsSubvolumes {
 			fs += " with subvolumes"
 		}
-		a.summary(c, pageStorage, append(storage, frostui.KeyValue{Key: "Filesystem", Value: fs}))
+		a.summary(pageStorage, append(storage, frostui.KeyValue{Key: "Filesystem", Value: fs}))
 		sec := []frostui.KeyValue{{Key: "Encryption", Value: encryptionName(a.c.encryption)}}
 		if a.machine.env.SecureBoot {
 			sec = append(sec, frostui.KeyValue{Key: "Secure Boot key", Value: map[string]string{"enroll": "Enroll at next boot", "skip": "Not enrolled"}[a.c.mok]})
 		} else {
 			sec = append(sec, frostui.KeyValue{Key: "Secure Boot", Value: "Off"})
 		}
-		a.summary(c, pageSecurity, sec)
-		a.summary(c, pageRegion, []frostui.KeyValue{
+		a.summary(pageSecurity, sec)
+		a.summary(pageRegion, []frostui.KeyValue{
 			{Key: "Hostname", Value: a.c.hostname},
 			{Key: "Language", Value: orDefault(a.c.locale)},
 			{Key: "Time zone", Value: orDefault(a.c.timezone)},
@@ -674,7 +711,7 @@ func (a *app) reviewPage(c *ui.Context) {
 			}
 			acct = []frostui.KeyValue{{Key: "User", Value: who}, {Key: "Groups", Value: strings.Join(a.c.selectedGroups(), ", ")}, {Key: "SSH", Value: keyCount(a.c.userSSHKey)}}
 		}
-		a.summary(c, pageAccount, acct)
+		a.summary(pageAccount, acct)
 		core := "Off"
 		switch {
 		case a.preview.state == corePreviewNone || a.preview.state == corePreviewInvalid:
@@ -688,32 +725,20 @@ func (a *app) reviewPage(c *ui.Context) {
 		if ids := splitList(a.c.flatpaksRaw); len(ids) > 0 {
 			extra = strings.Join(ids, ", ")
 		}
-		a.summary(c, pageApps, []frostui.KeyValue{{Key: "Core apps", Value: core}, {Key: "More apps", Value: extra}})
+		a.summary(pageApps, []frostui.KeyValue{{Key: "Core apps", Value: core}, {Key: "More apps", Value: extra}})
 	})
-
-	if a.reviewed != nil {
-		frostui.Card(c).Children(func() {
-			ui.Collapsible(c, "Show the recipe", &a.recipeOpen, func() {
-				frostui.Muted(c, "This exact TOML is saved and installed. Secrets are referenced as private files under "+a.session+", never written inline.")
-				codeBlock(c, strings.TrimRight(string(a.reviewed), "\n"))
-			})
-		})
-	}
 }
 
 // summary is one review card: a page's answers with a way back to it.
-func (a *app) summary(c *ui.Context, pg page, rows []frostui.KeyValue) {
-	frostui.Card(c.Key(pg)).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			frostui.IconTile(c, pageMeta[pg].icon, frostui.Accent, 28).Shrink(0)
-			frostui.Heading(c, pageMeta[pg].nav).Grow(1)
-			edit := frostui.LabeledButton(c, iconPencil, "Edit", false).Label("Edit " + pageMeta[pg].nav).
-				Tooltip(fmt.Sprintf("Edit (Alt+%d)", int(pg)+1))
-			if edit.Clicked() {
-				a.jump(pg)
-			}
+func (a *app) summary(pg page, rows []frostui.KeyValue) {
+	frostui.Card().Key(pg).Children(func() {
+		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+			frostui.IconTile(pageMeta[pg].icon, frostui.Accent, 28).Style(s.NoShrink(true))
+			frostui.Heading(pageMeta[pg].nav).Style(s.Grow(1))
+			frostui.LabeledButton(iconPencil, "Edit", false).Label("Edit " + pageMeta[pg].nav).
+				Tooltip(fmt.Sprintf("Edit (Alt+%d)", int(pg)+1)).OnClick(a.act(func() { a.jump(pg) }))
 		})
-		frostui.KeyValues(c, rows, frostui.KeyValuesStyle{KeyWidth: 104})
+		frostui.KeyValues(rows, frostui.KeyValuesStyle{KeyWidth: 104})
 	})
 }
 
