@@ -264,11 +264,18 @@ func TestCloseRetriesBusyThenSucceeds(t *testing.T) {
 // fmt.Errorf("%s: %w ..."), so Close must still see exit status 5 through it.
 // Only sh runs for real; Close itself uses the fake runner below, so no
 // cryptsetup, udevadm, sleep or disk access happens.
+//
+// Prerequisite: sh must be on PATH. Without it the test fails; it does not skip,
+// because a skip would hide that the real process check did not run.
 func TestCloseRealBusyExitRetries(t *testing.T) {
 	_, err := runner.New().Run(t.Context(), "sh", "-c", "exit 5")
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 5 {
-		t.Fatalf("runner.New().Run(sh -c 'exit 5') error = %v, want a wrapped *exec.ExitError with exit status 5", err)
+		t.Fatalf("runner.New().Run(sh -c 'exit 5') error = %v, want a wrapped *exec.ExitError with exit status 5 (sh must be on PATH)", err)
+	}
+	// errors.As also matches a bare *exec.ExitError, so check for the wrap itself.
+	if err == error(exitErr) {
+		t.Fatalf("runner.New().Run(sh -c 'exit 5') returned a bare %T, want it wrapped", err)
 	}
 
 	rec := &closeRecorder{closeErrors: []error{err}}
