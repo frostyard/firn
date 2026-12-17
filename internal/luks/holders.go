@@ -6,15 +6,19 @@ import (
 	"strings"
 )
 
-// Test seams for the final busy-close diagnostic. Tests replace them and
-// restore the originals in t.Cleanup, so the tests in this package must stay
-// serial: never add t.Parallel to a test that swaps these (or stat in
-// luks.go), because a parallel test could read a seam another test installed
-// or one that its cleanup already restored.
+// Shared functions for the final busy-close diagnostic. Like stat in luks.go,
+// they are package variables. A test that replaces one, or that runs code that
+// calls one, must run serially (no t.Parallel): a parallel test could call
+// another test's replacement or race with the write that installs or restores
+// it. A test that replaces one restores the original in t.Cleanup, which runs
+// even when the test fails, so the next test starts with the real function.
 var (
+	// evalSymlinks resolves the mapper path to its /dev/dm-N node.
 	evalSymlinks = filepath.EvalSymlinks
-	readDir      = os.ReadDir
-	readFile     = os.ReadFile
+	// readDir lists the device's holders in /sys/block.
+	readDir = os.ReadDir
+	// readFile reads /proc/self/mountinfo.
+	readFile = os.ReadFile
 )
 
 func closeDiagnostics(mapper string) (holders, mounts string) {
