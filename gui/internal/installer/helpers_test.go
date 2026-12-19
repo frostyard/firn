@@ -102,10 +102,19 @@ func snapshot(t *testing.T, a *app, dir, name string, dark bool, before func(tt 
 	return snapshotSized(t, a, dir, name, dark, 760, before)
 }
 
+// snapshotHighContrast has snapshotSized set the desktop's high contrast, as
+// a user's setting does (ui.Preferences.HighContrast); files get an "-hc"
+// suffix. Only TestSnapshots sets it, and tests that use it do not run in
+// parallel.
+var snapshotHighContrast bool
+
 // snapshotSized renders at a given window height, to see a long page whole.
 func snapshotSized(t *testing.T, a *app, dir, name string, dark bool, height int, before func(tt *ui.Tester)) *ui.Tester {
 	t.Helper()
 	tt := ui.NewTester(a.view, 1120, float32(height))
+	if snapshotHighContrast {
+		tt.SetPreferences(ui.Preferences{HighContrast: true})
+	}
 	tt.SetDark(dark)
 	if before != nil {
 		before(tt)
@@ -118,6 +127,9 @@ func snapshotSized(t *testing.T, a *app, dir, name string, dark bool, height int
 	suffix := "-light"
 	if dark {
 		suffix = "-dark"
+	}
+	if snapshotHighContrast {
+		suffix += "-hc"
 	}
 	f, err := os.Create(filepath.Join(dir, name+suffix+".png"))
 	if err != nil {
