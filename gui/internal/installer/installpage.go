@@ -252,9 +252,9 @@ func (a *app) installFooter() {
 }
 
 // kioskFooter is the end screen's actions on installer media, where Close
-// does nothing: the console installer, power off and restart, with a way
-// back to the review after a failure. Restart is the primary action after a
-// success, "Back to review" after a failure.
+// does nothing: the console installer, power off and restart. The primary
+// action is Restart after a success, or retry after a failure ("Back to
+// review" or "Choose disk again").
 func (a *app) kioskFooter() {
 	failed := a.inst.phase == phaseFailed
 	ghostButton("Use the console installer").Tooltip("Use the console installer (Ctrl+Shift+T)").OnClick(a.act(a.useConsole))

@@ -152,31 +152,44 @@ func PartitionZFS(ctx context.Context, r *runner.Runner, disk string) (Layout, e
 	}, nil
 }
 
+// writePartition checks the selected identity immediately before a command
+// that writes during partitioning. started distinguishes a command failure
+// (some can be retried or are best effort) from a refusal to issue it.
+// beforeWrite is nil for headless recipes, which have no wizard choice.
+func writePartition(ctx context.Context, r *runner.Runner, beforeWrite func() error, input, name string, args ...string) (started bool, err error) {
+	if beforeWrite != nil {
+		if err := beforeWrite(); err != nil {
+			return false, err
+		}
+	}
+	if input != "" {
+		_, err = r.RunInput(ctx, input, name, args...)
+	} else {
+		_, err = r.Run(ctx, name, args...)
+	}
+	return true, err
+}
+
 // partition is the shared implementation for the Partition* layouts.
 // The sfdisk script is fed on stdin.
 func partition(ctx context.Context, r *runner.Runner, disk, script string, beforeWrite func() error) error {
-	// Keep the interactive device check adjacent to the first write and the
-	// retry below; neither can rely on what preflight saw earlier.
-	if beforeWrite != nil {
-		if err := beforeWrite(); err != nil {
-			return err
-		}
-	}
 	// First attempt without --force.
-	_, err := r.RunInput(ctx, script, "sfdisk", "--wipe=always", disk)
+	started, err := writePartition(ctx, r, beforeWrite, script, "sfdisk", "--wipe=always", disk)
+	if !started {
+		return err
+	}
 	if err != nil {
 		// The disk may still be considered "in use" by the kernel even after
 		// aggressive unmounting (e.g. a race with udev re-probing). Retry once
 		// with --force --no-reread so sfdisk writes the table unconditionally.
 		sleep(500 * time.Millisecond)
 		_, _ = r.Run(ctx, "udevadm", "settle")
-		if beforeWrite != nil {
-			if err := beforeWrite(); err != nil {
-				return err
-			}
+		started, err := writePartition(ctx, r, beforeWrite, script, "sfdisk", "--wipe=always", "--force", "--no-reread", disk)
+		if !started {
+			return err
 		}
-		if _, err2 := r.RunInput(ctx, script, "sfdisk", "--wipe=always", "--force", "--no-reread", disk); err2 != nil {
-			return fmt.Errorf("disk: sfdisk: %w", err2)
+		if err != nil {
+			return fmt.Errorf("disk: sfdisk: %w", err)
 		}
 		// --no-reread means the kernel still holds the OLD partition table.
 		// Force a re-read with partprobe so subsequent mkfs calls see the
@@ -195,7 +208,9 @@ func partition(ctx context.Context, r *runner.Runner, disk, script string, befor
 		for i := 1; i <= 4; i++ {
 			part := PartName(disk, i)
 			if _, statErr := stat(part); statErr == nil {
-				_, _ = r.Run(ctx, "wipefs", "-af", part)
+				if started, err := writePartition(ctx, r, beforeWrite, "", "wipefs", "-af", part); !started {
+					return err
+				}
 			}
 		}
 		_, _ = r.Run(ctx, "udevadm", "settle")

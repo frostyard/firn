@@ -52,7 +52,7 @@ Extra Flatpak application IDs accept commas, spaces or newlines.
 
 The review page shows the exact recipe to install. Choose **Install**, **Start over**, or **Quit without installing**. Install asks you to type the disk path exactly before the pipeline starts.
 
-If the installer cannot verify the chosen disk before partitioning, it stops. Restart the wizard and choose the target disk again.
+The installer checks the chosen disk in preflight and before writes during initial partitioning, and stops if it cannot verify the choice. This does not cover later writes or undo any writes already made. Restart the wizard and choose the target disk again.
 
 The progress view shows steps, warnings with stable codes and the final summary. Ctrl+C during installation cancels the pipeline and keeps the view open while cleanup runs. It cannot undo disk changes. The final screen remains until you dismiss it.
 

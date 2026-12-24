@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "partitioning guarded write boundary",
+  "correction": "Put the initial partition-table and signature writes through one guard. Describe the guard as covering initial partitioning, not later commands such as retag-root.",
+  "evidence": "Review of 3c6aa988 found that retag-root was not guarded despite language covering every table write. The narrowed change guards initial sfdisk, its retry and wipefs, with a check against direct runner calls in the partitioning implementation.",
+  "promoted_to": "internal/disk/partition_guard_test.go"
+}

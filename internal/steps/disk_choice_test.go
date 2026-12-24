@@ -43,11 +43,17 @@ func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
 		{name: "model differs without IDs", noIDs: true, changeAt: "partition", change: func(d *disk.Device) { d.Model = "Different" }},
 		{name: "disk disappeared", changeAt: "partition", change: func(d *disk.Device) { d.Path = "/dev/vdb" }},
 		{name: "swap before forced retry", changeAt: "retry", change: func(d *disk.Device) { d.Serial = "S2" }, wantWrites: 1},
+		{name: "swap before signature wipe", changeAt: "wipe", change: func(d *disk.Device) { d.Serial = "S2" }, wantWrites: 2},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Cleanup(disk.SwapEvalSymlinks(func(path string) (string, error) { return path, nil }))
-			t.Cleanup(disk.SwapStat(func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }))
+			t.Cleanup(disk.SwapStat(func(string) (os.FileInfo, error) {
+				if tc.changeAt == "wipe" {
+					return nil, nil // simulated partition node
+				}
+				return nil, os.ErrNotExist
+			}))
 			current := original
 			if tc.noIDs {
 				current.Serial, current.WWN = "", ""
@@ -69,10 +75,20 @@ func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
 					return json.Marshal(map[string][]disk.Device{"blockdevices": {current}})
 				case "udevadm":
 					return nil, nil
+				case "partprobe":
+					if tc.changeAt == "wipe" {
+						tc.change(&current)
+					}
+					return nil, nil
+				case "wipefs":
+					t.Fatalf("unexpected signature wipe on a replacement: %v", argv)
+					return nil, nil
 				case "sfdisk":
 					writes++
-					if tc.changeAt == "retry" && writes == 1 {
-						tc.change(&current)
+					if writes == 1 && (tc.changeAt == "retry" || tc.changeAt == "wipe") {
+						if tc.changeAt == "retry" {
+							tc.change(&current)
+						}
 						return nil, errors.New("device busy")
 					}
 					if writes > tc.wantWrites {
@@ -107,7 +123,7 @@ func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
 				}
 			} else {
 				wantStep := tc.changeAt
-				if wantStep == "retry" {
+				if wantStep == "retry" || wantStep == "wipe" {
 					wantStep = "partition"
 				}
 				if err == nil || terminal.Step != wantStep || terminal.Code != progress.CodeDiskChoiceChanged || !strings.Contains(terminal.Message, "Choose the disk again.") {
