@@ -38,6 +38,7 @@ func TestRetagRootWriteIdentity(t *testing.T) {
 		encrypted, wizard bool
 		swapDuring        string
 		priorSwap         bool
+		layoutMismatch    bool
 		probeFailure      error
 		failAtEntry       bool
 		cancelDuring      string
@@ -47,6 +48,8 @@ func TestRetagRootWriteIdentity(t *testing.T) {
 		{name: "headless-swap-during-unmount", swapDuring: "unmount"},
 		{name: "wizard-swap-during-mapper-close", encrypted: true, wizard: true, swapDuring: "close"},
 		{name: "replacement-before-wizard-retag", wizard: true, priorSwap: true},
+		{name: "wizard-layout-names-different-disk", wizard: true, layoutMismatch: true},
+		{name: "canceled-during-unmount", cancelDuring: "unmount"},
 		{name: "disk-disappears", probeFailure: os.ErrNotExist},
 		{name: "identity-unreadable", probeFailure: os.ErrPermission},
 		{name: "wizard-identity-unreadable-at-entry", wizard: true, failAtEntry: true, probeFailure: os.ErrPermission},
@@ -58,6 +61,10 @@ func TestRetagRootWriteIdentity(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
+			layoutDisk := diskPath
+			if tc.layoutMismatch {
+				layoutDisk = "/dev/vdb"
+			}
 			t.Cleanup(disk.SwapStat(func(string) (os.FileInfo, error) { return nil, nil }))
 			t.Cleanup(disk.SwapEvalSymlinks(func(path string) (string, error) { return path, nil }))
 			encryption := "none"
@@ -78,8 +85,8 @@ func TestRetagRootWriteIdentity(t *testing.T) {
 			}
 			probes := 0
 			t.Cleanup(disk.SwapReadDiskSequence(func(path string) (uint64, error) {
-				if path != diskPath {
-					t.Errorf("opened %q, want layout disk %q", path, diskPath)
+				if path != layoutDisk {
+					t.Errorf("opened %q, want layout disk %q", path, layoutDisk)
 					return 0, os.ErrNotExist
 				}
 				order = append(order, "probe")
@@ -136,8 +143,8 @@ func TestRetagRootWriteIdentity(t *testing.T) {
 			var terminal progress.Error
 			env := &pipeline.Env{
 				Recipe: &l.Recipe, Runner: fake, TargetDir: t.TempDir(), InstallLockPath: lockPath(t),
-				Layout:  disk.Layout{Disk: diskPath, ESP: diskPath + "1", Root: diskPath + "2"},
-				RootDev: diskPath + "2",
+				Layout:  disk.Layout{Disk: layoutDisk, ESP: layoutDisk + "1", Root: layoutDisk + "2"},
+				RootDev: layoutDisk + "2",
 				Emitter: progress.EmitterFunc(func(e progress.Event) error {
 					if failure, ok := e.(progress.Error); ok {
 						terminal = failure
@@ -153,7 +160,7 @@ func TestRetagRootWriteIdentity(t *testing.T) {
 			}
 
 			err := p.Run(ctx, env, false)
-			failed := tc.priorSwap || tc.swapDuring != "" || tc.probeFailure != nil || tc.cancelDuring != ""
+			failed := tc.priorSwap || tc.layoutMismatch || tc.swapDuring != "" || tc.probeFailure != nil || tc.cancelDuring != ""
 			if failed {
 				if len(writes) != 0 {
 					t.Errorf("sfdisk --part-type ran on disk sequence(s) %v; want no write", writes)

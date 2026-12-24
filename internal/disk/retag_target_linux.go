@@ -79,7 +79,26 @@ var readDiskSequence = linuxDiskSequence
 const blkGetDiskSeq = 0x80081280
 
 func linuxDiskSequence(path string) (uint64, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	return diskSequenceFrom(path, func(name string) (diskSequenceFile, error) {
+		return os.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	}, getDiskSequence)
+}
+
+func getDiskSequence(fd uintptr, sequence *uint64) syscall.Errno {
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, blkGetDiskSeq, uintptr(unsafe.Pointer(sequence)))
+	return errno
+}
+
+// Keep the open file, rather than its path, as the source of stat and ioctl.
+// The small interface lets tests exercise the Linux read flow with no device.
+type diskSequenceFile interface {
+	Stat() (os.FileInfo, error)
+	Fd() uintptr
+	Close() error
+}
+
+func diskSequenceFrom(path string, open func(string) (diskSequenceFile, error), ioctl func(uintptr, *uint64) syscall.Errno) (uint64, error) {
+	f, err := open(path)
 	if err != nil {
 		return 0, err
 	}
@@ -92,7 +111,7 @@ func linuxDiskSequence(path string) (uint64, error) {
 		return 0, fmt.Errorf("%s is not a block device", path)
 	}
 	var sequence uint64
-	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), blkGetDiskSeq, uintptr(unsafe.Pointer(&sequence))); errno != 0 {
+	if errno := ioctl(f.Fd(), &sequence); errno != 0 {
 		return 0, errno
 	}
 	return sequence, nil
