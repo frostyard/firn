@@ -122,12 +122,21 @@ func preflightSteps(p *pipeline.Pipeline, r *recipe.Recipe) []pipeline.Step {
 // path. Interactive callers get the same recoverable error if the chosen
 // device disappeared, was replaced, or can no longer be identified.
 func checkTargetDisk(ctx context.Context, env *pipeline.Env) (disk.Device, error) {
+	// The runner may report a killed subprocess rather than wrap the
+	// cancellation error. Check the context before calling it and again
+	// before classifying a probe failure as a disk identity problem.
+	if err := ctx.Err(); err != nil {
+		return disk.Device{}, err
+	}
 	root := disk.RootDevice(ctx, env.Runner)
 	devices, err := disk.List(ctx, env.Runner)
 	target := env.Recipe.Target.Disk
 	var dev disk.Device
 	if err == nil {
 		dev, err = disk.Resolve(devices, target)
+	}
+	if err := ctx.Err(); err != nil {
+		return disk.Device{}, err
 	}
 	if choice := env.SelectedDisk; choice != nil && (err != nil || choice.Path != target || *choice != dev.Selection()) {
 		return disk.Device{}, pipeline.WithErrorCode(progress.CodeDiskChoiceChanged,

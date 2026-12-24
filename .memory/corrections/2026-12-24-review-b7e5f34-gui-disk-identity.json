@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "graphical installer pipeline bridge",
+  "correction": "Test the real GUI backend with an eligible replacement disk and assert that it passes the confirmed identity into the shared guard before sfdisk.",
+  "evidence": "Review of b7e5f340: removing SelectedDisk from realBackend.Install passed all tests. With the real bridge regression test, that removal reaches fake sfdisk on the replacement disk.",
+  "promoted_to": "gui/internal/installer/backend_test.go"
+}

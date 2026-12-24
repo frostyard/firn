@@ -90,6 +90,9 @@ type wizard struct {
 	// showProgress draws progress while the preview inspection runs; nil
 	// (as in unit tests) runs the inspection inline.
 	showProgress progressFunc
+	// runPage drives the real page model with simulated input in tests.
+	// Nil uses the interactive terminal.
+	runPage func(context.Context, *wizardPageModel) (tea.Model, error)
 	// backward is true while the user is navigating backward (Shift-Tab);
 	// validators wrapped by skipWhenBacking then pass. It is set and cleared
 	// by wizardPageModel.
@@ -334,12 +337,17 @@ func (w *wizard) page(ctx context.Context, f *huh.Form) (quit bool, err error) {
 	f.SubmitCmd = tea.Quit
 	f.CancelCmd = tea.Interrupt
 	m := &wizardPageModel{form: f, backward: &w.backward}
-	result, err := tea.NewProgram(m,
-		tea.WithContext(ctx),
-		tea.WithInput(os.Stdin),
-		tea.WithOutput(os.Stdout),
-		tea.WithReportFocus(),
-	).Run()
+	var result tea.Model
+	if w.runPage != nil {
+		result, err = w.runPage(ctx, m)
+	} else {
+		result, err = tea.NewProgram(m,
+			tea.WithContext(ctx),
+			tea.WithInput(os.Stdin),
+			tea.WithOutput(os.Stdout),
+			tea.WithReportFocus(),
+		).Run()
+	}
 	if ctx.Err() != nil {
 		return false, ctx.Err()
 	}

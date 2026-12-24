@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "shared disk verification",
+  "correction": "Check the context before probing and again before classifying a probe failure. Cancellation during a probe or first partition command is not a changed disk.",
+  "evidence": "Review of b7e5f340: cancellation during lsblk or the first sfdisk emitted disk_choice_changed for an unchanged disk. The fake runner reproduces this if the context checks are removed.",
+  "promoted_to": "internal/steps/disk_choice_test.go"
+}

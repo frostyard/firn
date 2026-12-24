@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "text wizard disk picker and result",
+  "correction": "Drive the real wizard models through the disk picker, a same-path replacement, and typed confirmation. Assert that the replacement is not preselected and that the newly chosen identity is captured and returned.",
+  "evidence": "Review of b7e5f340: removing disk identity capture or result propagation separately passed all tests. The wizard-flow test fails on either deletion or on preselecting the replacement by path.",
+  "promoted_to": "internal/tui/disk_choice_test.go"
+}

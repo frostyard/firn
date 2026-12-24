@@ -110,3 +110,70 @@ func TestConfirmedDiskCheckedBeforeWrites(t *testing.T) {
 		})
 	}
 }
+
+func TestCancelledDiskCheckIsNotADiskChange(t *testing.T) {
+	const unchanged = `{"blockdevices":[{"path":"/dev/vda","type":"disk","size":64000000000,"model":"DemoDisk","serial":"as-shown"}]}`
+	for _, tc := range []struct {
+		name       string
+		cancelScan int // 0 cancels during the first sfdisk instead
+		wantStep   string
+	}{
+		{name: "during preflight lsblk", cancelScan: 1, wantStep: "preflight-disk"},
+		{name: "during write-time lsblk", cancelScan: 2, wantStep: "partition"},
+		{name: "during first sfdisk", wantStep: "partition"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(disk.SwapEvalSymlinks(func(path string) (string, error) { return path, nil }))
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var scans, writes int
+			killed := errors.New("signal: killed") // exec need not wrap context.Canceled
+			fake := runner.NewFake(func(_ context.Context, name string, argv ...string) ([]byte, error) {
+				switch name {
+				case "findmnt":
+					return []byte("overlay\n"), nil
+				case "lsblk":
+					scans++
+					if scans == tc.cancelScan || ctx.Err() != nil {
+						cancel()
+						return nil, killed
+					}
+					return []byte(unchanged), nil
+				case "sfdisk":
+					writes++
+					if tc.cancelScan != 0 || writes != 1 {
+						t.Fatalf("unexpected write command: %s %v", name, argv)
+					}
+					cancel()
+					return nil, killed
+				case "udevadm":
+					return nil, nil
+				default:
+					t.Fatalf("unexpected command: %s %v", name, argv)
+					return nil, nil
+				}
+			}, nil)
+			loaded := load(t, strings.Replace(bootcBase, "%s", "none", 1))
+			assembled := Assemble(loaded)
+			p := &pipeline.Pipeline{Steps: []pipeline.Step{
+				stepNamed(t, assembled, "preflight-disk"),
+				stepNamed(t, assembled, "partition"),
+			}}
+			var terminal progress.Error
+			env := &pipeline.Env{
+				Recipe: &loaded.Recipe, Runner: fake, InstallLockPath: filepath.Join(t.TempDir(), "install.lock"),
+				SelectedDisk: &disk.Selection{Path: "/dev/vda", Size: 64_000_000_000, Model: "DemoDisk", Serial: "as-shown"},
+				Emitter: progress.EmitterFunc(func(e progress.Event) error {
+					if e, ok := e.(progress.Error); ok {
+						terminal = e
+					}
+					return nil
+				}),
+			}
+			err := p.Run(ctx, env, false)
+			if !errors.Is(err, context.Canceled) || terminal.Step != tc.wantStep || terminal.Code != progress.CodeStepFailed || strings.Contains(terminal.Message, "Choose the disk again") {
+				t.Errorf("expected cancellation without changing the disk choice: err %v, event %+v", err, terminal)
+			}
+		})
+	}
+}

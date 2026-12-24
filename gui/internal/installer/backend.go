@@ -89,6 +89,8 @@ const corePreviewTimeout = 30 * time.Second
 type realBackend struct {
 	machine machineInfo
 	runner  *runner.Runner
+	// Empty in production: use the shared machine-wide install lock.
+	installLockPath string
 }
 
 func (b *realBackend) Disks(ctx context.Context) ([]diskInfo, error) {
@@ -146,14 +148,15 @@ func (b *realBackend) InspectCore(ctx context.Context, ref string) corePreview {
 // loads existing recipes must add it.
 func (b *realBackend) Install(ctx context.Context, l *recipe.Loaded, selected disk.Selection, emit progress.Emitter) error {
 	env := &pipeline.Env{
-		Recipe:        &l.Recipe,
-		SelectedDisk:  &selected,
-		Machine:       b.machine.env,
-		UEFI:          b.machine.uefi,
-		Version:       b.machine.version,
-		Runner:        b.runner,
-		Emitter:       emit,
-		RegistryProbe: bootcimg.HTTPRegistryProbe,
+		Recipe:          &l.Recipe,
+		SelectedDisk:    &selected,
+		Machine:         b.machine.env,
+		UEFI:            b.machine.uefi,
+		Version:         b.machine.version,
+		Runner:          b.runner,
+		Emitter:         emit,
+		RegistryProbe:   bootcimg.HTTPRegistryProbe,
+		InstallLockPath: b.installLockPath,
 	}
 	return steps.Assemble(l).Run(ctx, env, false)
 }
