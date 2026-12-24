@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "graphical installer native window sizing test",
+  "correction": "Exercise openWindow and assert the options sent to its constructor with a supplied work area; testing a sizing helper alone cannot catch a call site that bypasses it.",
+  "evidence": "Review of a566664d: both the old literal native window sizes and an empty work area passed tests of the sizing helper. The empty work area left the real Openbox window partly off screen.",
+  "promoted_to": "gui/internal/installer/compact_test.go"
+}

@@ -176,34 +176,40 @@ func Run(o Options) error {
 		return err
 	}
 	defer a.cleanup()
-	mygo.App.WhenReady(func() { a.openWindow() })
+	mygo.App.WhenReady(func() { a.startWindow() })
 	err = mygo.App.Run()
 	a.shutdown()
 	return err
 }
 
-func (a *app) windowOptions(workArea mygo.Rectangle) mygo.WindowOptions {
+const (
+	windowMinWidth  = 760
+	windowMinHeight = 520
+)
+
+// openWindow passes the requested size and limits to the native constructor.
+func (a *app) openWindow(create func(mygo.WindowOptions) *mygo.Window, workArea func() mygo.Rectangle) *mygo.Window {
 	// Ask for a size that fits before the window manager places the window.
 	// On X11, the requested (not the later clamped) size sets its position.
 	width, height := 1120, 760
-	if workArea.Width > 0 && workArea.Height > 0 {
-		width, height = min(width, workArea.Width), min(height, workArea.Height)
+	if area := workArea(); area.Width > 0 && area.Height > 0 {
+		width, height = min(width, area.Width), min(height, area.Height)
 	}
-	return mygo.WindowOptions{
+	return create(mygo.WindowOptions{
 		Title:  "Install snosi",
 		Width:  width,
 		Height: height,
 		// Leave space for window decorations and desktop panels at 800×600.
-		MinWidth:  760,
-		MinHeight: 520,
+		MinWidth:  windowMinWidth,
+		MinHeight: windowMinHeight,
 		Content:   ui.View(a.view),
-	}
+	})
 }
 
-// openWindow shows the installer's window and starts the first disk scan.
+// startWindow shows and wires up the installer and starts its first disk scan.
 // It runs on the main thread once the application is ready.
-func (a *app) openWindow() *mygo.Window {
-	win := mygo.NewWindow(a.windowOptions(mygo.Screen.PrimaryDisplay().WorkArea))
+func (a *app) startWindow() *mygo.Window {
+	win := a.openWindow(mygo.NewWindow, func() mygo.Rectangle { return mygo.Screen.PrimaryDisplay().WorkArea })
 	a.post = func(fn func()) {
 		win.Update(func() {
 			fn()
@@ -983,23 +989,32 @@ func (a *app) view() {
 			ui.DynamicOn(func() page {
 				a.rev.Get()
 				return a.page
-			}, func(p page) {
-				if p == pageWelcome {
-					a.welcomePage()
-					a.welcomeFooter()
-					return
-				}
-				a.follow(a.header)
-				ui.ScrollView().Style(s.Grow(1)).Children(func() {
-					ui.Column().Style(wizardPadding(4, 32), s.Gap(frostui.SpaceL), s.MaxWidth(880), s.Align(s.Stretch)).Children(func() {
-						a.pageBody(p)
-					})
-				})
-				a.follow(a.footer)
-			})
+			}, a.wizardPage)
 		})
 	})
 	a.dialogs()
+}
+
+// Every page puts its content in the same Tab stop, including pages whose
+// content has no focusable controls. Its action bar stays outside the scroll.
+func (a *app) wizardPage(p page) {
+	if p != pageWelcome {
+		a.follow(a.header)
+	}
+	ui.ScrollView().Style(s.Grow(1)).Label("Page content").Focusable().Children(func() {
+		if p == pageWelcome {
+			a.welcomePage()
+			return
+		}
+		ui.Column().Style(wizardPadding(4, 32), s.Gap(frostui.SpaceL), s.MaxWidth(880), s.Align(s.Stretch)).Children(func() {
+			a.pageBody(p)
+		})
+	})
+	if p == pageWelcome {
+		a.welcomeFooter()
+	} else {
+		a.follow(a.footer)
+	}
 }
 
 // ticker moves the install page's elapsed time on each second while an

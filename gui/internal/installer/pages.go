@@ -53,56 +53,51 @@ func (a *app) welcomePage() {
 			a.next()
 		}
 	}))
-	// The footer is outside this scroll area, so the content needs its own
-	// Tab stop for arrow keys and Page Up/Down.
-	ui.ScrollView().Style(s.Grow(1)).Label("Welcome content").Focusable().Children(func() {
-		ui.Column().Style(wizardLayout(s.Padding(48, 56, 40), s.Padding(28, frostui.SpaceL, 32)), s.Gap(frostui.SpaceXL), s.MaxWidth(860), s.Align(s.Stretch)).Children(func() {
-			frostui.Hero(frostui.HeroIcon{Logo: logo}, "Install snosi on this computer",
-				"Answer a few questions, review every choice, and only then does anything touch your disk. Defaults are filled in for you; change whatever you like.")
+	ui.Column().Style(wizardLayout(s.Padding(48, 56, 40), s.Padding(28, frostui.SpaceL, 32)), s.Gap(frostui.SpaceXL), s.MaxWidth(860), s.Align(s.Stretch)).Children(func() {
+		frostui.Hero(frostui.HeroIcon{Logo: logo}, "Install snosi on this computer",
+			"Answer a few questions, review every choice, and only then does anything touch your disk. Defaults are filled in for you; change whatever you like.")
 
-			frostui.Card().Children(func() {
-				cardHeader(iconChip, "This computer", "What the installer detected")
-				ui.Row().Style(s.Gap(frostui.SpaceS), s.Wrap(true)).Children(func() {
-					m := a.machine
-					capability := func(icon, yes, no string, ok bool) {
-						text, tone := no, frostui.Neutral
-						if ok {
-							text, tone = yes, frostui.Success
-						}
-						frostui.IconPill(icon, text, tone)
+		frostui.Card().Children(func() {
+			cardHeader(iconChip, "This computer", "What the installer detected")
+			ui.Row().Style(s.Gap(frostui.SpaceS), s.Wrap(true)).Children(func() {
+				m := a.machine
+				capability := func(icon, yes, no string, ok bool) {
+					text, tone := no, frostui.Neutral
+					if ok {
+						text, tone = yes, frostui.Success
 					}
-					capability(iconChip, "UEFI firmware", "No UEFI firmware", m.uefi)
-					capability(iconShield, "Secure Boot on", "Secure Boot off", m.env.SecureBoot)
-					capability(iconKey, "TPM 2.0 present", "No TPM 2.0", m.env.TPM)
-				})
-				if !a.machine.uefi {
-					callout(frostui.Danger, "This computer cannot run snosi", a.errs[fieldUEFI].msg)
+					frostui.IconPill(icon, text, tone)
 				}
-				for _, n := range a.notices {
-					callout(frostui.Warning, "Image list", n)
-				}
+				capability(iconChip, "UEFI firmware", "No UEFI firmware", m.uefi)
+				capability(iconShield, "Secure Boot on", "Secure Boot off", m.env.SecureBoot)
+				capability(iconKey, "TPM 2.0 present", "No TPM 2.0", m.env.TPM)
 			})
+			if !a.machine.uefi {
+				callout(frostui.Danger, "This computer cannot run snosi", a.errs[fieldUEFI].msg)
+			}
+			for _, n := range a.notices {
+				callout(frostui.Warning, "Image list", n)
+			}
+		})
 
-			grid(3).Style(s.Gap(frostui.SpaceM)).Children(func() {
-				steps := []struct {
-					icon, title, body string
-				}{
-					{iconList, "Choose", "Pick an image, a disk, security and your account."},
-					{iconEye, "Review", "See every choice and the exact recipe firn will run."},
-					{iconDownload, "Install", "Confirm the disk by name; firn does the rest."},
-				}
-				for i, st := range steps {
-					frostui.Card().Key(i).Style(s.Gap(10)).Children(func() {
-						ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-							frostui.IconTile(st.icon, frostui.Accent, 32)
-							frostui.Label(fmt.Sprintf("%d", i+1))
-						})
-						frostui.Heading(st.title)
-						frostui.Muted(st.body)
+		grid(3).Style(s.Gap(frostui.SpaceM)).Children(func() {
+			steps := []struct {
+				icon, title, body string
+			}{
+				{iconList, "Choose", "Pick an image, a disk, security and your account."},
+				{iconEye, "Review", "See every choice and the exact recipe firn will run."},
+				{iconDownload, "Install", "Confirm the disk by name; firn does the rest."},
+			}
+			for i, st := range steps {
+				frostui.Card().Key(i).Style(s.Gap(10)).Children(func() {
+					ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+						frostui.IconTile(st.icon, frostui.Accent, 32)
+						frostui.Label(fmt.Sprintf("%d", i+1))
 					})
-				}
-			})
-
+					frostui.Heading(st.title)
+					frostui.Muted(st.body)
+				})
+			}
 		})
 	})
 }

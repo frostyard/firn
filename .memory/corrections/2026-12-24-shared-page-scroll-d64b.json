@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "graphical installer keyboard scrolling",
+  "correction": "Use one keyboard-focusable body scroller on every wizard page. Verify that Tab and scroll keys can reach content below the fold, including the running, completed, and failed Install views.",
+  "evidence": "Review of a566664d: Welcome could now scroll by keyboard, but Install's steps and activity were still hidden below the footer with no way to reach them by keyboard.",
+  "promoted_to": "gui/internal/installer/compact_test.go"
+}
