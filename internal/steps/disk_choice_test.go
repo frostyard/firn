@@ -16,6 +16,15 @@ import (
 )
 
 func TestConfirmedDiskCheckedBeforeWrites(t *testing.T) {
+	for _, bootloader := range []string{"systemd", "grub2"} {
+		t.Run(bootloader, func(t *testing.T) {
+			testConfirmedDiskCheckedBeforeWrites(t, bootloader)
+		})
+	}
+}
+
+func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
+	t.Helper()
 	original := disk.Device{Path: "/dev/vda", Type: "disk", Serial: "S1", WWN: "W1", Size: 500_000_000_000, Model: "DemoDisk"}
 	tests := []struct {
 		name       string
@@ -45,6 +54,7 @@ func TestConfirmedDiskCheckedBeforeWrites(t *testing.T) {
 			}
 			confirmed := current.Selection() // what was shown when the path was confirmed
 			loaded := load(t, strings.Replace(bootcBase, "%s", "none", 1))
+			loaded.Recipe.Target.Bootloader = bootloader
 			assembled := Assemble(loaded)
 			p := &pipeline.Pipeline{Steps: []pipeline.Step{
 				stepNamed(t, assembled, "preflight-disk"),

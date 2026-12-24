@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "corrections inbox filenames",
+  "correction": "Use the unnumbered filename form from .memory/README.md for reviews of local commits: date, two to five words, and four random lowercase hex digits. The checker accepts a broader pattern than the naming rule.",
+  "evidence": "Review of 06e82893 found three unmerged correction filenames that passed the checker but matched neither naming form. The unnumbered-name check rejected them before renaming and passed after.",
+  "promoted_to": ""
+}
