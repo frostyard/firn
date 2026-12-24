@@ -30,7 +30,7 @@ type backend interface {
 	InspectCore(ctx context.Context, ref string) corePreview
 	// Install runs the pipeline for a validated recipe, reporting every
 	// event to emit and ending with exactly one terminal event.
-	Install(ctx context.Context, l *recipe.Loaded, emit progress.Emitter) error
+	Install(ctx context.Context, l *recipe.Loaded, selected disk.Selection, emit progress.Emitter) error
 	// Reboot restarts the machine after a successful install.
 	Reboot() error
 	// PowerOff turns the machine off, from the installer medium's end screen.
@@ -144,9 +144,10 @@ func (b *realBackend) InspectCore(ctx context.Context, ref string) corePreview {
 // it adds no deprecationEmitter (cmd/firn): the GUI only builds version-2
 // recipes, so there is no recipe_v1_deprecated warning to emit. A GUI that
 // loads existing recipes must add it.
-func (b *realBackend) Install(ctx context.Context, l *recipe.Loaded, emit progress.Emitter) error {
+func (b *realBackend) Install(ctx context.Context, l *recipe.Loaded, selected disk.Selection, emit progress.Emitter) error {
 	env := &pipeline.Env{
 		Recipe:        &l.Recipe,
+		SelectedDisk:  &selected,
 		Machine:       b.machine.env,
 		UEFI:          b.machine.uefi,
 		Version:       b.machine.version,

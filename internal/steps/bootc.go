@@ -71,17 +71,29 @@ func runPartition(ctx context.Context, env *pipeline.Env) error {
 	if r.Target.Filesystem == "zfs" {
 		return fmt.Errorf("zfs root is unsupported by recipe schema version 1")
 	}
-	// Resolve the target first: a by-id link must never reach sfdisk, and an
-	// unresolvable or non-whole-disk target must fail before any write.
-	diskDev, err := targetDisk(ctx, env)
-	if err != nil {
-		return err
+	var diskDev string
+	var err error
+	var beforeWrite func() error
+	if choice := env.SelectedDisk; choice != nil {
+		// Use only the path checked by the identity guard, not a cached
+		// resolution from an earlier step.
+		diskDev = choice.Path
+		beforeWrite = func() error {
+			_, err := checkTargetDisk(ctx, env)
+			return err
+		}
+	} else {
+		// Headless recipes can name a by-id link, which cannot reach sfdisk.
+		diskDev, err = targetDisk(ctx, env)
+		if err != nil {
+			return err
+		}
 	}
 	var layout disk.Layout
 	if r.Target.Bootloader == "grub2" {
-		layout, err = disk.PartitionGrub2(ctx, env.Runner, diskDev)
+		layout, err = disk.PartitionGrub2(ctx, env.Runner, diskDev, beforeWrite)
 	} else { // systemd-boot is the recipe default (specs/recipe-schema.md)
-		layout, err = disk.PartitionSystemdBoot(ctx, env.Runner, diskDev)
+		layout, err = disk.PartitionSystemdBoot(ctx, env.Runner, diskDev, beforeWrite)
 	}
 	if err != nil {
 		return err

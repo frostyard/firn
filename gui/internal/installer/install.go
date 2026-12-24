@@ -179,7 +179,7 @@ func stepTitle(name string) string {
 // it is never presented as a stop, even when a cancellation request arrived
 // before its terminal error (progress protocol, install_in_progress).
 func (s *installState) stoppedByUser() bool {
-	return s.canceling && s.errCode != progress.CodeInstallInProgress
+	return s.canceling && s.errCode != progress.CodeInstallInProgress && s.errCode != progress.CodeDiskChoiceChanged
 }
 
 // failureTitle is the failure card's heading for a terminal error code.

@@ -79,7 +79,7 @@ func PartName(disk string, num int) string {
 //
 // On real block devices sfdisk notifies the kernel via BLKRRPART, so
 // partition devices appear after udevadm settle.
-func PartitionGrub2(ctx context.Context, r *runner.Runner, disk string) (Layout, error) {
+func PartitionGrub2(ctx context.Context, r *runner.Runner, disk string, beforeWrite func() error) (Layout, error) {
 	script := strings.Join([]string{
 		"label: gpt",
 		"",
@@ -87,7 +87,7 @@ func PartitionGrub2(ctx context.Context, r *runner.Runner, disk string) (Layout,
 		`size=2GiB,   type=linux, name="boot"`,
 		`type=linux, name="root"`,
 	}, "\n") + "\n"
-	if err := partition(ctx, r, disk, script); err != nil {
+	if err := partition(ctx, r, disk, script, beforeWrite); err != nil {
 		return Layout{}, err
 	}
 	return Layout{
@@ -111,14 +111,14 @@ func PartitionGrub2(ctx context.Context, r *runner.Runner, disk string) (Layout,
 // without running out of space even if stale entries accumulate.
 // This layout is used for both unencrypted and encrypted systemd-boot installs
 // (encrypted: LUKS wraps partition 2).
-func PartitionSystemdBoot(ctx context.Context, r *runner.Runner, disk string) (Layout, error) {
+func PartitionSystemdBoot(ctx context.Context, r *runner.Runner, disk string, beforeWrite func() error) (Layout, error) {
 	script := strings.Join([]string{
 		"label: gpt",
 		"",
 		`size=2GiB, type=uefi, name="EFI-SYSTEM"`,
 		`type=linux, name="root"`,
 	}, "\n") + "\n"
-	if err := partition(ctx, r, disk, script); err != nil {
+	if err := partition(ctx, r, disk, script, beforeWrite); err != nil {
 		return Layout{}, err
 	}
 	return Layout{
@@ -142,7 +142,7 @@ func PartitionZFS(ctx context.Context, r *runner.Runner, disk string) (Layout, e
 		`size=1GiB, type=uefi, name="EFI-SYSTEM"`,
 		`type=linux, name="zfs-pool"`,
 	}, "\n") + "\n"
-	if err := partition(ctx, r, disk, script); err != nil {
+	if err := partition(ctx, r, disk, script, nil); err != nil {
 		return Layout{}, err
 	}
 	return Layout{
@@ -154,7 +154,14 @@ func PartitionZFS(ctx context.Context, r *runner.Runner, disk string) (Layout, e
 
 // partition is the shared implementation for the Partition* layouts.
 // The sfdisk script is fed on stdin.
-func partition(ctx context.Context, r *runner.Runner, disk, script string) error {
+func partition(ctx context.Context, r *runner.Runner, disk, script string, beforeWrite func() error) error {
+	// Keep the interactive device check adjacent to the first write and the
+	// retry below; neither can rely on what preflight saw earlier.
+	if beforeWrite != nil {
+		if err := beforeWrite(); err != nil {
+			return err
+		}
+	}
 	// First attempt without --force.
 	_, err := r.RunInput(ctx, script, "sfdisk", "--wipe=always", disk)
 	if err != nil {
@@ -163,6 +170,11 @@ func partition(ctx context.Context, r *runner.Runner, disk, script string) error
 		// with --force --no-reread so sfdisk writes the table unconditionally.
 		sleep(500 * time.Millisecond)
 		_, _ = r.Run(ctx, "udevadm", "settle")
+		if beforeWrite != nil {
+			if err := beforeWrite(); err != nil {
+				return err
+			}
+		}
 		if _, err2 := r.RunInput(ctx, script, "sfdisk", "--wipe=always", "--force", "--no-reread", disk); err2 != nil {
 			return fmt.Errorf("disk: sfdisk: %w", err2)
 		}

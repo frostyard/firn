@@ -1,10 +1,16 @@
 package installer
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/frostyard/firn/internal/disk"
+	"github.com/frostyard/firn/internal/progress"
+	"github.com/frostyard/firn/internal/recipe"
 )
 
 // The rule for the confirmation and disk scans is simple and strict: no
@@ -48,7 +54,8 @@ func typeConfirmation(t *testing.T, a *app, tt *ui.Tester) {
 func waitForScan(t *testing.T, a *app, q *testQueue, tt *ui.Tester) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	for q.drain() == 0 && time.Now().Before(deadline) {
+	for a.disksLoading && time.Now().Before(deadline) {
+		q.drain()
 		time.Sleep(5 * time.Millisecond)
 	}
 	if a.disksLoading {
@@ -101,6 +108,7 @@ func TestRescanClosesTheConfirmationWhateverChanged(t *testing.T) {
 		blank[i].Serial, blank[i].WWN = "", ""
 	}
 	a.setDisks(blank, nil)
+	a.setDiskChoice(blank[0].Selection()) // user chose a disk with no identifiers
 	a.changed()
 	tt.Frame()
 	typeConfirmation(t, a, tt)
@@ -146,5 +154,80 @@ func assertClosedByRescan(t *testing.T, a *app, tt *ui.Tester) {
 	tt.Frame()
 	if !a.confirmOpen || tt.HasText(rescannedLine) {
 		t.Errorf("confirming again: open %t, line still shown %t", a.confirmOpen, tt.HasText(rescannedLine))
+	}
+}
+
+func TestRescanClearsReplacedDiskAtSamePath(t *testing.T) {
+	a, _, tt := reviewReady(t)
+	typeConfirmation(t, a, tt)
+	replacement := append([]diskInfo(nil), a.disks...)
+	replacement[0].Serial = "replacement"
+	a.setDisks(replacement, nil)
+	a.changed()
+	tt.Frame()
+	if a.c.disk != "" || a.confirmOpen || a.confirmText != "" {
+		t.Fatalf("replacement kept choice %q or confirmation (open %t, text %q)", a.c.disk, a.confirmOpen, a.confirmText)
+	}
+	if !tt.HasText(a.diskNotice) || !strings.Contains(a.diskNotice, "Choose the disk again.") {
+		t.Fatalf("missing reselect message: %q", tt.Texts())
+	}
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if a.confirmOpen || a.page != pageStorage {
+		t.Fatal("review let a replacement disk at the old path be confirmed without choosing it again")
+	}
+	if err := tt.Click(replacement[0].title()); err != nil {
+		t.Fatal(err)
+	}
+	if a.diskChoice != replacement[0].Selection() || a.c.disk != replacement[0].Path {
+		t.Fatalf("explicit selection did not record the new disk: %+v", a.diskChoice)
+	}
+}
+
+// changedDiskBackend simulates the shared pipeline rejecting the disk after
+// the user typed its path. It records the exact choice passed to Install.
+type changedDiskBackend struct {
+	backend
+	selected disk.Selection
+}
+
+func (b *changedDiskBackend) Install(_ context.Context, _ *recipe.Loaded, selected disk.Selection, emit progress.Emitter) error {
+	b.selected = selected
+	return emit.Emit(progress.Error{Step: "partition", Code: progress.CodeDiskChoiceChanged, Message: disk.ChoiceChangedMessage(selected.Path)})
+}
+
+func TestDiskChangeDuringInstallRequiresNewChoice(t *testing.T) {
+	a, q, tt := reviewReady(t)
+	want := a.disks[0].Selection()
+	be := &changedDiskBackend{backend: a.be}
+	a.be = be
+	typeConfirmation(t, a, tt)
+	tt.Key(0, ui.KeyEnter)
+	if a.pipelineDone == nil {
+		t.Fatal("typing the correct path did not start the simulated attempt")
+	}
+	select {
+	case <-a.pipelineDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("simulated attempt did not finish")
+	}
+	if be.selected != want {
+		t.Fatalf("install got disk selection %+v, want %+v", be.selected, want)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for a.cancelInstall != nil && time.Now().Before(deadline) {
+		q.drain()
+		time.Sleep(time.Millisecond)
+	}
+	tt.Frame()
+	if a.inst.phase != phaseFailed || !tt.HasText("Choose disk again") || tt.HasText("Reproduce this install without the wizard:") {
+		t.Fatalf("disk change didn't offer safe retry: %q", tt.Texts())
+	}
+	a.act(a.retry)()
+	if a.page != pageStorage || a.c.disk != "" || !a.disksLoading {
+		t.Fatal("retry did not clear the choice, return to storage and start a fresh scan")
+	}
+	waitForScan(t, a, q, tt)
+	if a.c.disk != "" {
+		t.Fatal("fresh scan auto-selected a new target after a mismatch")
 	}
 }

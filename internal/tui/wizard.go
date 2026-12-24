@@ -20,6 +20,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
 
+	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/platform"
 	"github.com/frostyard/firn/internal/recipe"
 	"github.com/frostyard/firn/internal/runner"
@@ -35,11 +36,16 @@ type WizardOpts struct {
 	SessionDir string
 }
 
-// RunWizard walks the user through building a recipe. It returns the exact
-// TOML bytes shown on the accepted review page. A nil slice means the user
-// quit or aborted; errors are reserved for real failures (I/O, disk
-// enumeration, or an internal wizard bug).
-func RunWizard(ctx context.Context, o WizardOpts) ([]byte, error) {
+// WizardResult keeps the exact reviewed TOML and the selected disk's
+// identity together. The identity travels separately from the recipe.
+type WizardResult struct {
+	Reviewed []byte
+	Disk     disk.Selection
+}
+
+// RunWizard walks the user through building and confirming a recipe. A nil
+// result means the user quit or aborted.
+func RunWizard(ctx context.Context, o WizardOpts) (*WizardResult, error) {
 	if err := platform.RequireUEFI(o.UEFI); err != nil {
 		return nil, err
 	}
@@ -133,7 +139,8 @@ type wizardChoices struct {
 	targetRef     string
 	bootloader    string
 
-	disk string
+	disk          string
+	diskSelection disk.Selection
 
 	// bootc filesystem choices.
 	filesystem      string
@@ -169,7 +176,7 @@ type wizardChoices struct {
 // run drives the page flow: welcome, then a collection pass (image, advanced
 // image options, disk, filesystem, security, system, user, flatpaks), then
 // the review / typed-confirmation / validation loop.
-func (w *wizard) run(ctx context.Context) ([]byte, error) {
+func (w *wizard) run(ctx context.Context) (*WizardResult, error) {
 	if len(w.catalog) == 0 {
 		return nil, errors.New("tui: image catalog is empty")
 	}
@@ -204,7 +211,7 @@ func (w *wizard) run(ctx context.Context) ([]byte, error) {
 			var reviewed []byte
 			startOver, reviewed, err = w.reviewLoop(ctx)
 			if err == nil && reviewed != nil {
-				return reviewed, nil
+				return &WizardResult{Reviewed: reviewed, Disk: w.c.diskSelection}, nil
 			}
 			if err == nil && !startOver {
 				return nil, nil

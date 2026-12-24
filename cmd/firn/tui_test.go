@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/pipeline"
 	"github.com/frostyard/firn/internal/platform"
 	"github.com/frostyard/firn/internal/progress"
@@ -83,7 +84,7 @@ func TestRunTUIRejectsNonUEFIBeforeWizardOrPipeline(t *testing.T) {
 			shown = err
 			return displayed
 		},
-		runWizard: func(context.Context, tui.WizardOpts) ([]byte, error) {
+		runWizard: func(context.Context, tui.WizardOpts) (*tui.WizardResult, error) {
 			wizardCalls++
 			return nil, nil
 		},
@@ -113,7 +114,7 @@ func TestRunTUISetupReachesWizardAndQuitStopsBridge(t *testing.T) {
 			t.Fatalf("unexpected held error: %v", err)
 			return err
 		},
-		runWizard: func(_ context.Context, opts tui.WizardOpts) ([]byte, error) {
+		runWizard: func(_ context.Context, opts tui.WizardOpts) (*tui.WizardResult, error) {
 			got = opts
 			return nil, nil // interactive quit
 		},
@@ -253,6 +254,7 @@ func TestNewTUISessionCreatesUniquePrivateDirectories(t *testing.T) {
 
 func TestRunTUIPropagatesInstallResults(t *testing.T) {
 	reviewed, loaded := commandTUIRecipe(t)
+	selected := disk.Selection{Path: "/dev/vda", Size: 1024, Model: "Demo", Serial: "original"}
 	uiFailure := errors.New("install view failed")
 	tests := []struct {
 		name    string
@@ -264,6 +266,7 @@ func TestRunTUIPropagatesInstallResults(t *testing.T) {
 		{name: "done", result: tui.InstallResult{Done: true}},
 		{name: "pipeline failure", result: tui.InstallResult{Failed: true, FailedStep: "partition", ErrorCode: progress.CodeStepFailed, ErrorMessage: "disk busy"}, wantErr: "install failed at partition [step_failed]: disk busy"},
 		{name: "install lock held", result: tui.InstallResult{Failed: true, ErrorCode: progress.CodeInstallInProgress, ErrorMessage: "another firn install is already running"}, wantErr: "install failed [install_in_progress]: another firn install is already running"},
+		{name: "disk choice changed", result: tui.InstallResult{Failed: true, FailedStep: "partition", ErrorCode: progress.CodeDiskChoiceChanged, ErrorMessage: "Choose the disk again."}, wantErr: "Choose the disk again."},
 		{name: "view failure", uiErr: uiFailure, isErr: uiFailure},
 		{name: "truncated progress", wantErr: "install failed [stream_truncated]"},
 	}
@@ -281,11 +284,11 @@ func TestRunTUIPropagatesInstallResults(t *testing.T) {
 					sessionDir, err = newTUISession(root)
 					return sessionDir, err
 				},
-				runWizard: func(_ context.Context, opts tui.WizardOpts) ([]byte, error) {
+				runWizard: func(_ context.Context, opts tui.WizardOpts) (*tui.WizardResult, error) {
 					if opts.SessionDir != sessionDir {
 						t.Fatalf("wizard session = %q, want %q", opts.SessionDir, sessionDir)
 					}
-					return reviewed, nil
+					return &tui.WizardResult{Reviewed: reviewed, Disk: selected}, nil
 				},
 				writeRecipe: func(dir string, got []byte, _ recipe.Env) (string, *recipe.Loaded, error) {
 					if dir != sessionDir {
@@ -303,6 +306,9 @@ func TestRunTUIPropagatesInstallResults(t *testing.T) {
 					if got != loaded || env.Recipe != &loaded.Recipe {
 						t.Fatalf("engine bridge received env=%+v recipe=%p", env, got)
 					}
+					if env.SelectedDisk == nil || *env.SelectedDisk != selected {
+						t.Fatalf("wizard disk identity lost: got %+v, want %+v", env.SelectedDisk, selected)
+					}
 					return tc.result, tc.uiErr
 				},
 				stderr: &stderr,
@@ -315,8 +321,11 @@ func TestRunTUIPropagatesInstallResults(t *testing.T) {
 			case tc.isErr == nil && tc.wantErr == "" && err != nil:
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if !strings.Contains(stderr.String(), filepath.Join(sessionDir, "recipe.toml")) || !strings.Contains(stderr.String(), "/dev/vda") || !strings.Contains(stderr.String(), "until this installer environment reboots") {
+			if !strings.Contains(stderr.String(), filepath.Join(sessionDir, "recipe.toml")) || !strings.Contains(stderr.String(), "until this installer environment reboots") {
 				t.Fatalf("bridge output lost reproduction details: %q", stderr.String())
+			}
+			if got, want := strings.Contains(stderr.String(), "--confirm /dev/vda"), tc.result.ErrorCode != progress.CodeDiskChoiceChanged; got != want {
+				t.Fatalf("headless reproduction offered = %v, want %v: %q", got, want, stderr.String())
 			}
 			if _, err := os.Stat(sessionDir); err != nil {
 				t.Fatalf("persisted wizard session was removed: %v", err)

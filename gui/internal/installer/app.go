@@ -20,6 +20,7 @@ import (
 	"github.com/frostyard/frostui"
 
 	"github.com/frostyard/firn/internal/catalog"
+	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/platform"
 	"github.com/frostyard/firn/internal/progress"
 	"github.com/frostyard/firn/internal/recipe"
@@ -107,7 +108,8 @@ type app struct {
 	// disksScanned is set after the first scan, the only one that may
 	// choose a disk by itself; later scans never switch the user's choice.
 	disksScanned bool
-	// diskNotice says why a rescan cleared the chosen disk.
+	diskChoice   disk.Selection
+	// diskNotice says why the chosen disk was cleared.
 	diskNotice string
 
 	preview        corePreview
@@ -443,8 +445,8 @@ func (a *app) installing() bool { return a.inst.phase == phaseRunning }
 
 // --- background work ---
 
-// rescan lists disks in the background, keeping the choice when the disk is
-// still there and otherwise choosing the first usable one.
+// rescan lists disks in the background, keeping the choice only if the
+// same disk is still usable.
 func (a *app) rescan() {
 	if a.disksLoading {
 		return
@@ -460,7 +462,7 @@ func (a *app) rescan() {
 
 // setDisks records a scan. Only the first scan chooses a disk by itself,
 // the first usable one; a later scan never moves the choice to another
-// disk. When the chosen disk is gone or refused, the choice is cleared with
+// disk. When the chosen disk is gone, changed or refused, the choice is cleared with
 // a notice, so the user picks the target again.
 func (a *app) setDisks(disks []diskInfo, err error) {
 	// Any rescan closes the confirmation and forgets the typed path, changed
@@ -481,13 +483,17 @@ func (a *app) setDisks(disks []diskInfo, err error) {
 			if d.Path != prev {
 				continue
 			}
-			if d.refused != "" {
-				a.c.disk = ""
+			switch {
+			case d.Selection() != a.diskChoice:
+				a.setDiskChoice(disk.Selection{})
+				a.diskNotice = disk.ChoiceChangedMessage(prev)
+			case d.refused != "":
+				a.setDiskChoice(disk.Selection{})
 				a.diskNotice = fmt.Sprintf("%s can no longer be used (%s). Choose the disk to install to.", prev, d.refused)
 			}
 			return
 		}
-		a.c.disk = ""
+		a.setDiskChoice(disk.Selection{})
 		a.diskNotice = prev + " is no longer present. Choose the disk to install to."
 		return
 	}
@@ -496,10 +502,17 @@ func (a *app) setDisks(disks []diskInfo, err error) {
 	}
 	for _, d := range disks {
 		if d.refused == "" {
-			a.c.disk = d.Path
+			a.setDiskChoice(d.Selection())
 			return
 		}
 	}
+}
+
+// setDiskChoice updates both the reviewed recipe path and its in-memory
+// identity. It only takes a snapshot from a disk the picker actually shows.
+func (a *app) setDiskChoice(choice disk.Selection) {
+	a.diskChoice = choice
+	a.c.disk = choice.Path
 }
 
 func (a *app) refusedDisks() map[string]string {
@@ -669,6 +682,10 @@ func (a *app) startInstall() {
 	if a.installing() || a.cancelInstall != nil {
 		return // one install at a time: Enter and a click can land together
 	}
+	if _, ok := a.chosenDisk(); !ok || a.disksLoading {
+		return
+	}
+	selected := a.diskChoice
 	path, l, err := persist(a.c, a.machine.env, a.session, a.reviewed)
 	if err != nil {
 		a.installErr = err.Error()
@@ -694,7 +711,7 @@ func (a *app) startInstall() {
 	go func() {
 		defer close(done)
 		defer func() { _ = ch.Close() }()
-		pipeErr = a.be.Install(ctx, l, ch)
+		pipeErr = a.be.Install(ctx, l, selected, ch)
 	}()
 	// The consumer keeps draining after the window is gone (posts are then
 	// dropped), so the pipeline never blocks on a full channel.
@@ -724,15 +741,24 @@ func (a *app) cancel() {
 	}
 }
 
-// retry returns to the review page after a failed install, keeping every
-// answer. The failed attempt's session stays for inspection; the next
-// attempt persists into a fresh one.
+// retry returns to the review after a failure, or to the disk picker when
+// the selected identity could not be verified. The next attempt persists
+// into a fresh session.
 func (a *app) retry() {
 	if err := a.openSession(); err != nil {
 		a.installErr = err.Error()
 	}
+	diskChanged := a.inst.errCode == progress.CodeDiskChoiceChanged
 	a.inst = newInstallState()
 	a.persisted = false
+	if diskChanged {
+		a.diskNotice = disk.ChoiceChangedMessage(a.c.disk)
+		a.setDiskChoice(disk.Selection{})
+		a.disks = nil // do not offer the stale scan for reselection
+		a.goTo(pageStorage)
+		a.rescan()
+		return
+	}
 	a.goTo(pageReview)
 }
 

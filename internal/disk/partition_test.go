@@ -128,7 +128,7 @@ func TestPartitionGrub2(t *testing.T) {
 	noSleep(t)
 	rec := &recorder{}
 
-	layout, err := PartitionGrub2(context.Background(), rec.runner(), "/dev/sda")
+	layout, err := PartitionGrub2(context.Background(), rec.runner(), "/dev/sda", nil)
 	if err != nil {
 		t.Fatalf("PartitionGrub2: %v", err)
 	}
@@ -176,7 +176,7 @@ func TestPartitionSystemdBoot(t *testing.T) {
 	noSleep(t)
 	rec := &recorder{}
 
-	layout, err := PartitionSystemdBoot(context.Background(), rec.runner(), "/dev/nvme0n1")
+	layout, err := PartitionSystemdBoot(context.Background(), rec.runner(), "/dev/nvme0n1", nil)
 	if err != nil {
 		t.Fatalf("PartitionSystemdBoot: %v", err)
 	}
@@ -268,7 +268,7 @@ func TestPartitionRetryForceNoReread(t *testing.T) {
 		return nil
 	}
 
-	layout, err := PartitionGrub2(context.Background(), rec.runner(), "/dev/vda")
+	layout, err := PartitionGrub2(context.Background(), rec.runner(), "/dev/vda", nil)
 	if err != nil {
 		t.Fatalf("PartitionGrub2: %v", err)
 	}
@@ -310,7 +310,7 @@ func TestPartitionRetryFailurePropagates(t *testing.T) {
 		return nil
 	}
 
-	if _, err := PartitionSystemdBoot(context.Background(), rec.runner(), "/dev/sda"); err == nil {
+	if _, err := PartitionSystemdBoot(context.Background(), rec.runner(), "/dev/sda", nil); err == nil {
 		t.Fatal("expected error when both sfdisk attempts fail, got nil")
 	}
 }
@@ -336,7 +336,7 @@ func TestPartitionPartprobeFailurePropagates(t *testing.T) {
 		return nil
 	}
 
-	layout, err := PartitionGrub2(context.Background(), rec.runner(), "/dev/vda")
+	layout, err := PartitionGrub2(context.Background(), rec.runner(), "/dev/vda", nil)
 	if err == nil {
 		t.Fatal("expected error when partprobe fails on the --no-reread recovery path, got nil")
 	}

@@ -141,29 +141,32 @@ func (w *wizard) diskPage(ctx context.Context) (quit bool, err error) {
 		}
 		rootDev := disk.RootDevice(ctx, w.opts.Runner)
 
+		shown := make(map[string]disk.Selection, len(devices))
 		reasons := make(map[string]string, len(devices))
 		opts := make([]huh.Option[string], 0, len(devices)+1)
 		for _, d := range devices {
 			reason := disk.RefusalReason(d, rootDev)
+			shown[d.Path] = d.Selection()
 			reasons[d.Path] = reason
 			opts = append(opts, huh.NewOption(formatDiskOption(d, reason), d.Path))
 		}
 		opts = append(opts, huh.NewOption("Rescan disks", rescanValue))
 
 		choice := rescanValue
-		if len(devices) > 0 {
-			choice = devices[0].Path
-		}
-		for _, d := range devices {
-			if d.Path == w.c.disk {
+		description := "The selected disk will be completely erased."
+		if w.c.disk != "" {
+			if shown[w.c.disk] == w.c.diskSelection && reasons[w.c.disk] == "" {
 				choice = w.c.disk
-				break
+			} else {
+				description += " " + disk.ChoiceChangedMessage(w.c.disk)
 			}
+		} else if len(devices) > 0 {
+			choice = devices[0].Path
 		}
 		form := huh.NewForm(huh.NewGroup(
 			huh.NewSelect[string]().
 				Title("Target disk").
-				Description("The selected disk will be completely erased.").
+				Description(description).
 				Options(opts...).
 				Value(&choice).
 				Validate(func(v string) error {
@@ -177,6 +180,7 @@ func (w *wizard) diskPage(ctx context.Context) (quit bool, err error) {
 			continue
 		}
 		w.c.disk = choice
+		w.c.diskSelection = shown[choice]
 		return false, nil
 	}
 }

@@ -141,7 +141,7 @@ func TestResolveByIDTargets(t *testing.T) {
 				t.Fatalf("resolved path = %q, want %q", dev.Path, tc.wantDisk)
 			}
 
-			layout, err := PartitionSystemdBoot(ctx, fake, dev.Path)
+			layout, err := PartitionSystemdBoot(ctx, fake, dev.Path, nil)
 			if err != nil {
 				t.Fatalf("PartitionSystemdBoot(%s): %v", dev.Path, err)
 			}

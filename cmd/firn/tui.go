@@ -37,7 +37,7 @@ type tuiRuntime struct {
 	holdError     func(context.Context, string, error) error
 	createSession func() (string, error)
 	removeSession func(string) error
-	runWizard     func(context.Context, tui.WizardOpts) ([]byte, error)
+	runWizard     func(context.Context, tui.WizardOpts) (*tui.WizardResult, error)
 	writeRecipe   func(string, []byte, recipe.Env) (string, *recipe.Loaded, error)
 	runInstall    func(context.Context, *pipeline.Env, *recipe.Loaded) (tui.InstallResult, error)
 	stderr        io.Writer
@@ -139,7 +139,7 @@ func runTUIWithRuntime(parent context.Context, o tuiOptions, rt tuiRuntime) (ret
 		}
 	}()
 
-	reviewed, err := rt.runWizard(ctx, tui.WizardOpts{
+	confirmed, err := rt.runWizard(ctx, tui.WizardOpts{
 		Runner:     env.Runner,
 		Machine:    env.Machine,
 		UEFI:       env.UEFI,
@@ -153,11 +153,11 @@ func runTUIWithRuntime(parent context.Context, o tuiOptions, rt tuiRuntime) (ret
 		}
 		return rt.holdError(ctx, "installer setup failed", err)
 	}
-	if reviewed == nil {
+	if confirmed == nil {
 		return nil // user quit the wizard; nothing was touched
 	}
 
-	path, l, err := rt.writeRecipe(sessionDir, reviewed, env.Machine)
+	path, l, err := rt.writeRecipe(sessionDir, confirmed.Reviewed, env.Machine)
 	if err != nil {
 		return rt.holdError(ctx, "could not prepare the install", err)
 	}
@@ -166,6 +166,7 @@ func runTUIWithRuntime(parent context.Context, o tuiOptions, rt tuiRuntime) (ret
 	// most useful.
 	keepSession = true
 	env.Recipe = &l.Recipe
+	env.SelectedDisk = &confirmed.Disk
 
 	// No typed --confirm on this path: the wizard's typed-confirmation
 	// page already made the user type the exact target disk path — the
@@ -237,7 +238,9 @@ func reportTUIResult(stderr io.Writer, res tui.InstallResult, uiErr error, path,
 		runErr = fmt.Errorf("install failed [%s]: progress stream closed before a terminal event", progress.CodeStreamTruncated)
 	}
 	fmt.Fprintf(stderr, "firn: generated recipe saved at %s\n", path)
-	fmt.Fprintf(stderr, "firn: reproduce headless with: firn install --confirm %s %s\n", disk, path)
+	if res.ErrorCode != progress.CodeDiskChoiceChanged {
+		fmt.Fprintf(stderr, "firn: reproduce headless with: firn install --confirm %s %s\n", disk, path)
+	}
 	fmt.Fprintln(stderr, "firn: recipe and secret files remain available until this installer environment reboots")
 	return runErr
 }

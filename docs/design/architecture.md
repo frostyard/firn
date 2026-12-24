@@ -386,12 +386,14 @@ pipeline in-process.
   `progress.Channel` (`persist`, `realBackend.Install`). Abandoned sessions
   are removed on exit; a persisted one stays for the printed
   `firn install --confirm <disk> <recipe>` until reboot. A failed install
-  can go back to the review; the retry persists into a fresh session.
+  can go back to the review; if disk identity could not be verified, it
+  returns to a fresh disk scan and does not suggest a headless command.
+  The retry persists into a fresh session.
 - **Disks.** Disk cards show path, size, transport, partition labels,
   serial and WWN (the TUI picker's identity fields), as do the review and
   the confirmation. Only the first scan chooses a disk by itself; a
   rescan never moves the choice, and clears it with a notice when the
-  chosen disk is gone or newly refused (`app.setDisks`).
+  chosen disk is gone, has a different identity, or is newly refused (`app.setDisks`).
 - **Confirmation and cancel.** Installing requires typing the exact target
   disk path in a dialog; one install runs at a time. While a disk scan
   runs, the dialog does not open and the install does not start
@@ -576,7 +578,11 @@ uses the same engine preflight as headless installation.
   exact configured target disk path — `snosi-install`'s rule, adopted
   everywhere. The disk picker identifies each path with its available vendor,
   model, serial, WWN, transport, size, and filesystem labels before selection;
-  long identity records wrap rather than truncate.
+  long identity records wrap rather than truncate. The TUI and GUI keep the
+  displayed disk identity alongside the choice, separate from the recipe.
+  Shared code checks that identity in preflight and immediately before each
+  partition-table write attempt. If it cannot verify the choice, it stops
+  with `disk_choice_changed` ([progress protocol](../specs/progress-protocol.md#stable-codes)).
 - Cleanup stack unwinding must be idempotent: a failed install should
   leave no mounts, no open mappers, and a re-runnable installer without a
   reboot.

@@ -208,7 +208,7 @@ func (a *app) outcome(tone frostui.Tone) {
 		for _, item := range st.summary {
 			callout(frostui.Warning, summaryTitle(item.Code), item.Detail)
 		}
-		if st.recipePath != "" {
+		if st.recipePath != "" && st.errCode != progress.CodeDiskChoiceChanged {
 			ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {
 				frostui.Muted("Reproduce this install without the wizard:")
 				codeBlock(reproduceCommand(a.c.disk, st.recipePath))
@@ -247,7 +247,7 @@ func (a *app) installFooter() {
 			return
 		}
 		ghostButton("Close").OnClick(a.act(a.quit))
-		frostui.LabeledButton(iconArrowLeft, "Back to review", true).OnClick(a.act(a.retry))
+		a.retryButton()
 	}
 }
 
@@ -259,10 +259,18 @@ func (a *app) kioskFooter() {
 	failed := a.inst.phase == phaseFailed
 	ghostButton("Use the console installer").Tooltip("Use the console installer (Ctrl+Shift+T)").OnClick(a.act(a.useConsole))
 	if failed {
-		frostui.LabeledButton(iconArrowLeft, "Back to review", true).OnClick(a.act(a.retry))
+		a.retryButton()
 	}
 	frostui.LabeledButton(iconPower, "Power off", false).Tooltip("Power off (Ctrl+Shift+P)").OnClick(a.act(a.powerOff))
 	frostui.LabeledButton(iconRefresh, "Restart", !failed).Tooltip("Restart (Ctrl+Shift+R)").OnClick(a.act(a.reboot))
+}
+
+func (a *app) retryButton() {
+	label := "Back to review"
+	if a.inst.errCode == progress.CodeDiskChoiceChanged {
+		label = "Choose disk again"
+	}
+	frostui.LabeledButton(iconArrowLeft, label, true).OnClick(a.act(a.retry))
 }
 
 // confirmDialog is the typed confirmation: the user must type the exact
