@@ -68,6 +68,7 @@ version-1 wire contract.
 | `cleanup_failed` | `warning` | A registered pipeline cleanup failed; the terminal event still follows and the run is unsuccessful. |
 | `core_flatpaks_label_invalid` | `error` | Core Flatpaks were requested and the selected image's `org.frostyard.core-flatpaks` label is malformed ([core Flatpaks label](core-flatpaks-label.md)); raised in `preflight-image`, so no destructive step has run. |
 | `core_flatpaks_label_unreadable` | `error` | Core Flatpaks were requested but the selected image's labels could not be read (its inspection failed although the image was otherwise resolved); raised in `preflight-image`, so no destructive step has run. Check registry access and retry. |
+| `disk_choice_changed` | `error` | The TUI or GUI could not verify the selected disk's identity at `preflight-disk` or just before a write in `partition` (including its retry and signature wipes). That write does not run, but any earlier writes remain. The message asks the user to choose the disk again. The code does not cover writes in later steps such as `retag-root`. |
 | `flatpak_unreachable` | `warning`, `summary` | A requested Flatpak could not be reached and was not installed. |
 | `group_missing` | `warning`, `summary` | A requested supplementary user group was absent from the installed image. |
 | `image_verification_failed` | `error` | Bootc image digest resolution or cosign verification failed in `preflight-image`; no destructive step has run. |

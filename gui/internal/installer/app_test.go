@@ -100,11 +100,8 @@ func TestRescanShortcut(t *testing.T) {
 	if !a.disksLoading {
 		t.Fatal("Ctrl+R did not start a rescan")
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for q.drain() == 0 && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
-	if a.disksLoading || len(a.disks) == 0 || a.c.disk != "/dev/nvme0n1" {
+	waitForScan(t, a, q, tt)
+	if len(a.disks) == 0 || a.c.disk != "/dev/nvme0n1" {
 		t.Fatalf("rescan result not applied: loading=%v disks=%d chosen=%q", a.disksLoading, len(a.disks), a.c.disk)
 	}
 }
@@ -343,7 +340,7 @@ func TestRescanNeverSwitchesTheDisk(t *testing.T) {
 	if a.c.disk != "/dev/nvme0n1" {
 		t.Fatalf("first scan chose %q, want the first usable disk", a.c.disk)
 	}
-	a.c.disk = "/dev/sda"
+	a.setDiskChoice(disks[1].Selection())
 	a.setDisks(disks, nil)
 	if a.c.disk != "/dev/sda" {
 		t.Fatalf("a rescan moved the choice to %q", a.c.disk)
@@ -356,7 +353,7 @@ func TestRescanNeverSwitchesTheDisk(t *testing.T) {
 	if a.c.disk != "" {
 		t.Fatalf("a later scan chose %q by itself", a.c.disk)
 	}
-	a.c.disk = "/dev/nvme0n1"
+	a.setDiskChoice(disks[0].Selection())
 	refused := append([]diskInfo(nil), disks...)
 	refused[0].refused = "it is mounted"
 	a.setDisks(refused, nil)

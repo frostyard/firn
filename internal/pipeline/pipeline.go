@@ -60,6 +60,10 @@ type Env struct {
 
 	emitErr error
 
+	// SelectedDisk is the wizard's confirmed identity, carried outside the
+	// recipe. Nil means a headless run, which has no wizard selection.
+	SelectedDisk *disk.Selection
+
 	// Install state shared between steps, populated as steps run.
 	Layout disk.Layout
 	// TargetDisk is the canonical whole-disk device path that

@@ -36,6 +36,7 @@ Start with the failing step, stable code and message. A preflight failure occurs
 | `flatpak_unreachable` | A requested app was not installed. Read the final summary for which apps are missing. |
 | `group_missing` | A requested supplementary group does not exist in the image and was skipped. |
 | `no_tpm` | No TPM was detected. Only choices that do not require it are valid. |
+| `disk_choice_changed` | The wizard could not verify the chosen disk in preflight or before a write during initial partitioning. The attempt stopped; earlier writes remain. Choose the correct disk and confirm it again. |
 | `install_in_progress` | Another real install holds the machine lock. No step ran in this attempt. Let the other install finish or cancel it through its own frontend. |
 | `recipe_v1_deprecated` | Migrate an accepted bootc-v1 recipe before the cutoff in the [recipe reference](recipe.md#bootc-v1-compatibility). |
 | `cleanup_failed` | Resource cleanup failed; the run is unsuccessful. Inspect the diagnostic before trying again. |

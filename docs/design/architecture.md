@@ -386,12 +386,14 @@ pipeline in-process.
   `progress.Channel` (`persist`, `realBackend.Install`). Abandoned sessions
   are removed on exit; a persisted one stays for the printed
   `firn install --confirm <disk> <recipe>` until reboot. A failed install
-  can go back to the review; the retry persists into a fresh session.
+  offers "Back to review" unless the disk identity could not be verified:
+  then it offers "Choose disk again" to rescan and does not suggest a
+  headless command. The retry persists into a fresh session.
 - **Disks.** Disk cards show path, size, transport, partition labels,
   serial and WWN (the TUI picker's identity fields), as do the review and
   the confirmation. Only the first scan chooses a disk by itself; a
   rescan never moves the choice, and clears it with a notice when the
-  chosen disk is gone or newly refused (`app.setDisks`).
+  chosen disk is gone, has a different identity, or is newly refused (`app.setDisks`).
 - **Confirmation and cancel.** Installing requires typing the exact target
   disk path in a dialog; one install runs at a time. While a disk scan
   runs, the dialog does not open and the install does not start
@@ -426,7 +428,8 @@ pipeline in-process.
   the service to start the TUI) and the quit a signal forces
   (`app.forceQuit`). The end screen has no Close: it offers "Use the
   console installer", "Power off" (`backend.PowerOff`, `systemctl
-  poweroff`) and "Restart", with "Back to review" after a failure. Before
+  poweroff`) and "Restart". On failure it also offers "Back to review", or
+  "Choose disk again" if the disk identity could not be verified. Before
   the install, the console installer is a button on the Welcome page and
   in the rail, and a confirmation first when answers would be lost
   (mid-wizard; nothing is on disk yet). Restart, power off and the console
@@ -576,7 +579,18 @@ uses the same engine preflight as headless installation.
   exact configured target disk path — `snosi-install`'s rule, adopted
   everywhere. The disk picker identifies each path with its available vendor,
   model, serial, WWN, transport, size, and filesystem labels before selection;
-  long identity records wrap rather than truncate.
+  long identity records wrap rather than truncate. The TUI and GUI keep the
+  displayed disk identity alongside the choice, separate from the recipe.
+  Shared code checks it in preflight and immediately before writes in the
+  initial `partition` step: `sfdisk --wipe=always` (systemd-boot and GRUB 2),
+  its `--force --no-reread` retry, and any `wipefs` signature wipes in that
+  retry path. The refusal rules run at preflight only; the checks at the
+  write boundary compare identity, not partition signatures. Failure to
+  verify stops that write with `disk_choice_changed`
+  without undoing earlier writes ([progress protocol](../specs/progress-protocol.md#stable-codes)).
+  The check is not atomic with the tool opening a device. Later steps,
+  including filesystem creation and `retag-root` (`sfdisk --part-type`),
+  are not covered by this guard.
 - Cleanup stack unwinding must be idempotent: a failed install should
   leave no mounts, no open mappers, and a re-runnable installer without a
   reboot.

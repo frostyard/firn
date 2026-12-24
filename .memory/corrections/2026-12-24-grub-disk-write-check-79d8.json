@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "shared disk verification for both bootloaders",
+  "correction": "Run simulated disk swaps for GRUB 2 as well as systemd-boot so neither partitioning branch can lose its write-time check unnoticed.",
+  "evidence": "Review of 06e82893: replacing the GRUB 2 write guard with nil passed the old tests. The GRUB 2 post-preflight swap case now reaches fake sfdisk and fails with that mutation.",
+  "promoted_to": "internal/steps/disk_choice_test.go"
+}

@@ -202,7 +202,17 @@ func displayName(name string) string {
 // --- storage ---
 
 func (a *app) storagePage() {
-	chosen := a.text(&a.c.disk)
+	chosen := bind(a, func() disk.Selection { return a.diskChoice }, func(choice disk.Selection) {
+		if a.disksLoading || a.disksErr != "" {
+			return
+		}
+		for _, d := range a.disks {
+			if choice == d.Selection() && d.refused == "" {
+				a.setDiskChoice(choice)
+				return
+			}
+		}
+	})
 	frostui.Card().Children(func() {
 		cardHeaderWith(iconDrive, frostui.Accent, "Disk", "The whole disk is used. Partitions are created for you.", func() {
 			frostui.LabeledButton(iconRefresh, "Rescan", false).Tooltip("Rescan disks (Ctrl+R)").
@@ -298,14 +308,14 @@ func diskIdentity(d diskInfo) string {
 
 func (a *app) chosenDisk() (diskInfo, bool) {
 	for _, d := range a.disks {
-		if d.Path == a.c.disk {
+		if d.Path == a.c.disk && d.Selection() == a.diskChoice && d.refused == "" {
 			return d, true
 		}
 	}
 	return diskInfo{}, false
 }
 
-func (a *app) diskCard(chosen *ui.Signal[string], d diskInfo) {
+func (a *app) diskCard(chosen *ui.Signal[disk.Selection], d diskInfo) {
 	icon := iconDrive
 	if d.Transport == "usb" {
 		icon = iconUSB
@@ -315,7 +325,7 @@ func (a *app) diskCard(chosen *ui.Signal[string], d diskInfo) {
 		parts = append(parts, strings.ToUpper(d.Transport))
 	}
 	body := strings.Join(parts, "  ·  ")
-	choiceCard(chosen, d.Path, icon, d.title(), body, func() {
+	choiceCard(chosen, d.Selection(), icon, d.title(), body, func() {
 		if ids := diskIdentity(d); ids != "" {
 			frostui.Mono(ids).Style(s.FontSize(frostui.TextSize(11.5)), s.TextColor(s.Palette.TextMuted))
 		}
@@ -661,6 +671,8 @@ func (a *app) reviewSummary() {
 	switch {
 	case a.disksLoading:
 		callout(frostui.Warning, "", "Install waits for the disk scan to finish.")
+	case a.diskNotice != "":
+		callout(frostui.Warning, "Your disk choice was cleared", a.diskNotice)
 	case a.rescanned:
 		callout(frostui.Warning, "", "The disks were rescanned. Check the disk, then confirm again.")
 	}

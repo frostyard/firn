@@ -185,3 +185,29 @@ func TestMissingToolsFailPreflight(t *testing.T) {
 		t.Errorf("missing sfdisk must fail the tool preflight, got %v", err)
 	}
 }
+
+func TestPartitionIsFirstWriteStep(t *testing.T) {
+	for _, bootloader := range []string{"systemd", "grub2"} {
+		for _, encryption := range []string{"none", "luks-passphrase", "tpm2-luks", "tpm2-luks-passphrase"} {
+			t.Run(bootloader+"/"+encryption, func(t *testing.T) {
+				l := load(t, strings.Replace(bootcBase, "%s", encryption, 1))
+				l.Recipe.Target.Bootloader = bootloader
+				if bootloader == "systemd" {
+					l.Recipe.Security.Mok = "enroll"
+				}
+				for _, step := range Assemble(l).Steps {
+					if step.Name == "partition" {
+						if step.Preflight || !step.Destructive {
+							t.Fatal("partition must be a destructive work step")
+						}
+						return
+					}
+					if step.Destructive || !step.Preflight {
+						t.Fatalf("only read-only preflight may precede partition, found %s", step.Name)
+					}
+				}
+				t.Fatal("missing partition step")
+			})
+		}
+	}
+}

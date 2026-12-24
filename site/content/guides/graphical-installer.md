@@ -83,7 +83,7 @@ Kiosk mode is for installer media, where `firn-gui` runs full screen and the con
 The window has these ends:
 
 - **Use the console installer** closes the window and starts the console installer. It is a button on the Welcome page, in the sidebar before the install starts, and on the end screen. In the middle of the wizard it asks first, because your answers are lost. Nothing has been written to disk at that point.
-- **Power off** and **Restart** are on the end screen, which shows after an install succeeds, fails or is stopped. After a failure, **Back to review** is there too.
+- **Power off** and **Restart** are on the end screen, which shows after an install succeeds, fails or is stopped. After a failure, the end screen also offers **Back to review**, or **Choose disk again** if the installer could not verify the disk.
 
 During an install, and while a recovery key waits to be acknowledged, none of these ends works. The window shows why instead. A system signal (SIGINT or SIGTERM) still stops a running install, and then quits. Over an unacknowledged recovery key, the first signal is refused and a second quits.
 
@@ -103,6 +103,8 @@ The GUI accepts flags only. A recipe path or any other positional argument is an
 
 Review the recipe, then type the exact disk path in the confirmation dialog. This erases the selected disk once destructive steps begin. **Stop** cancels the running pipeline and lets it clean up; it does not restore earlier data. The window refuses to close during an install.
 
+If a rescan finds a different disk at the same path, choose the target disk again. The installer checks the chosen disk in preflight and before writes during initial partitioning, and stops if it cannot verify the choice. This does not cover later writes or undo any writes already made. Select **Choose disk again** to rescan and make a new choice.
+
 A recovery key opens a blocking acknowledgement dialog. Write it down securely before confirming. It is not selectable and has no Copy button, so it does not enter the desktop clipboard. The installer clears it after acknowledgement.
 
-After completion, read warnings and the summary. The printed headless command refers to a private session below `/run/firn`, retained until reboot. See [troubleshooting](../reference/troubleshooting.md) for failures and diagnostics.
+After completion, read warnings and the summary. The printed headless command refers to a private session below `/run/firn`, retained until reboot. If the disk could not be verified, the installer does not offer this command. See [troubleshooting](../reference/troubleshooting.md) for failures and diagnostics.

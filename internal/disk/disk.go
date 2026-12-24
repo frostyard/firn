@@ -57,6 +57,28 @@ type Device struct {
 	Children    []Device `json:"children"`
 }
 
+// Selection is the identity shown when a wizard target was chosen. It is
+// a value snapshot, independent of later scans and never stored in a recipe.
+// Compare the full value: if both identifiers are absent, only size and
+// model distinguish devices at the same path. Losing an identifier is not
+// permission to fall back to a weaker comparison.
+type Selection struct {
+	Path               string
+	Size               int64
+	Model, Serial, WWN string
+}
+
+func (d Device) Selection() Selection {
+	return Selection{Path: d.Path, Size: d.Size, Model: strings.TrimSpace(d.Model),
+		Serial: strings.TrimSpace(d.Serial), WWN: strings.TrimSpace(d.WWN)}
+}
+
+// ChoiceChangedMessage tells an interactive user how to recover without
+// confirming a path that might now name a different disk.
+func ChoiceChangedMessage(path string) string {
+	return fmt.Sprintf("The disk at %s changed or could not be verified. Choose the disk again.", path)
+}
+
 type lsblkOutput struct {
 	Blockdevices []Device `json:"blockdevices"`
 }

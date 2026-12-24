@@ -98,16 +98,12 @@ func preflightSteps(p *pipeline.Pipeline, r *recipe.Recipe) []pipeline.Step {
 	steps = append(steps, pipeline.Step{
 		Name: "preflight-disk", Weight: 1, Preflight: true,
 		Run: func(ctx context.Context, env *pipeline.Env) error {
-			devices, err := disk.List(ctx, env.Runner)
-			if err != nil {
-				return err
-			}
 			target := env.Recipe.Target.Disk
 			// Resolve a /dev/disk/by-id target to its canonical device here,
 			// before anything destructive: the refusal rules and every later
 			// disk step must agree on the same device, and partition names
 			// must be built from it, not from the link.
-			dev, err := disk.Resolve(devices, target)
+			dev, err := checkTargetIdentity(ctx, env)
 			if err != nil {
 				return err
 			}
@@ -123,6 +119,36 @@ func preflightSteps(p *pipeline.Pipeline, r *recipe.Recipe) []pipeline.Step {
 		},
 	})
 	return steps
+}
+
+// checkTargetIdentity probes the current device rather than trusting the
+// cached path. Refusal rules belong to preflight; the write-time probe
+// must not refuse stale signatures that partitioning itself exposes and
+// is about to remove.
+func checkTargetIdentity(ctx context.Context, env *pipeline.Env) (disk.Device, error) {
+	// The runner may report a killed subprocess rather than wrap the
+	// cancellation error. Check the context before calling it and again
+	// before classifying a probe failure as a disk identity problem.
+	if err := ctx.Err(); err != nil {
+		return disk.Device{}, err
+	}
+	devices, err := disk.List(ctx, env.Runner)
+	target := env.Recipe.Target.Disk
+	var dev disk.Device
+	if err == nil {
+		dev, err = disk.Resolve(devices, target)
+	}
+	if err := ctx.Err(); err != nil {
+		return disk.Device{}, err
+	}
+	if choice := env.SelectedDisk; choice != nil && (err != nil || choice.Path != target || *choice != dev.Selection()) {
+		return disk.Device{}, pipeline.WithErrorCode(progress.CodeDiskChoiceChanged,
+			errors.New(disk.ChoiceChangedMessage(target)))
+	}
+	if err != nil {
+		return disk.Device{}, err
+	}
+	return dev, nil
 }
 
 // readCoreFlatpaks parses the selected image's core Flatpak label before any

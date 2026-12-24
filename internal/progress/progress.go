@@ -134,6 +134,8 @@ const (
 	// machine-wide install lock: no step ran and no disk was touched
 	// (docs/specs/progress-protocol.md, stable codes).
 	CodeInstallInProgress = "install_in_progress"
+	// CodeDiskChoiceChanged asks the user to choose the disk again.
+	CodeDiskChoiceChanged = "disk_choice_changed"
 )
 
 func isTerminal(e Event) bool {
