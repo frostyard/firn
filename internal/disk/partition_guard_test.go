@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// All commands issued by partitioning must use writePartition unless they
+// All commands issued by partitioning or retagging must use writePartition unless they
 // only settle udev or ask the kernel to re-read the partition table. A new
 // direct command cannot bypass the guard merely by using a different tool.
 func TestPartitionCommandsDoNotBypassWriteGuard(t *testing.T) {
@@ -25,7 +25,7 @@ func TestPartitionCommandsDoNotBypassWriteGuard(t *testing.T) {
 		switch fn.Name.Name {
 		case "partition":
 			seen = true
-		case "PartitionGrub2", "PartitionSystemdBoot":
+		case "PartitionGrub2", "PartitionSystemdBoot", "SetPartitionType":
 		default:
 			continue
 		}
@@ -40,7 +40,7 @@ func TestPartitionCommandsDoNotBypassWriteGuard(t *testing.T) {
 			}
 			switch method.Sel.Name {
 			case "Run", "RunInput", "RunStream":
-				if fn.Name.Name == "partition" && method.Sel.Name == "Run" && isPartitionSyncCommand(call.Args) {
+				if method.Sel.Name == "Run" && isPartitionSyncCommand(call.Args) {
 					continue
 				}
 				t.Errorf("%s: direct %s bypasses writePartition", fset.Position(call.Pos()), method.Sel.Name)

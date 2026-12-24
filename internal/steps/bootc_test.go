@@ -49,6 +49,7 @@ func TestBootcPipelineEndToEnd(t *testing.T) {
 	// retag-root's WaitForPartition stats /dev/vda2, absent in this
 	// fixture; make it appear immediately.
 	defer disk.SwapStat(func(string) (os.FileInfo, error) { return nil, nil })()
+	fakeStableDiskSequence(t, "/dev/vda")
 
 	const lsblkJSON = `{"blockdevices": [
 	  {"path": "/dev/vda", "type": "disk", "size": 64000000000, "fstype": null, "label": null, "mountpoints": [null]}]}`

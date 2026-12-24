@@ -151,7 +151,7 @@ func CanonicalPath(target string) (string, error) {
 // Resolve returns the whole-disk Device that target names, with its path
 // already resolved to the canonical device (CanonicalPath). Callers MUST
 // use the returned Path — not the recipe's text — for partitioning,
-// PartName, SetPartitionType and WaitForPartition, so by-id targets get
+// PartName, CaptureRetagTarget and WaitForPartition, so by-id targets get
 // /dev/sda1-style names instead of /dev/disk/by-id/<link>1.
 //
 // It fails before anything destructive runs when the target cannot be

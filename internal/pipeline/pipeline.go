@@ -69,7 +69,7 @@ type Env struct {
 	// TargetDisk is the canonical whole-disk device path that
 	// recipe target.disk names (preflight-disk resolves it; the first
 	// destructive disk step resolves it lazily when preflight did not
-	// run). Partitioning, the layout and the retag use it, so a
+	// run). Partitioning puts the canonical path in Layout, so a
 	// /dev/disk/by-id target gets /dev/sda1-style partition names;
 	// user-facing text and --confirm keep the recipe's path as written.
 	TargetDisk string

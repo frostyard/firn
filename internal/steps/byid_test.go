@@ -86,6 +86,7 @@ func TestByIDTargetUsesCanonicalDevice(t *testing.T) {
 		return "", fmt.Errorf("lstat %s: %w", path, os.ErrNotExist)
 	}
 	p, env, argvs, events := byIDRecipe(t, link)
+	fakeStableDiskSequence(t, "/dev/sda")
 	ctx := context.Background()
 
 	if err := stepNamed(t, p, "preflight-disk").Run(ctx, env); err != nil {
