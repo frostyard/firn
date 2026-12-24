@@ -328,7 +328,7 @@ func (a *app) diskCard(chosen *ui.Signal[disk.Selection], d diskInfo) {
 		parts = append(parts, strings.ToUpper(d.Transport))
 	}
 	body := strings.Join(parts, "  ·  ")
-	choiceCard(chosen, d.Selection(), icon, d.title(), body, func() {
+	card := choiceCard(chosen, d.Selection(), icon, d.title(), body, func() {
 		if ids := diskIdentity(d); ids != "" {
 			frostui.Mono(ids).Style(s.FontSize(frostui.TextSize(11.5)), s.TextColor(s.Palette.TextMuted))
 		}
@@ -344,12 +344,17 @@ func (a *app) diskCard(chosen *ui.Signal[disk.Selection], d diskInfo) {
 			})
 		}
 		if d.refused != "" {
-			ui.Row().Style(s.Gap(6), s.Padding(2, 0, 0), s.Align(s.Center)).Children(func() {
-				frostui.Icon(iconWarning).Style(s.FontSize(frostui.TextSize(13)), s.TextColor(s.Palette.Warning))
-				frostui.Toned("Can't use: "+d.refused, frostui.Warning)
+			ui.Row().Style(s.Gap(6), s.Padding(2, 0, 0), s.Align(s.Start)).Children(func() {
+				frostui.Icon(iconWarning).Style(s.FontSize(frostui.TextSize(13)), s.TextColor(s.Palette.Warning), s.NoShrink(true))
+				frostui.Toned("Can't use: "+d.refused, frostui.Warning).Style(s.Grow(1), s.Shrink(1))
 			})
 		}
-	}).Key(d.Path).Disabled(d.refused != "")
+	}).Key(d.Path)
+	if d.refused != "" {
+		// Keep the identity and warning readable; only the radio's input is disabled.
+		card.Disabled(true).DimDisabled(false).
+			Style(s.Disabled(s.Cursor(s.CursorDefault), s.BorderColor(s.Palette.Border)))
+	}
 }
 
 func fsCard(fs *ui.Signal[string], value, title, body string) {
