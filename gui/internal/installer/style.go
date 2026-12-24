@@ -14,6 +14,24 @@ import (
 // (choice cards, titled notes, the strength meter) is built here from the
 // kit's colors and metrics, so it changes when the kit's look does.
 
+// At small widths give the page's controls the space taken by the rail and
+// gutters at desktop widths. Style bindings resize without rebuilding forms.
+const compactWizardWidth = 1000
+
+func wizardLayout(regular, compact s.Attr) s.Attr {
+	size := ui.Current().Size()
+	return s.Dynamic(func() s.Attr {
+		if size.Get().Width < compactWizardWidth {
+			return compact
+		}
+		return regular
+	})
+}
+
+func wizardPadding(top, bottom float32) s.Attr {
+	return wizardLayout(s.Padding(top, 40, bottom), s.Padding(top, frostui.SpaceL, bottom))
+}
+
 // themed is a color the theme decides, which the element follows as the
 // theme changes: pick reads the window's theme each time it is asked.
 func themed(pick func(t *ui.Theme) s.Color) func() s.Color {

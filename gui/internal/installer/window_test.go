@@ -29,7 +29,7 @@ func windowSmoke(out string) int {
 	defer a.cleanup()
 	code := 0
 	mygo.App.WhenReady(func() {
-		win := a.openWindow()
+		win := a.startWindow()
 		go func() {
 			defer mygo.App.Quit()
 			deadline := time.Now().Add(10 * time.Second)

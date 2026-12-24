@@ -233,19 +233,19 @@ func (a *app) installFooter() {
 		})
 		ghostButton("Stop installation").Disabled(st.canceling).OnClick(a.act(func() { a.askCancel = true }))
 	case phaseDone:
-		ui.Spacer()
 		if a.kiosk {
 			a.kioskFooter()
 			return
 		}
+		ui.Spacer()
 		ghostButton("Close").OnClick(a.act(a.quit))
 		frostui.LabeledButton(iconPower, "Restart now", true).OnClick(a.act(a.reboot))
 	case phaseFailed:
-		ui.Spacer()
 		if a.kiosk {
 			a.kioskFooter()
 			return
 		}
+		ui.Spacer()
 		ghostButton("Close").OnClick(a.act(a.quit))
 		a.retryButton()
 	}
@@ -256,13 +256,15 @@ func (a *app) installFooter() {
 // action is Restart after a success, or retry after a failure ("Back to
 // review" or "Choose disk again").
 func (a *app) kioskFooter() {
-	failed := a.inst.phase == phaseFailed
-	ghostButton("Use the console installer").Tooltip("Use the console installer (Ctrl+Shift+T)").OnClick(a.act(a.useConsole))
-	if failed {
-		a.retryButton()
-	}
-	frostui.LabeledButton(iconPower, "Power off", false).Tooltip("Power off (Ctrl+Shift+P)").OnClick(a.act(a.powerOff))
-	frostui.LabeledButton(iconRefresh, "Restart", !failed).Tooltip("Restart (Ctrl+Shift+R)").OnClick(a.act(a.reboot))
+	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Gap(10), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+		failed := a.inst.phase == phaseFailed
+		ghostButton("Use the console installer").Tooltip("Use the console installer (Ctrl+Shift+T)").OnClick(a.act(a.useConsole))
+		if failed {
+			a.retryButton()
+		}
+		frostui.LabeledButton(iconPower, "Power off", false).Tooltip("Power off (Ctrl+Shift+P)").OnClick(a.act(a.powerOff))
+		frostui.LabeledButton(iconRefresh, "Restart", !failed).Tooltip("Restart (Ctrl+Shift+R)").OnClick(a.act(a.reboot))
+	})
 }
 
 func (a *app) retryButton() {

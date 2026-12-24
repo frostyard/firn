@@ -32,6 +32,8 @@ firn-gui --demo --appearance dark
 
 ## Walk through the pages
 
+On a small screen, scroll the page to see more. The navigation buttons stay visible at the bottom, and the keyboard button in the sidebar opens a scrollable list of shortcuts.
+
 | Page | What to check |
 | --- | --- |
 | Welcome | Machine capabilities and catalog notices. |

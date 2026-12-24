@@ -99,7 +99,7 @@ func recordEvents(t *testing.T, a *app) []progress.Event {
 // snapshot renders the app's current state to dir/name.png when dir is set.
 func snapshot(t *testing.T, a *app, dir, name string, dark bool, before func(tt *ui.Tester)) *ui.Tester {
 	t.Helper()
-	return snapshotSized(t, a, dir, name, dark, 760, before)
+	return snapshotSized(t, a, dir, name, dark, 1120, 760, before)
 }
 
 // snapshotHighContrast has snapshotSized set the desktop's high contrast, as
@@ -108,10 +108,10 @@ func snapshot(t *testing.T, a *app, dir, name string, dark bool, before func(tt 
 // parallel.
 var snapshotHighContrast bool
 
-// snapshotSized renders at a given window height, to see a long page whole.
-func snapshotSized(t *testing.T, a *app, dir, name string, dark bool, height int, before func(tt *ui.Tester)) *ui.Tester {
+// snapshotSized renders at a given window size.
+func snapshotSized(t *testing.T, a *app, dir, name string, dark bool, width, height int, before func(tt *ui.Tester)) *ui.Tester {
 	t.Helper()
-	tt := ui.NewTester(a.view, 1120, float32(height))
+	tt := ui.NewTester(a.view, float32(width), float32(height))
 	if snapshotHighContrast {
 		tt.SetPreferences(ui.Preferences{HighContrast: true})
 	}

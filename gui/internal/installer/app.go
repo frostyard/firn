@@ -176,23 +176,40 @@ func Run(o Options) error {
 		return err
 	}
 	defer a.cleanup()
-	mygo.App.WhenReady(func() { a.openWindow() })
+	mygo.App.WhenReady(func() { a.startWindow() })
 	err = mygo.App.Run()
 	a.shutdown()
 	return err
 }
 
-// openWindow shows the installer's window and starts the first disk scan.
-// It runs on the main thread once the application is ready.
-func (a *app) openWindow() *mygo.Window {
-	win := mygo.NewWindow(mygo.WindowOptions{
-		Title:     "Install snosi",
-		Width:     1120,
-		Height:    760,
-		MinWidth:  920,
-		MinHeight: 640,
+const (
+	windowMinWidth  = 760
+	windowMinHeight = 520
+)
+
+// openWindow passes the requested size and limits to the native constructor.
+func (a *app) openWindow(create func(mygo.WindowOptions) *mygo.Window, workArea func() mygo.Rectangle) *mygo.Window {
+	// Ask for a size that fits before the window manager places the window.
+	// On X11, the requested (not the later clamped) size sets its position.
+	width, height := 1120, 760
+	if area := workArea(); area.Width > 0 && area.Height > 0 {
+		width, height = min(width, area.Width), min(height, area.Height)
+	}
+	return create(mygo.WindowOptions{
+		Title:  "Install snosi",
+		Width:  width,
+		Height: height,
+		// Leave space for window decorations and desktop panels at 800×600.
+		MinWidth:  windowMinWidth,
+		MinHeight: windowMinHeight,
 		Content:   ui.View(a.view),
 	})
+}
+
+// startWindow shows and wires up the installer and starts its first disk scan.
+// It runs on the main thread once the application is ready.
+func (a *app) startWindow() *mygo.Window {
+	win := a.openWindow(mygo.NewWindow, func() mygo.Rectangle { return mygo.Screen.PrimaryDisplay().WorkArea })
 	a.post = func(fn func()) {
 		win.Update(func() {
 			fn()
@@ -968,26 +985,36 @@ func (a *app) view() {
 
 	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(s.Palette.Background)).Children(func() {
 		a.follow(a.sidebar)
-		ui.Column().Style(s.Grow(1), s.Shrink(1), s.Align(s.Stretch)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Stretch)).Children(func() {
 			ui.DynamicOn(func() page {
 				a.rev.Get()
 				return a.page
-			}, func(p page) {
-				if p == pageWelcome {
-					a.welcomePage()
-					return
-				}
-				a.follow(a.header)
-				ui.ScrollView().Style(s.Grow(1)).Children(func() {
-					ui.Column().Style(s.Padding(4, 40, 32), s.Gap(frostui.SpaceL), s.MaxWidth(880), s.Align(s.Stretch)).Children(func() {
-						a.pageBody(p)
-					})
-				})
-				a.follow(a.footer)
-			})
+			}, a.wizardPage)
 		})
 	})
 	a.dialogs()
+}
+
+// Every page puts its content in the same Tab stop, including pages whose
+// content has no focusable controls. Its action bar stays outside the scroll.
+func (a *app) wizardPage(p page) {
+	if p != pageWelcome {
+		a.follow(a.header)
+	}
+	ui.ScrollView().Style(s.Grow(1)).Label("Page content").Focusable().Children(func() {
+		if p == pageWelcome {
+			a.welcomePage()
+			return
+		}
+		ui.Column().Style(wizardPadding(4, 32), s.Gap(frostui.SpaceL), s.MaxWidth(880), s.Align(s.Stretch)).Children(func() {
+			a.pageBody(p)
+		})
+	})
+	if p == pageWelcome {
+		a.welcomeFooter()
+	} else {
+		a.follow(a.footer)
+	}
 }
 
 // ticker moves the install page's elapsed time on each second while an
@@ -1045,9 +1072,9 @@ func (a *app) pageBody(p page) {
 func (a *app) sidebar() {
 	t := ui.Current().Theme()
 	k := frostui.ColorsOf(t)
-	ui.Column().Style(s.Width(frostui.RailWidth), s.NoShrink(true), s.Padding(frostui.SpaceL, frostui.SpaceS), s.Gap(2), s.Align(s.Stretch),
+	ui.Column().Style(wizardLayout(s.Width(frostui.RailWidth), s.Width(184)), s.NoShrink(true), s.Padding(frostui.SpaceL, frostui.SpaceS), s.Gap(2), s.Align(s.Stretch),
 		s.Background(k.Chrome), s.BorderWidth(0, 1, 0, 0), s.BorderColor(t.Border)).Children(func() {
-		ui.Row().Style(s.Gap(10), s.Padding(frostui.SpaceXS, 10, frostui.SpaceXL), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(10), s.Padding(frostui.SpaceXS, 10, frostui.SpaceXL), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			ui.Row().Style(s.Size(36, 36), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 				gradientFill(k)).Children(func() {
 				ui.Icon(logo).Style(s.FontSize(22), s.TextColor(k.OnGradient))
@@ -1058,13 +1085,14 @@ func (a *app) sidebar() {
 				frostui.Caption("Installer").Style(s.SingleLine(true))
 			})
 		})
-		frostui.Label("Steps").Style(s.Padding(frostui.SpaceXS, 10, 6)).Role(ui.RoleHeading)
-		for pg := pageWelcome; pg < pageCount; pg++ {
-			a.stepItem(t, pg)
-		}
-		ui.Spacer()
+		ui.ScrollView().Style(s.Grow(1), s.Align(s.Stretch), s.Gap(2)).Children(func() {
+			frostui.Label("Steps").Style(s.Padding(frostui.SpaceXS, 10, 6)).Role(ui.RoleHeading)
+			for pg := pageWelcome; pg < pageCount; pg++ {
+				a.stepItem(t, pg)
+			}
+		})
 		if a.machine.demo {
-			ui.Row().Style(s.Gap(10), s.Padding(10, 12), s.Radius(frostui.RadiusChip), s.Align(s.Start), toneFace(frostui.Warning)).Children(func() {
+			ui.Row().Style(s.Gap(10), s.Padding(10, 12), s.Radius(frostui.RadiusChip), s.Align(s.Start), s.NoShrink(true), toneFace(frostui.Warning)).Children(func() {
 				frostui.Icon(iconSparkle).Style(s.TextColor(t.Warning), s.NoShrink(true))
 				ui.Column().Style(s.Gap(1), s.Shrink(1)).Children(func() {
 					frostui.Strong("Demo mode").Style(s.TextColor(t.Warning))
@@ -1072,7 +1100,7 @@ func (a *app) sidebar() {
 				})
 			})
 		}
-		ui.Row().Style(s.Gap(frostui.SpaceXS), s.Padding(10, 2, 0), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(frostui.SpaceXS), s.Padding(10, 2, 0), s.Align(s.Center), s.NoShrink(true), s.Wrap(true)).Children(func() {
 			frostui.IconButton(iconKeyboard, "Keyboard shortcuts (F1)").OnClick(a.act(func() { a.showHelp = true }))
 			themeIcon, themeTip := iconMoon, "Dark appearance (Ctrl+Shift+L)"
 			if t.Dark {
@@ -1144,7 +1172,7 @@ func (a *app) stepItem(t *ui.Theme, pg page) {
 
 func (a *app) header() {
 	meta := pageMeta[a.page]
-	ui.Column().Style(s.Padding(28, 40, 18), s.Gap(6), s.MaxWidth(880)).Children(func() {
+	ui.Column().Style(wizardPadding(28, 18), s.Gap(6), s.MaxWidth(880), s.NoShrink(true)).Children(func() {
 		if a.page < pageInstall {
 			frostui.Label(fmt.Sprintf("Step %d of %d", int(a.page), int(pageReview)))
 		}
@@ -1159,28 +1187,36 @@ func (a *app) header() {
 	})
 }
 
-// footer holds the page's actions and the keyboard hints for them, on the
-// kit's chrome.
+// footerRow styles the fixed action bar shared by Welcome and the other pages.
+func footerRow() ui.Element {
+	return ui.Row().Style(wizardPadding(12, 12), s.Gap(10), s.Align(s.Center), s.NoShrink(true),
+		s.Background(themed(frostui.Chrome)), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border))
+}
+
+// footer holds the page's actions and their keyboard hints.
 func (a *app) footer() {
-	ui.Row().Style(s.Padding(12, 40), s.Gap(10), s.Align(s.Center), s.Background(themed(frostui.Chrome)),
-		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+	footerRow().Children(func() {
 		if a.page == pageInstall {
 			a.installFooter()
 			return
 		}
-		ui.Row().Style(s.Gap(14), s.Grow(1), s.Shrink(1), s.Align(s.Center)).Children(func() {
-			hint := func(label string, combo ...string) {
-				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-					frostui.Shortcut(combo...)
-					frostui.Caption(label).Style(s.SingleLine(true))
-				})
-			}
-			hint("Back", "Alt", "←")
-			hint("Continue", "Alt", "→")
-			hint("Shortcuts", "F1")
+		size := ui.Current().Size()
+		ui.Show(func() bool { return size.Get().Width >= compactWizardWidth }, func() {
+			ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
+				hint := func(label string, combo ...string) {
+					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+						frostui.Shortcut(combo...)
+						frostui.Caption(label).Style(s.SingleLine(true))
+					})
+				}
+				hint("Back", "Alt", "←")
+				hint("Continue", "Alt", "→")
+				hint("Shortcuts", "F1")
+			})
 		})
+		ui.Spacer()
 		if msg := a.blockedHint(); msg != "" {
-			frostui.Toned(msg, frostui.Danger).Style(s.SingleLine(true))
+			frostui.Toned(msg, frostui.Danger)
 		}
 		frostui.LabeledButton(iconArrowLeft, "Back", false).OnClick(a.act(a.back))
 		if a.page == pageReview {
@@ -1305,16 +1341,20 @@ var shortcutList = []frostui.ShortcutEntry{
 }
 
 func (a *app) dialogs() {
-	// Laid out as the kit's frostui.Info, whose open state is its own: the
-	// installer keeps showHelp, which F1 and the rail's button set.
+	// Keep the title and Close in view, and scroll only the shortcut list.
+	// MyGo's dialog otherwise grows to the natural height of its contents.
 	ui.Dialog(a.flag(&a.showHelp), func(panel ui.Element) {
-		panel.Style(s.Width(520), s.Gap(frostui.SpaceM), s.Align(s.Stretch)).Role(ui.RoleDialog).Label("Keyboard shortcuts")
-		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+		panel.Style(s.Width(520), s.MaxWidth(s.Percent(100)), s.MinHeight(0), s.MaxHeight(s.Percent(100)), s.Gap(frostui.SpaceM), s.Align(s.Stretch)).Role(ui.RoleDialog).Label("Keyboard shortcuts")
+		ui.Row().Style(s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			frostui.Icon(iconKeyboard).Style(s.TextColor(s.Palette.Accent))
 			ui.Text("Keyboard shortcuts").Style(s.FontSize(frostui.TextSize(18)), s.FontWeight(s.Bold), s.Grow(1))
-			frostui.IconButton(iconClose, "Close").OnClick(a.act(func() { a.showHelp = false }))
+			ghostButton("").Label("Close").OnClick(a.act(func() { a.showHelp = false })).Children(func() {
+				frostui.Icon(iconClose)
+			})
 		})
-		frostui.ShortcutsBody(helpShortcuts(a.kiosk))()
+		// The overlay scrollbar must not cover the right-aligned keycaps.
+		ui.ScrollView().Style(s.MinHeight(0), s.Gap(frostui.SpaceM), s.Align(s.Stretch), s.Padding(0, frostui.SpaceM, 0, 0)).
+			Label("Shortcut list").Focusable().Children(frostui.ShortcutsBody(helpShortcuts(a.kiosk)))
 	})
 
 	a.confirmDialog()

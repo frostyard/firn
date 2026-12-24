@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "graphical installer window sizing",
+  "correction": "Check the initial and minimum window options against the 800×600 desktop budget, not just a renderer viewport. Leave room below the desktop size for the minimum and check that the kiosk footer wraps at that size.",
+  "evidence": "Review of 80b21ef3: restoring 920×640 passed the renderer-only tests, but Openbox kept the native window that large on an 800×600 screen. Even with the reduced minimum, requesting 1120×760 initially made Openbox place part of the window off screen.",
+  "promoted_to": "gui/internal/installer/compact_test.go"
+}
