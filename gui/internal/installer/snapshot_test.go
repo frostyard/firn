@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"bytes"
 	"os"
 	"testing"
 
@@ -17,7 +18,39 @@ func TestSnapshots(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Every page in light and dark, then again with the desktop's high
+	// contrast on (files named *-hc), so a kit upgrade that changes the
+	// high-contrast look is seen as well.
+	defer func() { snapshotHighContrast = false }()
+	for _, hc := range []bool{false, true} {
+		snapshotHighContrast = hc
+		for _, dark := range []bool{false, true} {
+			snapshotPages(t, dir, dark)
+		}
+	}
+}
+
+// TestSnapshotsHighContrast checks that the desktop's high contrast reaches
+// the render: the same page differs from the normal one in both appearances.
+func TestSnapshotsHighContrast(t *testing.T) {
+	defer func() { snapshotHighContrast = false }()
 	for _, dark := range []bool{false, true} {
+		render := func(hc bool) []byte {
+			snapshotHighContrast = hc
+			a, _ := newTestApp(t, Options{SecureBoot: "on"})
+			ready(t, a)
+			tt := snapshot(t, a, "", "01-welcome", dark, nil)
+			return tt.Image().Pix
+		}
+		if bytes.Equal(render(false), render(true)) {
+			t.Errorf("dark=%v: high contrast did not change the render", dark)
+		}
+	}
+}
+
+func snapshotPages(t *testing.T, dir string, dark bool) {
+	t.Helper()
+	{
 		a, _ := newTestApp(t, Options{SecureBoot: "on"})
 		ready(t, a)
 		snapshot(t, a, dir, "01-welcome", dark, nil)
