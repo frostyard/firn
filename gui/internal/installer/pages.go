@@ -54,7 +54,7 @@ func (a *app) welcomePage() {
 		}
 	}))
 	ui.ScrollView().Style(s.Grow(1)).Children(func() {
-		ui.Column().Style(s.Padding(48, 56, 40), s.Gap(frostui.SpaceXL), s.MaxWidth(860), s.Align(s.Stretch)).Children(func() {
+		ui.Column().Style(wizardLayout(s.Padding(48, 56, 40), s.Padding(28, frostui.SpaceL, 32)), s.Gap(frostui.SpaceXL), s.MaxWidth(860), s.Align(s.Stretch)).Children(func() {
 			frostui.Hero(frostui.HeroIcon{Logo: logo}, "Install snosi on this computer",
 				"Answer a few questions, review every choice, and only then does anything touch your disk. Defaults are filled in for you; change whatever you like.")
 
@@ -101,20 +101,26 @@ func (a *app) welcomePage() {
 				}
 			})
 
-			ui.Row().Style(s.Gap(frostui.SpaceL), s.Align(s.Center)).Children(func() {
-				gradientButton("Get started", iconArrowRight).Style(s.Padding(10, 20)).Disabled(!a.machine.uefi).OnClick(a.act(a.next))
-				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-					frostui.Caption("or press")
-					frostui.Shortcut("Enter")
-				})
-				ui.Spacer()
-				if a.kiosk {
-					ghostButton("Use the console installer").Tooltip("Use the console installer (Ctrl+Shift+T)").OnClick(a.act(a.useConsole))
-				}
-				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-					frostui.Shortcut("F1")
-					frostui.Caption("keyboard shortcuts")
-				})
+		})
+	})
+}
+
+func (a *app) welcomeFooter() {
+	footerRow().Children(func() {
+		gradientButton("Get started", iconArrowRight).Style(s.Padding(10, 20)).Disabled(!a.machine.uefi).OnClick(a.act(a.next))
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			frostui.Caption("or press")
+			frostui.Shortcut("Enter")
+		})
+		ui.Spacer()
+		if a.kiosk {
+			ghostButton("Use the console installer").Tooltip("Use the console installer (Ctrl+Shift+T)").OnClick(a.act(a.useConsole))
+		}
+		size := ui.Current().Size()
+		ui.Show(func() bool { return size.Get().Width >= compactWizardWidth }, func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				frostui.Shortcut("F1")
+				frostui.Caption("keyboard shortcuts")
 			})
 		})
 	})

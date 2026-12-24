@@ -8,9 +8,9 @@ import (
 	"github.com/frostyard/firn/internal/progress"
 )
 
-// TestSnapshots renders every page, in both appearances, into the directory
-// FIRN_GUI_SNAPSHOTS names, for reviewing the look. Without it the pages
-// still render, which catches build-lifetime and layout panics.
+// TestSnapshots renders every page at desktop and 800×600 sizes, in both
+// appearances, into the directory FIRN_GUI_SNAPSHOTS names. Without it the
+// pages still render, which catches build-lifetime and layout panics.
 func TestSnapshots(t *testing.T) {
 	dir := os.Getenv("FIRN_GUI_SNAPSHOTS")
 	if dir != "" {
@@ -50,38 +50,43 @@ func TestSnapshotsHighContrast(t *testing.T) {
 
 func snapshotPages(t *testing.T, dir string, dark bool) {
 	t.Helper()
+	snap := func(a *app, name string) {
+		t.Helper()
+		snapshot(t, a, dir, name, dark, nil)
+		snapshotSized(t, a, dir, name+"-800x600", dark, 800, 600, nil)
+	}
 	{
 		a, _ := newTestApp(t, Options{SecureBoot: "on"})
 		ready(t, a)
-		snapshot(t, a, dir, "01-welcome", dark, nil)
+		snap(a, "01-welcome")
 		for _, pg := range []page{pageImage, pageStorage, pageSecurity, pageRegion, pageAccount, pageApps} {
 			a.goTo(pg)
-			snapshot(t, a, dir, pageFile(pg), dark, nil)
-			snapshotSized(t, a, dir, pageFile(pg)+"-full", dark, 1300, nil)
+			snap(a, pageFile(pg))
+			snapshotSized(t, a, dir, pageFile(pg)+"-full", dark, 1120, 1300, nil)
 		}
 		a.c.encryption = "tpm2-luks-passphrase"
 		a.c.passphrase, a.c.passphraseConfirm = "hunter22", "hunter2"
 		a.goTo(pageSecurity)
 		a.attempted[pageSecurity] = true
-		snapshot(t, a, dir, "04b-security-errors", dark, nil)
+		snap(a, "04b-security-errors")
 
 		a.c.passphraseConfirm = a.c.passphrase
 		a.c.mokPassword, a.c.mokConfirm = "snosi", "snosi"
 		completeAnswers(a)
 		a.c.flatpaksRaw = "org.mozilla.firefox"
 		a.goTo(pageReview)
-		snapshot(t, a, dir, "08-review", dark, nil)
+		snap(a, "08-review")
 		a.recipeOpen = true
-		snapshotSized(t, a, dir, "08b-review-full", dark, 1700, nil)
+		snapshotSized(t, a, dir, "08b-review-full", dark, 1120, 1700, nil)
 		a.recipeOpen = false
 
 		a.openConfirm()
 		a.confirmText = "/dev/nvme"
-		snapshot(t, a, dir, "08c-confirm", dark, nil)
+		snap(a, "08c-confirm")
 		a.confirmOpen = false
 
 		a.showHelp = true
-		snapshot(t, a, dir, "10-shortcuts", dark, nil)
+		snap(a, "10-shortcuts")
 		a.showHelp = false
 
 		events := recordEvents(t, a)
@@ -92,25 +97,25 @@ func snapshotPages(t *testing.T, dir string, dark bool) {
 		for _, e := range events[:len(events)*3/5] {
 			a.inst.apply(e)
 		}
-		snapshot(t, a, dir, "09-installing", dark, nil)
+		snap(a, "09-installing")
 		for _, e := range events[len(events)*3/5:] {
 			a.inst.apply(e)
 		}
-		snapshot(t, a, dir, "09b-done", dark, nil)
-		snapshotSized(t, a, dir, "09b-done-full", dark, 1300, nil)
+		snap(a, "09b-done")
+		snapshotSized(t, a, dir, "09b-done-full", dark, 1120, 1300, nil)
 
 		// Installer media: the end screens without Close, and the help list.
 		a.kiosk = true
-		snapshot(t, a, dir, "09d-kiosk-done", dark, nil)
+		snap(a, "09d-kiosk-done")
 		a.inst.phase, a.inst.errCode, a.inst.errMessage = phaseFailed, progress.CodeStepFailed, "bootc install failed: exit status 1"
-		snapshot(t, a, dir, "09e-kiosk-failed", dark, nil)
+		snap(a, "09e-kiosk-failed")
 		a.inst = newInstallState() // idle again: the pages before the install
 		a.page = pageImage
-		snapshot(t, a, dir, "02b-kiosk-image", dark, nil)
+		snap(a, "02b-kiosk-image")
 		a.page = pageWelcome
-		snapshot(t, a, dir, "01b-kiosk-welcome", dark, nil)
+		snap(a, "01b-kiosk-welcome")
 		a.showHelp = true
-		snapshot(t, a, dir, "10b-kiosk-shortcuts", dark, nil)
+		snap(a, "10b-kiosk-shortcuts")
 		a.showHelp = false
 		a.page, a.kiosk = pageInstall, false
 
@@ -120,7 +125,7 @@ func snapshotPages(t *testing.T, dir string, dark bool) {
 			a.inst.apply(e)
 		}
 		a.inst.recoveryKey = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
-		snapshot(t, a, dir, "09c-recovery-key", dark, nil)
+		snap(a, "09c-recovery-key")
 	}
 }
 
