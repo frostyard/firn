@@ -204,9 +204,11 @@ under the same name (`firn-root`, so `RootDev` still resolves) and mounts the
 tree again. Before unmounting, Firn reads the Linux disk sequence from the
 open whole-disk device named by the layout. Immediately before
 `sfdisk --part-type`, Firn opens it again and requires the same sequence,
-including in headless mode. An unreadable sequence or a mismatch stops the
-retag with `step_failed`. In a wizard install Firn also rechecks the original
-choice before the write; a stable disk at step entry is not a new choice.
+including in headless mode. The check requires Linux `BLKGETDISKSEQ`
+support, which preflight does not test. An unreadable sequence or a mismatch
+stops the retag with `disk_choice_changed` for a wizard and `step_failed`
+for a headless install. Firn also rechecks the original wizard choice before
+writing; a stable disk at step entry is not a new choice.
 `sfdisk` opens the path itself, so this check is not atomic with that open.
 
 Every LUKS close (this one, the stale-mapper close in

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "wizard root retag verification failure",
+  "correction": "Report both stage-entry and write-time retag sequence failures as disk_choice_changed for a wizard, without reclassifying cancellation or headless errors.",
+  "evidence": "Review of 923fcc6e found that step_failed kept the wizard disk choice and exposed a headless retry command after retag disk verification failed.",
+  "promoted_to": "internal/steps/retag_root_test.go"
+}

@@ -109,4 +109,4 @@ If a rescan finds a different disk at the same path, choose the target disk agai
 
 A recovery key opens a blocking acknowledgement dialog. Write it down securely before confirming. It is not selectable and has no Copy button, so it does not enter the desktop clipboard. The installer clears it after acknowledgement.
 
-After completion, read warnings and the summary. The printed headless command refers to a private session below `/run/firn`, retained until reboot. If the disk could not be verified, the installer does not offer this command. See [troubleshooting](../reference/troubleshooting.md) for failures and diagnostics.
+After completion, read warnings and the summary. The printed headless command refers to a private session below `/run/firn`, retained until reboot. If a disk check fails (`disk_choice_changed`), including during root retagging, the installer offers **Choose disk again** instead of this command. See [troubleshooting](../reference/troubleshooting.md) for failures and diagnostics.

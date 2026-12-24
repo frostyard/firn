@@ -39,6 +39,7 @@ func TestRetagRootWriteIdentity(t *testing.T) {
 		swapDuring        string
 		priorSwap         bool
 		probeFailure      error
+		failAtEntry       bool
 		cancelDuring      string
 	}{
 		{name: "stable-headless"},
@@ -48,7 +49,9 @@ func TestRetagRootWriteIdentity(t *testing.T) {
 		{name: "replacement-before-wizard-retag", wizard: true, priorSwap: true},
 		{name: "disk-disappears", probeFailure: os.ErrNotExist},
 		{name: "identity-unreadable", probeFailure: os.ErrPermission},
-		{name: "canceled-during-verification", cancelDuring: "probe", probeFailure: os.ErrPermission},
+		{name: "wizard-identity-unreadable-at-entry", wizard: true, failAtEntry: true, probeFailure: os.ErrPermission},
+		{name: "wizard-identity-unreadable-at-boundary", wizard: true, probeFailure: os.ErrPermission},
+		{name: "wizard-canceled-during-verification", wizard: true, cancelDuring: "probe", probeFailure: os.ErrPermission},
 		{name: "canceled-during-mapper-close", encrypted: true, cancelDuring: "close"},
 	}
 	for _, tc := range cases {
@@ -81,6 +84,9 @@ func TestRetagRootWriteIdentity(t *testing.T) {
 				}
 				order = append(order, "probe")
 				probes++
+				if tc.failAtEntry && probes == 1 {
+					return 0, tc.probeFailure
+				}
 				if probes == 2 {
 					if tc.cancelDuring == "probe" {
 						cancel()
@@ -157,12 +163,16 @@ func TestRetagRootWriteIdentity(t *testing.T) {
 				}
 				switch {
 				case tc.cancelDuring != "":
-					if !errors.Is(err, context.Canceled) {
+					if !errors.Is(err, context.Canceled) || terminal.Code == progress.CodeDiskChoiceChanged {
 						t.Errorf("got %v, want cancellation", err)
 					}
-				case tc.priorSwap:
-					if terminal.Code != progress.CodeDiskChoiceChanged {
-						t.Errorf("got %#v, want disk_choice_changed", terminal)
+				case tc.wizard:
+					if terminal.Step != "retag-root" || terminal.Code != progress.CodeDiskChoiceChanged ||
+						!strings.Contains(strings.ToLower(terminal.Message), "choose the disk again") {
+						t.Errorf("got %#v, want retag-root disk_choice_changed asking for a new choice", terminal)
+					}
+					if tc.failAtEntry && !slices.Equal(order, []string{"probe"}) {
+						t.Errorf("continued after failed capture: %v", order)
 					}
 				default:
 					if terminal.Step != "retag-root" || terminal.Code != progress.CodeStepFailed ||

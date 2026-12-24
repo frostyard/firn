@@ -491,7 +491,14 @@ func enableNoPivotRoot(dir string) (restore func(), err error) {
 // for the GPT re-read: unmount the tree, and on the encrypted path also
 // close the LUKS mapper first (the open mapper holds the partition busy),
 // then reopen it under the same name for the remaining steps.
-func runRetagRoot(ctx context.Context, env *pipeline.Env) error {
+func runRetagRoot(ctx context.Context, env *pipeline.Env) (err error) {
+	// Classify both the stage-entry capture and the write-boundary check.
+	// Wizards must discard the old choice rather than offer a headless retry.
+	defer func() {
+		if env.SelectedDisk != nil && errors.Is(err, disk.ErrRetagDiskUnverified) {
+			err = pipeline.WithErrorCode(progress.CodeDiskChoiceChanged, fmt.Errorf("%w; choose the disk again", err))
+		}
+	}()
 	r := env.Recipe
 	dir := targetDir(env)
 	partNum, err := rootPartNum(env.Layout)

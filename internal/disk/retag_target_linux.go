@@ -2,11 +2,16 @@ package disk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"syscall"
 	"unsafe"
 )
+
+// ErrRetagDiskUnverified marks a sequence mismatch or an unreadable sequence
+// before the retag, not cancellation or an sfdisk command failure.
+var ErrRetagDiskUnverified = errors.New("changed or could not be verified; stopped before retagging the root partition")
 
 // RetagTarget is the identity of the whole-disk device opened at the start
 // of retag-root, before unmounting the target or closing its LUKS mapper.
@@ -55,7 +60,7 @@ func (t RetagTarget) readSequence(ctx context.Context) (uint64, error) {
 }
 
 func (t RetagTarget) unverified() error {
-	return fmt.Errorf("the disk at %s changed or could not be verified; stopped before retagging the root partition", t.path)
+	return fmt.Errorf("the disk at %s %w", t.path, ErrRetagDiskUnverified)
 }
 
 // SwapReadDiskSequence lets pipeline tests simulate the identity reported by

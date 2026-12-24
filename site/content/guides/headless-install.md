@@ -67,6 +67,8 @@ This assembles the pipeline and runs only preflight. It does not partition, form
 firn install --confirm /dev/nvme0n1 recipe.toml
 ```
 
+On systemd-boot installs, the running Linux kernel must support the `BLKGETDISKSEQ` block-device ioctl. Firn uses it to verify the disk before writing the root partition type. Preflight (including `--dry-run`) does not test this support: if Firn cannot read and compare the disk sequence later, the retag stops and earlier writes remain.
+
 Preflight runs again before destructive work. Progress and human diagnostics go to stderr. A successful install exits 0; failures return non-zero. Cancellation stops further work and unwinds cleanup, but cannot restore overwritten data.
 
 Only 1 real install can run at a time on a machine. A second fails with `install_in_progress` before any step. Dry-run does not take that lock.
