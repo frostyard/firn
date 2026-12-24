@@ -53,7 +53,9 @@ func (a *app) welcomePage() {
 			a.next()
 		}
 	}))
-	ui.ScrollView().Style(s.Grow(1)).Children(func() {
+	// The footer is outside this scroll area, so the content needs its own
+	// Tab stop for arrow keys and Page Up/Down.
+	ui.ScrollView().Style(s.Grow(1)).Label("Welcome content").Focusable().Children(func() {
 		ui.Column().Style(wizardLayout(s.Padding(48, 56, 40), s.Padding(28, frostui.SpaceL, 32)), s.Gap(frostui.SpaceXL), s.MaxWidth(860), s.Align(s.Stretch)).Children(func() {
 			frostui.Hero(frostui.HeroIcon{Logo: logo}, "Install snosi on this computer",
 				"Answer a few questions, review every choice, and only then does anything touch your disk. Defaults are filled in for you; change whatever you like.")

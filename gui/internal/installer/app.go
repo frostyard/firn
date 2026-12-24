@@ -182,17 +182,28 @@ func Run(o Options) error {
 	return err
 }
 
-// openWindow shows the installer's window and starts the first disk scan.
-// It runs on the main thread once the application is ready.
-func (a *app) openWindow() *mygo.Window {
-	win := mygo.NewWindow(mygo.WindowOptions{
-		Title:     "Install snosi",
-		Width:     1120,
-		Height:    760,
+func (a *app) windowOptions(workArea mygo.Rectangle) mygo.WindowOptions {
+	// Ask for a size that fits before the window manager places the window.
+	// On X11, the requested (not the later clamped) size sets its position.
+	width, height := 1120, 760
+	if workArea.Width > 0 && workArea.Height > 0 {
+		width, height = min(width, workArea.Width), min(height, workArea.Height)
+	}
+	return mygo.WindowOptions{
+		Title:  "Install snosi",
+		Width:  width,
+		Height: height,
+		// Leave space for window decorations and desktop panels at 800×600.
 		MinWidth:  760,
 		MinHeight: 520,
 		Content:   ui.View(a.view),
-	})
+	}
+}
+
+// openWindow shows the installer's window and starts the first disk scan.
+// It runs on the main thread once the application is ready.
+func (a *app) openWindow() *mygo.Window {
+	win := mygo.NewWindow(a.windowOptions(mygo.Screen.PrimaryDisplay().WorkArea))
 	a.post = func(fn func()) {
 		win.Update(func() {
 			fn()

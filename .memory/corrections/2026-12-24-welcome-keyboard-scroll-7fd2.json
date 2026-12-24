@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "graphical installer Welcome page",
+  "correction": "When moving an action outside a scroll area with no other focusable children, keep the scroll area in the Tab order so keyboard users can read the entire page.",
+  "evidence": "Review of 80b21ef3: at 800×562 the Welcome footer was reachable but Tab could not focus the content, so Down and Page Down could not scroll its cards.",
+  "promoted_to": "gui/internal/installer/compact_test.go"
+}
