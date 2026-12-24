@@ -79,7 +79,7 @@ func runPartition(ctx context.Context, env *pipeline.Env) error {
 		// resolution from an earlier step.
 		diskDev = choice.Path
 		beforeWrite = func() error {
-			_, err := checkTargetDisk(ctx, env)
+			_, err := checkTargetIdentity(ctx, env)
 			return err
 		}
 	} else {

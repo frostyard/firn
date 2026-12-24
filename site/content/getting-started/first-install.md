@@ -47,4 +47,4 @@ If a recovery key appears, store it securely before acknowledging it. The intera
 
 After a successful install, boot from the target disk. If MOK enrollment was staged, complete MokManager with the one-time password you entered. With passphrase-only LUKS, enter your encryption passphrase when asked at boot.
 
-The installer prints a headless reproduction command. Its recipe and secret files remain in a private session directory below `/run/firn` until the live environment reboots. They are not a permanent backup. Protect them if you retain a copy, and review them before any later destructive run.
+The installer prints a headless reproduction command unless it could not verify the chosen disk. Its recipe and secret files remain in a private session directory below `/run/firn` until the live environment reboots. They are not a permanent backup. Protect them if you retain a copy, and review them before any later destructive run.

@@ -103,9 +103,12 @@ func preflightSteps(p *pipeline.Pipeline, r *recipe.Recipe) []pipeline.Step {
 			// before anything destructive: the refusal rules and every later
 			// disk step must agree on the same device, and partition names
 			// must be built from it, not from the link.
-			dev, err := checkTargetDisk(ctx, env)
+			dev, err := checkTargetIdentity(ctx, env)
 			if err != nil {
 				return err
+			}
+			if reason := disk.RefusalReason(dev, disk.RootDevice(ctx, env.Runner)); reason != "" {
+				return fmt.Errorf("refusing to install to %s: %s", target, reason)
 			}
 			env.TargetDisk = dev.Path
 			msg := fmt.Sprintf("target disk %s acceptable (%d bytes)", dev.Path, dev.Size)
@@ -118,17 +121,17 @@ func preflightSteps(p *pipeline.Pipeline, r *recipe.Recipe) []pipeline.Step {
 	return steps
 }
 
-// checkTargetDisk probes the current device, rather than trusting a cached
-// path. Interactive callers get the same recoverable error if the chosen
-// device disappeared, was replaced, or can no longer be identified.
-func checkTargetDisk(ctx context.Context, env *pipeline.Env) (disk.Device, error) {
+// checkTargetIdentity probes the current device rather than trusting the
+// cached path. Refusal rules belong to preflight; the write-time probe
+// must not refuse stale signatures that partitioning itself exposes and
+// is about to remove.
+func checkTargetIdentity(ctx context.Context, env *pipeline.Env) (disk.Device, error) {
 	// The runner may report a killed subprocess rather than wrap the
 	// cancellation error. Check the context before calling it and again
 	// before classifying a probe failure as a disk identity problem.
 	if err := ctx.Err(); err != nil {
 		return disk.Device{}, err
 	}
-	root := disk.RootDevice(ctx, env.Runner)
 	devices, err := disk.List(ctx, env.Runner)
 	target := env.Recipe.Target.Disk
 	var dev disk.Device
@@ -144,9 +147,6 @@ func checkTargetDisk(ctx context.Context, env *pipeline.Env) (disk.Device, error
 	}
 	if err != nil {
 		return disk.Device{}, err
-	}
-	if reason := disk.RefusalReason(dev, root); reason != "" {
-		return disk.Device{}, fmt.Errorf("refusing to install to %s: %s", target, reason)
 	}
 	return dev, nil
 }

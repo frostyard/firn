@@ -584,7 +584,9 @@ uses the same engine preflight as headless installation.
   Shared code checks it in preflight and immediately before writes in the
   initial `partition` step: `sfdisk --wipe=always` (systemd-boot and GRUB 2),
   its `--force --no-reread` retry, and any `wipefs` signature wipes in that
-  retry path. Failure to verify stops that write with `disk_choice_changed`
+  retry path. The refusal rules run at preflight only; the checks at the
+  write boundary compare identity, not partition signatures. Failure to
+  verify stops that write with `disk_choice_changed`
   without undoing earlier writes ([progress protocol](../specs/progress-protocol.md#stable-codes)).
   The check is not atomic with the tool opening a device. Later steps,
   including filesystem creation and `retag-root` (`sfdisk --part-type`),

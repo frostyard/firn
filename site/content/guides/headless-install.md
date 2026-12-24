@@ -85,6 +85,6 @@ firn install --json-progress --confirm /dev/nvme0n1 recipe.toml
 
 ## Reuse a wizard recipe
 
-Both wizards print a reproduction command for their saved recipe. Each run has a private 0700 session directory below `/run/firn`; referenced secret files are 0600. Persisted sessions remain until the installer environment reboots. Abandoned sessions are removed.
+Both wizards print a reproduction command for their saved recipe unless the installer could not verify the chosen disk. Each run has a private 0700 session directory below `/run/firn`; referenced secret files are 0600. Persisted sessions remain until the installer environment reboots. Abandoned sessions are removed.
 
 Use the printed path, not a guessed session name. If you keep a recipe beyond reboot, also retain its referenced files securely and update their paths. Validate it again on the intended installer machine before confirming another destructive install.

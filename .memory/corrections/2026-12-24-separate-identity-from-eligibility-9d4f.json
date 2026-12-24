@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "disk identity checks during initial partitioning",
+  "correction": "Keep eligibility refusals in preflight. The shared identity check only compares the selected identity, so stale member signatures revealed by the forced partition-table write can still be wiped.",
+  "evidence": "Review of 182e0c85: applying eligibility during a retry aborted on newly visible LVM and RAID signatures even though the disk had not changed. The simulated retry now wipes both signatures on the selected disk but refuses a replacement.",
+  "promoted_to": "internal/steps/disk_choice_test.go"
+}

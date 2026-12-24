@@ -27,11 +27,13 @@ func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
 	t.Helper()
 	original := disk.Device{Path: "/dev/vda", Type: "disk", Serial: "S1", WWN: "W1", Size: 500_000_000_000, Model: "DemoDisk"}
 	tests := []struct {
-		name       string
-		noIDs      bool
-		changeAt   string
-		change     func(*disk.Device)
-		wantWrites int
+		name        string
+		noIDs       bool
+		changeAt    string
+		change      func(*disk.Device)
+		wantWrites  int
+		wantWipes   int
+		wantRefusal string
 	}{
 		{name: "unchanged", wantWrites: 1},
 		{name: "unchanged without IDs", noIDs: true, wantWrites: 1},
@@ -43,13 +45,17 @@ func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
 		{name: "model differs without IDs", noIDs: true, changeAt: "partition", change: func(d *disk.Device) { d.Model = "Different" }},
 		{name: "disk disappeared", changeAt: "partition", change: func(d *disk.Device) { d.Path = "/dev/vdb" }},
 		{name: "swap before forced retry", changeAt: "retry", change: func(d *disk.Device) { d.Serial = "S2" }, wantWrites: 1},
+		{name: "forced retry clears stale LVM and RAID signatures", changeAt: "wipe", wantWrites: 2, wantWipes: 2},
 		{name: "swap before signature wipe", changeAt: "wipe", change: func(d *disk.Device) { d.Serial = "S2" }, wantWrites: 2},
+		{name: "preflight still refuses existing LVM member", changeAt: "preflight-disk", change: func(d *disk.Device) {
+			d.Children = []disk.Device{{Path: "/dev/vda1", Type: "part", Fstype: "LVM2_member"}}
+		}, wantRefusal: "it is an LVM physical volume"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Cleanup(disk.SwapEvalSymlinks(func(path string) (string, error) { return path, nil }))
-			t.Cleanup(disk.SwapStat(func(string) (os.FileInfo, error) {
-				if tc.changeAt == "wipe" {
+			t.Cleanup(disk.SwapStat(func(path string) (os.FileInfo, error) {
+				if tc.changeAt == "wipe" && (path == "/dev/vda1" || path == "/dev/vda2") {
 					return nil, nil // simulated partition node
 				}
 				return nil, os.ErrNotExist
@@ -66,7 +72,7 @@ func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
 				stepNamed(t, assembled, "preflight-disk"),
 				stepNamed(t, assembled, "partition"),
 			}}
-			var writes int
+			var writes, wipes int
 			fake := runner.NewFake(func(_ context.Context, name string, argv ...string) ([]byte, error) {
 				switch name {
 				case "findmnt":
@@ -77,11 +83,25 @@ func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
 					return nil, nil
 				case "partprobe":
 					if tc.changeAt == "wipe" {
-						tc.change(&current)
+						current.Children = []disk.Device{
+							{Path: "/dev/vda1", Type: "part", Fstype: "LVM2_member"},
+							{Path: "/dev/vda2", Type: "part", Fstype: "linux_raid_member"},
+						}
+						if tc.change != nil {
+							tc.change(&current)
+						}
 					}
 					return nil, nil
 				case "wipefs":
-					t.Fatalf("unexpected signature wipe on a replacement: %v", argv)
+					if wipes >= tc.wantWipes {
+						t.Fatalf("unexpected signature wipe: %v", argv)
+					}
+					part := &current.Children[wipes]
+					if len(argv) != 2 || argv[0] != "-af" || argv[1] != part.Path || part.Fstype == "" {
+						t.Fatalf("wipefs = %v, want -af %s with its stale signature", argv, part.Path)
+					}
+					part.Fstype = ""
+					wipes++
 					return nil, nil
 				case "sfdisk":
 					writes++
@@ -117,11 +137,16 @@ func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
 				}),
 			}
 			err := p.Run(t.Context(), env, false)
-			if tc.changeAt == "" {
+			switch {
+			case tc.wantRefusal != "":
+				if err == nil || terminal.Step != "preflight-disk" || terminal.Code != progress.CodeStepFailed || !strings.Contains(terminal.Message, tc.wantRefusal) {
+					t.Errorf("expected preflight refusal %q: err %v, event %+v", tc.wantRefusal, err, terminal)
+				}
+			case tc.change == nil:
 				if err != nil {
 					t.Fatalf("unchanged disk refused: %v", err)
 				}
-			} else {
+			default:
 				wantStep := tc.changeAt
 				if wantStep == "retry" || wantStep == "wipe" {
 					wantStep = "partition"
@@ -130,8 +155,8 @@ func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
 					t.Errorf("did not stop and ask for a new disk choice: err %v, event %+v", err, terminal)
 				}
 			}
-			if writes != tc.wantWrites {
-				t.Errorf("write commands = %d, want %d", writes, tc.wantWrites)
+			if writes != tc.wantWrites || wipes != tc.wantWipes {
+				t.Errorf("sfdisk / wipefs calls = %d / %d, want %d / %d", writes, wipes, tc.wantWrites, tc.wantWipes)
 			}
 		})
 	}
