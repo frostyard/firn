@@ -152,10 +152,10 @@ func PartitionZFS(ctx context.Context, r *runner.Runner, disk string) (Layout, e
 	}, nil
 }
 
-// writePartition checks the selected identity immediately before a command
-// that writes during partitioning. started distinguishes a command failure
-// (some can be retried or are best effort) from a refusal to issue it.
-// beforeWrite is nil for headless recipes, which have no wizard choice.
+// writePartition runs the identity check immediately before a partition
+// command. started distinguishes a command failure (some can be retried or
+// are best effort) from a refusal to issue it. Headless initial partitioning
+// has no wizard identity to check; retagging always supplies a check.
 func writePartition(ctx context.Context, r *runner.Runner, beforeWrite func() error, input, name string, args ...string) (started bool, err error) {
 	if beforeWrite != nil {
 		if err := beforeWrite(); err != nil {
@@ -237,8 +237,19 @@ const LinuxRootX8664GUID = "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"
 // issue #32: "/dev/loop0p2 disappearing after sfdisk --part-type"). A
 // caller that mounts immediately afterward can race the node's
 // reappearance — settle here and use WaitForPartition before reopening.
-func SetPartitionType(ctx context.Context, r *runner.Runner, disk string, partNum int, partType string) error {
-	if _, err := r.Run(ctx, "sfdisk", "--part-type", disk, strconv.Itoa(partNum), partType); err != nil {
+func SetPartitionType(ctx context.Context, r *runner.Runner, target RetagTarget, partNum int, partType string) error {
+	// sfdisk takes a path, not an open block device. Even a /proc/self/fd
+	// path would be reopened, not used as the same fd. This check and
+	// sfdisk's subsequent open are not atomic.
+	started, err := writePartition(ctx, r, func() error { return target.verify(ctx) }, "",
+		"sfdisk", "--part-type", target.path, strconv.Itoa(partNum), partType)
+	if !started {
+		return err
+	}
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
 		return fmt.Errorf("disk: setting partition type: %w", err)
 	}
 	_, _ = r.Run(ctx, "udevadm", "settle")

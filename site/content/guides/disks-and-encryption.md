@@ -12,6 +12,8 @@ Read the picker or review page's disk identity, including serial, WWN, model, si
 
 A headless recipe can use `/dev/disk/by-id/…`. It must resolve to a whole disk, not a partition. firn resolves the canonical device before partitioning. Typed confirmation still matches the recipe path exactly, not the resolved path.
 
+On systemd-boot installs Firn sets the root partition type after installing the image. Before that write it checks that the disk is still the same device it opened before unmounting the target, even in a headless install. A failed check stops that write but does not undo previous writes. The partitioning tool opens the device path itself, so the check and the tool's open are separate.
+
 [Preflight](preflight.md) refuses mounted disks, RAID/LVM members, the running system's disk and recognized installer media. Do not remove a refusal condition until you have independently confirmed which disk you intend to erase.
 
 ## Layouts and filesystems

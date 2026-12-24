@@ -201,7 +201,17 @@ DPS root type GUID, for an encrypted root too. Retyping needs the partition
 free for the GPT re-read, so the step unmounts the target tree, closes the
 LUKS mapper on the encrypted path, retypes the partition, reopens the mapper
 under the same name (`firn-root`, so `RootDev` still resolves) and mounts the
-tree again. Every LUKS close (this one, the stale-mapper close in
+tree again. Before unmounting, Firn reads the Linux disk sequence from the
+open whole-disk device named by the layout. Immediately before
+`sfdisk --part-type`, Firn opens it again and requires the same sequence,
+including in headless mode. The check requires Linux `BLKGETDISKSEQ`
+support, which preflight does not test. An unreadable sequence or a mismatch
+stops the retag with `disk_choice_changed` for a wizard and `step_failed`
+for a headless install. Firn also rechecks the original wizard choice before
+writing; a stable disk at step entry is not a new choice.
+`sfdisk` opens the path itself, so this check is not atomic with that open.
+
+Every LUKS close (this one, the stale-mapper close in
 `luks.Open` and the `luks-format` cleanup defer) goes through `luks.Close`:
 it runs `udevadm settle` before each `cryptsetup luksClose`, and on exit
 status 5 (device still in use) it tries again, 5 tries in total, 1 s apart.
@@ -588,9 +598,11 @@ uses the same engine preflight as headless installation.
   write boundary compare identity, not partition signatures. Failure to
   verify stops that write with `disk_choice_changed`
   without undoing earlier writes ([progress protocol](../specs/progress-protocol.md#stable-codes)).
-  The check is not atomic with the tool opening a device. Later steps,
-  including filesystem creation and `retag-root` (`sfdisk --part-type`),
-  are not covered by this guard.
+  The systemd-boot `retag-root` step also checks the wizard choice and
+  compares the disk with the device opened at step entry (see
+  [Retagging the root](#the-bootc-path)). These checks are not atomic with
+  the tool opening the device. Other later writes, such as creating
+  filesystems and writing LUKS metadata, are not covered.
 - Cleanup stack unwinding must be idempotent: a failed install should
   leave no mounts, no open mappers, and a re-runnable installer without a
   reboot.

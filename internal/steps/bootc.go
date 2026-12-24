@@ -2,6 +2,7 @@ package steps
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -490,29 +491,56 @@ func enableNoPivotRoot(dir string) (restore func(), err error) {
 // for the GPT re-read: unmount the tree, and on the encrypted path also
 // close the LUKS mapper first (the open mapper holds the partition busy),
 // then reopen it under the same name for the remaining steps.
-func runRetagRoot(ctx context.Context, env *pipeline.Env) error {
+func runRetagRoot(ctx context.Context, env *pipeline.Env) (err error) {
+	// Classify both the stage-entry capture and the write-boundary check.
+	// Wizards must discard the old choice rather than offer a headless retry.
+	defer func() {
+		if env.SelectedDisk != nil && errors.Is(err, disk.ErrRetagDiskUnverified) {
+			err = pipeline.WithErrorCode(progress.CodeDiskChoiceChanged, fmt.Errorf("%w; choose the disk again", err))
+		}
+	}()
 	r := env.Recipe
 	dir := targetDir(env)
 	partNum, err := rootPartNum(env.Layout)
 	if err != nil {
 		return err
 	}
-	// The retagged partition is named after the canonical device, like the
-	// layout (see targetDisk): a by-id target must never reach sfdisk.
-	diskDev, err := targetDisk(ctx, env)
+	// Retag the disk that produced this layout. Do not re-resolve a by-id
+	// link or take a new identity after freeing the partition for sfdisk.
+	diskDev := env.Layout.Disk
+	target, err := disk.CaptureRetagTarget(ctx, diskDev)
 	if err != nil {
 		return err
 	}
 	encrypted := r.Security.Encryption != "none"
-	if err := disk.UnmountRecursive(ctx, env.Runner, dir); err != nil {
+	err = disk.UnmountRecursive(ctx, env.Runner, dir)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	if err != nil {
 		return err
 	}
 	if encrypted {
-		if err := luks.Close(ctx, env.Runner, luksMapper); err != nil {
+		err := luks.Close(ctx, env.Runner, luksMapper)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		if err != nil {
 			return err
 		}
 	}
-	if err := disk.SetPartitionType(ctx, env.Runner, diskDev, partNum, disk.LinuxRootX8664GUID); err != nil {
+	if env.SelectedDisk != nil {
+		// A stable stage-local device is not a new wizard confirmation.
+		dev, err := checkTargetIdentity(ctx, env)
+		if err != nil {
+			return err
+		}
+		if dev.Path != diskDev {
+			return pipeline.WithErrorCode(progress.CodeDiskChoiceChanged,
+				errors.New(disk.ChoiceChangedMessage(r.Target.Disk)))
+		}
+	}
+	if err := disk.SetPartitionType(ctx, env.Runner, target, partNum, disk.LinuxRootX8664GUID); err != nil {
 		return err
 	}
 	if err := disk.WaitForPartition(ctx, env.Runner, diskDev, partNum, 10*time.Second); err != nil {
