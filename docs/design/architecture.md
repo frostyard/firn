@@ -245,9 +245,10 @@ writer to interfere with the later read-only remount. If any bind cannot
 be unmounted normally, Firn preserves the scratch tree and fails the step
 before retagging or finalizing, with best-effort holder and mount
 information from `/proc`. Target cleanup does not cover leftover binds
-outside the target tree; they must be unmounted normally or cleared by
-rebooting the live environment before retrying. The same recursive unmount
-is used by retagging and target cleanup.
+outside the target tree, and those binds can prevent a LUKS mapper from
+closing. After `store_umount_failed`, restart the live installer by rebooting
+into it before retrying. The same recursive unmount is used by retagging
+and target cleanup.
 
 ### The A/B path
 

@@ -42,7 +42,7 @@ Start with the failing step, stable code and message. A preflight failure occurs
 | `recipe_v1_deprecated` | Migrate an accepted bootc-v1 recipe before the cutoff in the [recipe reference](recipe.md#bootc-v1-compatibility). |
 | `cleanup_failed` | Resource cleanup failed; the run is unsuccessful. Inspect the diagnostic before trying again. |
 | `store_cleanup_failed` | Firn could not remove the redirected container store's scratch directory after unmounting it. Inspect the diagnostic and remaining resources. |
-| `store_umount_failed` | Firn could not unmount the redirected container store and stops before finalization. For a busy mount, see [Busy container store](#busy-container-store). |
+| `store_umount_failed` | Firn could not unmount the redirected container store and stops before finalization. Restart the live installer before retrying. See [Busy container store](#busy-container-store). |
 | `stream_truncated` | The producer ended without a terminal event. Treat the install as failed, not as user cancellation. |
 | `step_failed` | A step failed without a more specific stable code. Read its message and captured host-command error. |
 
@@ -52,7 +52,7 @@ TLS trust, registry authorization, missing manifests and cosign verdicts are not
 
 After the first busy result, Firn retries unmounting for up to 30 seconds per mount tree. An unmount already in progress can take longer to flush outstanding writes. If the store stays busy, the diagnostic lists visible holders and remaining mounts when available. An open file can appear as `(deleted)`.
 
-A process such as Podman's background cleanup can exit without releasing the bind mount itself. Before retrying, wait for the holders to exit, then unmount the remaining target-backed mounts listed in the diagnostic (including `/var/lib/containers` if listed). Do not use a lazy unmount. If you cannot safely identify or unmount them, reboot into the live installer before retrying. Preflight will refuse a target disk that still has a mounted filesystem.
+Restart the live installer by rebooting into it before retrying. Leftover binds can prevent the failed run from closing an encrypted target's LUKS mapper.
 
 ## Boot and GUI problems
 
