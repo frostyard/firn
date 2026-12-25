@@ -181,27 +181,26 @@ func TestAnnounceMatchingDiskPath(t *testing.T) {
 	wantAnnouncements(t, tt)
 }
 
-func TestSpeechBootMasksPasswordsAndAnnouncesMismatches(t *testing.T) {
+func TestSpeechBootAnnouncesPasswordConfirmation(t *testing.T) {
 	t.Setenv("FIRN_SCREEN_READER", "1")
 	a, _ := newTestApp(t, Options{SecureBoot: "on", Kiosk: true})
 	ready(t, a)
 	completeAnswers(a)
+	const secret, wrong = "demo1234", "demo1235"
 	a.c.encryption = "luks-passphrase"
-	a.c.passphrase, a.c.mokPassword = "demo passphrase", "demo MOK"
+	a.c.passphrase, a.c.mokPassword, a.c.password = secret, secret, secret
 	a.c.passwordConfirm = ""
 	a.page = pageSecurity
 	a.showSecret = true // speech mode must override even a stale reveal state
 	tt := ui.NewTester(a.view, 1120, 1300)
 	tt.UseScreenReader()
 	for _, pair := range []struct {
-		page          page
-		label         string
-		value, second *string
-		mismatch      string
+		page                   page
+		label, match, mismatch string
 	}{
-		{pageSecurity, "Encryption passphrase", &a.c.passphrase, &a.c.passphraseConfirm, "Passphrases do not match."},
-		{pageSecurity, "One-time MOK password", &a.c.mokPassword, &a.c.mokConfirm, "Passwords do not match."},
-		{pageAccount, "Password", &a.c.password, &a.c.passwordConfirm, "Passwords do not match."},
+		{pageSecurity, "Encryption passphrase", "Passphrases match.", "Passphrases do not match."},
+		{pageSecurity, "One-time MOK password", "Passwords match.", "Passwords do not match."},
+		{pageAccount, "Password", "Passwords match.", "Passwords do not match."},
 	} {
 		t.Run(pair.label, func(t *testing.T) {
 			if a.page != pair.page {
@@ -209,25 +208,50 @@ func TestSpeechBootMasksPasswordsAndAnnouncesMismatches(t *testing.T) {
 				a.changed()
 				wantAnnouncements(t, tt, "Step 5 of 7: Create your account")
 			}
-			*pair.second = "wrong"
-			a.changed()
-			wantAnnouncements(t, tt, pair.mismatch)
+			confirmLabel := "Confirm " + strings.ToLower(pair.label)
 			for _, label := range []string{"Show passwords", "Hide passwords"} {
 				if _, ok := tt.AccessByRole(ui.RoleButton, label); ok {
 					t.Errorf("speech boot exposes %q", label)
 				}
 			}
-			for _, label := range []string{pair.label, "Confirm " + strings.ToLower(pair.label)} {
-				if n, ok := tt.AccessByRole(ui.RoleTextField, label); !ok || !n.Password || n.Value != "" {
-					t.Errorf("%q is missing or not masked for assistive technology", label)
+			for _, value := range []string{secret, wrong} {
+				if err := tt.Focus(confirmLabel); err != nil {
+					t.Fatal(err)
+				}
+				tt.Key(ui.Ctrl, ui.KeyA)
+				tt.Key(0, ui.KeyBackspace)
+				wantAnnouncements(t, tt)
+				for i, ch := range value {
+					tt.Type(string(ch))
+					switch {
+					case i == 0:
+						wantAnnouncements(t, tt, pair.mismatch)
+					case value == secret && i == len(value)-1:
+						wantAnnouncements(t, tt, pair.match)
+					default:
+						wantAnnouncements(t, tt)
+					}
+				}
+				for _, label := range []string{pair.label, confirmLabel} {
+					if n, ok := tt.AccessByRole(ui.RoleTextField, label); !ok || !n.Password || n.Value != "" {
+						t.Errorf("%q is missing or not masked for assistive technology", label)
+					}
+				}
+				if tt.HasText(pair.match) != (value == secret) {
+					t.Errorf("visible match hint does not reflect whether the values match")
+				}
+				a.changed()
+				wantAnnouncements(t, tt)
+				tt.Key(0, ui.KeyTab)
+				if n, ok := tt.AccessByRole(ui.RoleTextField, confirmLabel); !ok || n.Focused {
+					t.Fatal("Tab did not move focus out of the confirmation field")
+				}
+				if value == secret {
+					wantAnnouncements(t, tt)
+				} else {
+					wantAnnouncements(t, tt, pair.mismatch)
 				}
 			}
-			*pair.second = "still wrong"
-			a.changed()
-			wantAnnouncements(t, tt)
-			*pair.second = *pair.value
-			a.changed()
-			wantAnnouncements(t, tt)
 		})
 	}
 }

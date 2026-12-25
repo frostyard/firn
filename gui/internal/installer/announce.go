@@ -35,19 +35,6 @@ func (a *app) announceChanges(c *ui.Context) {
 		}
 	})
 
-	for _, field := range []string{fieldPassphraseConfirm, fieldMokConfirm, fieldPasswordConfirm} {
-		watchChange(func() string {
-			a.rev.Get()
-			if a.page == pageOf(field) {
-				// A non-required error on a secret's confirmation is a mismatch.
-				if e := a.errs[field]; !e.required {
-					return e.msg
-				}
-			}
-			return ""
-		}, func(msg, _ string) { c.Announce(msg) })
-	}
-
 	watchChange(a.shows(func() bool { return a.confirmMatches(a.confirmText) }), func(ready, _ bool) {
 		if ready {
 			c.Announce("Erase and install is now available")
@@ -55,6 +42,25 @@ func (a *app) announceChanges(c *ui.Context) {
 	})
 
 	a.announceInstall(c)
+}
+
+// announceSecretConfirmation speaks each change in the result once. A mismatch
+// can start on the first character, so repeat it when the user leaves the field
+// if they still need to fix the confirmation.
+func (a *app) announceSecretConfirmation(field string, matchHint func() string) func() {
+	c := ui.Current()
+	watchChange(a.live(func() string {
+		// During typing, skip guidance for an empty field.
+		if e := a.errs[field]; !e.required && e.msg != "" {
+			return e.msg
+		}
+		return matchHint()
+	}), func(msg, _ string) { c.Announce(msg) })
+	return func() {
+		if a.page == pageOf(field) {
+			c.Announce(a.errs[field].msg)
+		}
+	}
 }
 
 func (a *app) announceInstall(c *ui.Context) {

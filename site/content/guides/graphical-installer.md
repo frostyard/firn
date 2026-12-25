@@ -54,9 +54,11 @@ Rescanning disks never switches the chosen disk automatically. If the chosen dis
 
 ## Screen reader
 
-In the speech boot entry, typing echo is off so Orca does not speak typed characters aloud. The snosi launcher must start Orca with this preference; firn does not change Orca settings.
+A launcher that offers a speech boot entry must disable Orca's typing echo so it does not speak typed characters aloud. firn does not change Orca settings.
 
-The speech launcher must also set `FIRN_SCREEN_READER=1` when it starts `firn-gui`. Any nonempty value hides **Show passwords** and keeps the encryption passphrase, one-time MOK password, and account password masked so Orca cannot read them aloud. The confirmation fields still announce a mismatch without speaking either value. The variable is read at startup and is not forwarded through `pkexec`.
+The launcher must also set `FIRN_SCREEN_READER=1` when it starts `firn-gui`. Any nonempty value hides **Show passwords** and keeps the encryption passphrase, one-time MOK password, and account password masked so Orca cannot read them aloud. The variable is read at startup and is not forwarded through `pkexec`.
+
+The confirmation field shows and announces **Passwords match.** (or **Passphrases match.**) when the entries become equal. If they still differ when you leave the confirmation field, it announces the mismatch again without speaking either value.
 
 When a screen reader is active, the wizard announces page changes, install steps and milestones, and how the installation ended. The disk confirmation dialog announces when the exact path you typed makes **Erase and install** available.
 

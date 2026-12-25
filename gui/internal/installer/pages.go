@@ -432,14 +432,24 @@ func (a *app) securityPage() {
 // strength meter.
 func (a *app) secretPair(label string, secret, confirm *string, field, confirmField, help string) {
 	first, second := a.text(secret), a.text(confirm)
+	matchHint := a.live(func() string {
+		if strings.TrimSpace(*secret) == "" || *secret != *confirm {
+			return ""
+		}
+		if field == fieldPassphrase {
+			return "Passphrases match."
+		}
+		return "Passwords match."
+	})
+	announceOnLeave := a.announceSecretConfirmation(confirmField, matchHint)
 	hidden := a.shows(func() bool { return a.screenReaderBoot || !a.showSecret })
 	grid(2).Style(s.GapX(14), s.GapY(4)).Children(func() {
 		ui.Field(label, func() {
 			ui.TextInput(first).Password(hidden).Label(label)
 		}).Error(a.errOf(field))
 		ui.Field("Confirm", func() {
-			ui.TextInput(second).Password(hidden).Label("Confirm " + strings.ToLower(label))
-		}).Error(a.errOf(confirmField))
+			ui.TextInput(second).Password(hidden).Label("Confirm " + strings.ToLower(label)).OnFocusLeave(announceOnLeave)
+		}).Description(matchHint).Error(a.errOf(confirmField))
 	})
 	strengthMeter(first)
 	ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
