@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/frostyard/firn/internal/runner"
 )
@@ -137,10 +139,59 @@ func Unmount(ctx context.Context, r *runner.Runner, mountpoint string) error {
 	return nil
 }
 
-// UnmountRecursive unmounts targetDir and all mounts beneath it.
+const (
+	unmountWait = 30 * time.Second
+	unmountPoll = time.Second
+)
+
+// UnmountRecursive unmounts targetDir and all mounts beneath it. Retry a
+// busy mount without detaching it: a lazy unmount can leave writers on the
+// target filesystem even after it is mounted again for finalization.
 func UnmountRecursive(ctx context.Context, r *runner.Runner, targetDir string) error {
-	if _, err := r.Run(ctx, "umount", "-R", targetDir); err != nil {
-		return fmt.Errorf("disk: umount -R %s: %w", targetDir, err)
+	return unmountRecursive(ctx, r, targetDir, "/proc")
+}
+
+func unmountRecursive(ctx context.Context, r *runner.Runner, targetDir, procDir string) error {
+	waitCtx, cancel := context.WithTimeout(runner.WithCLocale(ctx), unmountWait)
+	defer cancel()
+	wrap := func(err error) error { return fmt.Errorf("disk: umount -R %s: %w", targetDir, err) }
+	var busyErr error
+	for attempt := 0; attempt <= int(unmountWait/unmountPoll) && waitCtx.Err() == nil; attempt++ {
+		if attempt > 0 {
+			r.Sleep(unmountPoll)
+			if waitCtx.Err() != nil {
+				break
+			}
+		}
+		_, err := r.Run(waitCtx, "umount", "-R", targetDir)
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return wrap(ctx.Err())
+		}
+		if waitCtx.Err() != nil && busyErr != nil {
+			break
+		}
+		if !mountBusy(err) {
+			return wrap(errors.Join(err, waitCtx.Err()))
+		}
+		busyErr = err
 	}
-	return nil
+	if ctx.Err() != nil {
+		return wrap(ctx.Err())
+	}
+	if busyErr == nil {
+		return wrap(waitCtx.Err())
+	}
+	return fmt.Errorf("disk: umount -R %s: still busy after waiting for cleanup (%s): %w",
+		targetDir, mountDiagnostics(procDir, targetDir), busyErr)
+}
+
+func mountBusy(err error) bool {
+	// util-linux umount uses the same exit code for EBUSY and many other
+	// failures. Inspect the C-locale diagnostic rather than retrying all errors.
+	msg := strings.ToLower(err.Error())
+	return errors.Is(err, syscall.EBUSY) || strings.Contains(msg, "target is busy") ||
+		strings.Contains(msg, "device or resource busy")
 }

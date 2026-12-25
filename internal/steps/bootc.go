@@ -201,6 +201,14 @@ func runMountTarget(ctx context.Context, env *pipeline.Env) error {
 }
 
 func runBootcInstall(ctx context.Context, env *pipeline.Env) error {
+	var ramPaths []string
+	if bootcimg.StorageSpaceConstrained() {
+		ramPaths = bootcRAMPaths
+	}
+	return runBootcInstallWithRedirect(ctx, env, ramPaths)
+}
+
+func runBootcInstallWithRedirect(ctx context.Context, env *pipeline.Env, ramPaths []string) (err error) {
 	r := env.Recipe
 	sourceRef := env.BootcSourceRef
 	if sourceRef == "" {
@@ -234,12 +242,16 @@ func runBootcInstall(ctx context.Context, env *pipeline.Env) error {
 	// 2026-08-12). Redirect the image store and bootc's deployment scratch
 	// onto the target disk — which has room — for the pull+deploy, then
 	// tear the redirect down before the later steps unmount the target.
-	if bootcimg.StorageSpaceConstrained() {
-		teardown, diskScratch, err := redirectBootcStorageToDisk(ctx, env)
-		if err != nil {
-			return err
+	if len(ramPaths) > 0 {
+		teardown, diskScratch, setupErr := redirectBootcStorageToDisk(ctx, env, ramPaths)
+		if setupErr != nil {
+			return setupErr
 		}
-		defer teardown()
+		defer func() {
+			if cleanupErr := teardown(); cleanupErr != nil {
+				err = errors.Join(err, cleanupErr)
+			}
+		}()
 		scratch = diskScratch
 		env.ScratchDir = scratch
 	}
@@ -358,7 +370,7 @@ var bootcRAMPaths = []string{"/var/lib/containers", "/var/tmp"}
 // run teardown before the target is unmounted (i.e. via a plain defer in
 // the step, not env.Defer, which fires after finalize has remounted the
 // root read-only).
-func redirectBootcStorageToDisk(ctx context.Context, env *pipeline.Env) (teardown func(), scratch string, err error) {
+func redirectBootcStorageToDisk(ctx context.Context, env *pipeline.Env, ramPaths []string) (teardown func() error, scratch string, err error) {
 	base := filepath.Join(targetDir(env), ".firn-install")
 	if err := os.MkdirAll(base, 0o755); err != nil {
 		return nil, "", fmt.Errorf("creating install scratch base: %w", err)
@@ -367,20 +379,26 @@ func redirectBootcStorageToDisk(ctx context.Context, env *pipeline.Env) (teardow
 	// Track every mount so teardown unmounts exactly those, LIFO, even if
 	// a later step fails partway.
 	var mounted []string
-	undo := func() {
+	undo := func() error {
+		var errs []error
 		for i := len(mounted) - 1; i >= 0; i-- {
-			// Recursive: podman leaves its overlay driver mount under
-			// /var/lib/containers/storage, so a plain umount of the bind
-			// fails "target is busy" and the store is never reclaimed
-			// (observed live 2026-08-12). Fall back to a lazy detach so a
-			// stubborn mount still releases the underlying tree for removal.
-			if _, e := env.Runner.Run(context.Background(), "umount", "-R", mounted[i]); e != nil {
-				if _, e2 := env.Runner.Run(context.Background(), "umount", "-R", "-l", mounted[i]); e2 != nil {
-					_ = env.Emit(progress.Warning{Code: progress.CodeStoreUnmountFailed, Message: e2.Error()})
-				}
+			// Podman can leave overlay submounts and a background cleanup
+			// process with the store database open. Wait for a real unmount
+			// before deleting the store, even if the install was canceled.
+			if e := disk.UnmountRecursive(context.WithoutCancel(ctx), env.Runner, mounted[i]); e != nil {
+				_ = env.Emit(progress.Warning{Code: progress.CodeStoreUnmountFailed, Message: e.Error()})
+				errs = append(errs, e)
 			}
 		}
+		return errors.Join(errs...)
 	}
+	defer func() {
+		if err != nil {
+			if cleanupErr := undo(); cleanupErr != nil {
+				err = errors.Join(err, cleanupErr)
+			}
+		}
+	}()
 
 	// The only disk-backed space on a RAM installer is the target root
 	// itself, but `bootc install to-filesystem` requires /target to
@@ -397,30 +415,25 @@ func redirectBootcStorageToDisk(ctx context.Context, env *pipeline.Env) (teardow
 
 	scratch = filepath.Join(base, "scratch")
 	if err := os.MkdirAll(scratch, 0o755); err != nil {
-		undo()
 		return nil, "", fmt.Errorf("creating disk-backed scratch dir: %w", err)
 	}
 
 	// Bind a disk-backed directory (under the self-bound base) over each
 	// RAM-backed path the pull writes to.
-	for i, mnt := range bootcRAMPaths {
+	for i, mnt := range ramPaths {
 		disk := filepath.Join(base, fmt.Sprintf("bind%d", i))
 		if err := os.MkdirAll(disk, 0o755); err != nil {
-			undo()
 			return nil, "", fmt.Errorf("creating disk-backed dir for %s: %w", mnt, err)
 		}
 		if err := os.MkdirAll(mnt, 0o755); err != nil {
-			undo()
 			return nil, "", fmt.Errorf("ensuring mountpoint %s: %w", mnt, err)
 		}
 		if _, err := env.Runner.Run(ctx, "mount", "--bind", disk, mnt); err != nil {
-			undo()
 			return nil, "", fmt.Errorf("bind-mounting disk-backed %s: %w", mnt, err)
 		}
 		mounted = append(mounted, mnt)
 	}
 	if err := env.Emit(progress.Info{Message: "redirected container image store and blob staging to target disk (installer runs in RAM)"}); err != nil {
-		undo()
 		return nil, "", err
 	}
 
@@ -434,19 +447,20 @@ func redirectBootcStorageToDisk(ctx context.Context, env *pipeline.Env) (teardow
 	// pivot_root works (the loop-device E2E) are unaffected.
 	restoreEnv, err := enableNoPivotRoot(base)
 	if err != nil {
-		undo()
 		return nil, "", err
 	}
 
-	teardown = func() {
-		// Unmount the binds and reclaim their space before the target is
-		// finalized/unmounted. Best-effort: a failure here must not mask
-		// the install result, so warn rather than fail.
+	teardown = func() error {
 		restoreEnv()
-		undo()
+		// All binds must be gone before we remove their backing tree or
+		// let the install proceed to retag/remount and finalize the target.
+		if err := undo(); err != nil {
+			return err
+		}
 		if e := os.RemoveAll(base); e != nil {
 			_ = env.Emit(progress.Warning{Code: progress.CodeStoreCleanupFailed, Message: e.Error()})
 		}
+		return nil
 	}
 	return teardown, scratch, nil
 }
