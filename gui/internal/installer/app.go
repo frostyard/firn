@@ -136,6 +136,8 @@ type app struct {
 	// leaving is set just before the app's own "Use the console installer"
 	// quits, the one kiosk exit that closes the window.
 	leaving bool
+	// The speech boot entry keeps passwords masked so Orca cannot read them aloud.
+	screenReaderBoot bool
 
 	themeMode   int // 0 follows the desktop, 1 light, 2 dark
 	showHelp    bool
@@ -345,6 +347,8 @@ func newApp(o Options) (*app, error) {
 		kiosk:   o.Kiosk,
 		rev:     ui.NewSignal(0),
 		tick:    ui.NewSignal(0),
+
+		screenReaderBoot: os.Getenv("FIRN_SCREEN_READER") != "",
 	}
 	if warn != nil {
 		a.notices = append(a.notices, warn.Error())
@@ -980,6 +984,7 @@ func (a *app) view() {
 	frostui.Adapt()
 	ui.Watch(c.Theme, func(t, _ *ui.Theme) { a.t = t })
 	a.errs = a.validate()
+	a.announceChanges(c)
 	a.shortcuts()
 	a.ticker()
 

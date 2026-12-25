@@ -432,7 +432,7 @@ func (a *app) securityPage() {
 // strength meter.
 func (a *app) secretPair(label string, secret, confirm *string, field, confirmField, help string) {
 	first, second := a.text(secret), a.text(confirm)
-	hidden := a.shows(func() bool { return !a.showSecret })
+	hidden := a.shows(func() bool { return a.screenReaderBoot || !a.showSecret })
 	grid(2).Style(s.GapX(14), s.GapY(4)).Children(func() {
 		ui.Field(label, func() {
 			ui.TextInput(first).Password(hidden).Label(label)
@@ -444,6 +444,9 @@ func (a *app) secretPair(label string, secret, confirm *string, field, confirmFi
 	strengthMeter(first)
 	ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 		frostui.Muted(help).Style(s.Grow(1), s.Shrink(1))
+		if a.screenReaderBoot {
+			return
+		}
 		a.follow(func() {
 			eye, word := iconEye, "Show"
 			if a.showSecret {

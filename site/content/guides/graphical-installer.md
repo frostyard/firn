@@ -52,6 +52,14 @@ An unavailable disk shows a “Can’t use” explanation on its card, including
 
 Rescanning disks never switches the chosen disk automatically. If the chosen disk disappears or becomes refused, the selection clears and a notice explains why.
 
+## Screen reader
+
+In the speech boot entry, typing echo is off so Orca does not speak typed characters aloud. The snosi launcher must start Orca with this preference; firn does not change Orca settings.
+
+The speech launcher must also set `FIRN_SCREEN_READER=1` when it starts `firn-gui`. Any nonempty value hides **Show passwords** and keeps the encryption passphrase, one-time MOK password, and account password masked so Orca cannot read them aloud. The confirmation fields still announce a mismatch without speaking either value. The variable is read at startup and is not forwarded through `pkexec`.
+
+When a screen reader is active, the wizard announces page changes, install steps and milestones, and how the installation ended. The disk confirmation dialog announces when the exact path you typed makes **Erase and install** available.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |
