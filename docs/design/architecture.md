@@ -237,14 +237,17 @@ scratch base into a mount point — all while staying on the
 Disk-backed hosts (the loop-device E2E) skip this redirect.
 
 The bootc-install step unwinds the storage binds even if installation fails
-or is canceled. Recursive unmount retries busy mounts for up to 30 seconds
-per tree without detaching them. Podman's background cleanup can still be
-writing its database after `podman run` exits; a lazy unmount would allow
-that writer to interfere with the later read-only remount. If any bind
-cannot be unmounted normally, Firn preserves the scratch tree and fails the
-step before retagging or finalizing, with best-effort holder and mount
-information from `/proc`. The same recursive unmount is used by retagging
-and target cleanup.
+or is canceled. Recursive unmount can start retries for up to 30 seconds per
+tree after the first busy result; this window never interrupts an unmount
+already flushing writes. Podman's background cleanup can still be writing
+its database after `podman run` exits; a lazy unmount would allow that
+writer to interfere with the later read-only remount. If any bind cannot
+be unmounted normally, Firn preserves the scratch tree and fails the step
+before retagging or finalizing, with best-effort holder and mount
+information from `/proc`. Target cleanup does not cover leftover binds
+outside the target tree; they must be unmounted normally or cleared by
+rebooting the live environment before retrying. The same recursive unmount
+is used by retagging and target cleanup.
 
 ### The A/B path
 

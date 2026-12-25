@@ -159,6 +159,11 @@ removed. -->
 - Progress events are the only user-visible output of pipeline code; new
   event types and stable codes change `docs/specs/progress-protocol.md`
   in the same commit (`internal/progress`).
+- In install recovery guidance, distinguish a holder exiting from the
+  mount being released. If failed teardown can leave a target-backed bind
+  mounted, tell users to unmount the remaining binds normally once the
+  holders exit, or reboot into the live installer before retrying. See
+  [Busy container store](site/content/reference/troubleshooting.md#busy-container-store).
 - User docs live in `site/content/` (ProperDocs + MaterialX, core ADR-0070);
   `make site` builds them strict. Update the affected site page in the same PR
   as a user-visible behavior change. Regenerate `site/requirements.txt` with

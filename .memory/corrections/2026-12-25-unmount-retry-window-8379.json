@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "recursive unmount retries",
+  "correction": "Bound when busy retries start, not the lifetime of an unmount that may still be flushing writes. Preserve the caller's cancellation policy.",
+  "evidence": "Review of d1fbd4ff: a stand-in unmount that succeeded after 33 seconds was killed after 30 seconds. The fake-runner regression test reproduced the failure for both an initial unmount and a retry.",
+  "promoted_to": "internal/disk/mount_holders_test.go"
+}

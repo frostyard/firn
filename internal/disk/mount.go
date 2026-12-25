@@ -152,37 +152,41 @@ func UnmountRecursive(ctx context.Context, r *runner.Runner, targetDir string) e
 }
 
 func unmountRecursive(ctx context.Context, r *runner.Runner, targetDir, procDir string) error {
-	waitCtx, cancel := context.WithTimeout(runner.WithCLocale(ctx), unmountWait)
-	defer cancel()
+	ctx = runner.WithCLocale(ctx)
 	wrap := func(err error) error { return fmt.Errorf("disk: umount -R %s: %w", targetDir, err) }
 	var busyErr error
-	for attempt := 0; attempt <= int(unmountWait/unmountPoll) && waitCtx.Err() == nil; attempt++ {
+	var retryUntil time.Time
+	for attempt := 0; attempt <= int(unmountWait/unmountPoll); attempt++ {
 		if attempt > 0 {
-			r.Sleep(unmountPoll)
-			if waitCtx.Err() != nil {
+			if remaining := time.Until(retryUntil); remaining > 0 {
+				r.Sleep(min(unmountPoll, remaining))
+			}
+			if !time.Now().Before(retryUntil) {
 				break
 			}
 		}
-		_, err := r.Run(waitCtx, "umount", "-R", targetDir)
+		if ctx.Err() != nil {
+			return wrap(ctx.Err())
+		}
+		// The retry window only governs starting another attempt. A real
+		// unmount can take longer while writing dirty data to a slow disk.
+		_, err := r.Run(ctx, "umount", "-R", targetDir)
 		if err == nil {
 			return nil
 		}
 		if ctx.Err() != nil {
 			return wrap(ctx.Err())
 		}
-		if waitCtx.Err() != nil && busyErr != nil {
-			break
-		}
 		if !mountBusy(err) {
-			return wrap(errors.Join(err, waitCtx.Err()))
+			return wrap(err)
+		}
+		if attempt == 0 {
+			retryUntil = time.Now().Add(unmountWait)
 		}
 		busyErr = err
 	}
 	if ctx.Err() != nil {
 		return wrap(ctx.Err())
-	}
-	if busyErr == nil {
-		return wrap(waitCtx.Err())
 	}
 	return fmt.Errorf("disk: umount -R %s: still busy after waiting for cleanup (%s): %w",
 		targetDir, mountDiagnostics(procDir, targetDir), busyErr)

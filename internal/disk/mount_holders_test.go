@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/frostyard/firn/internal/runner"
@@ -50,8 +51,8 @@ func TestUnmountRecursiveReportsBusyHolder(t *testing.T) {
 		if name != "umount" || len(args) != 2 || args[0] != "-R" || args[1] != target {
 			t.Fatalf("unexpected command: %s %v", name, args)
 		}
-		if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > 30*time.Second {
-			t.Fatalf("missing or excessive unmount deadline: %v", deadline)
+		if _, ok := ctx.Deadline(); ok {
+			t.Fatal("retry window must not impose a command deadline")
 		}
 		return nil, busy
 	}, nil).WithSleep(func(d time.Duration) {
@@ -74,6 +75,53 @@ func TestUnmountRecursiveReportsBusyHolder(t *testing.T) {
 	}
 	if attempts != 31 || sleeps != 30 {
 		t.Errorf("got %d attempts and %d sleeps, want 31 attempts and 30 sleeps", attempts, sleeps)
+	}
+}
+
+// Simulate a slow flush without a real disk or a 33-second test. Exercise
+// both an initial unmount and a retry that begins inside the busy window.
+func TestUnmountRecursiveLetsSlowCommandsFinish(t *testing.T) {
+	busy := errors.New("target is busy")
+	for _, tt := range []struct {
+		name      string
+		firstBusy bool
+		result    error
+	}{
+		{name: "slow initial success"},
+		{name: "slow retry success", firstBusy: true},
+		{name: "slow retry still busy", firstBusy: true, result: busy},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			proc := t.TempDir()
+			synctest.Test(t, func(t *testing.T) {
+				wantAttempts := 1
+				if tt.firstBusy {
+					wantAttempts++
+				}
+				var attempts int
+				r := runner.NewFake(func(ctx context.Context, _ string, _ ...string) ([]byte, error) {
+					attempts++
+					if attempts > wantAttempts {
+						t.Fatal("started another unmount after the retry window expired")
+					}
+					if tt.firstBusy && attempts == 1 {
+						return nil, busy
+					}
+					flush := time.NewTimer(unmountWait + 3*time.Second)
+					defer flush.Stop()
+					select {
+					case <-ctx.Done():
+						return nil, ctx.Err()
+					case <-flush.C:
+						return nil, tt.result
+					}
+				}, nil).WithSleep(time.Sleep)
+				err := unmountRecursive(context.Background(), r, "/mnt/target", proc)
+				if !errors.Is(err, tt.result) || attempts != wantAttempts {
+					t.Fatalf("got %v after %d attempts, want %v after %d", err, attempts, tt.result, wantAttempts)
+				}
+			})
+		})
 	}
 }
 
