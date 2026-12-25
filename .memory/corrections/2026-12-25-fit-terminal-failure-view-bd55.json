@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "console recovery instruction at 80x24",
+  "correction": "Budget the rendered failure frame for terminal height when reboot is required, preserving the heading, recovery instruction, and dismiss prompt ahead of overflowing diagnostics. Retain the full diagnostic for the CLI.",
+  "evidence": "Review of a8532cb7: Bubble Tea clipped the heading and reboot instruction when a busy store and LUKS close produced a long terminal error and warnings. The 80x24 rendered-view regression test reproduced the clipping.",
+  "promoted_to": "internal/tui/installview_test.go"
+}

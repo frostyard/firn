@@ -9,6 +9,10 @@ import "errors"
 // Protocol is the progress protocol version this package implements.
 const Protocol = 1
 
+// StoreUnmountRebootHint is the recovery instruction frontends show when
+// CodeStoreUnmountFailed has been emitted, even on a user-requested stop.
+const StoreUnmountRebootHint = "Reboot into the live installer before trying again."
+
 var (
 	ErrEmitterClosed   = errors.New("progress: emitter is closed")
 	ErrAfterTerminal   = errors.New("progress: event emitted after terminal event")

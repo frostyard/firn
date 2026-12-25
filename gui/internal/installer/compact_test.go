@@ -2,6 +2,7 @@ package installer
 
 import (
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
@@ -237,6 +238,30 @@ func TestSmallDisplayInstallActions(t *testing.T) {
 		t.Fatal("could not acknowledge the recovery key")
 	}
 	insideWindow(t, tt, "Stop installation")
+}
+
+func TestStoppedInstallShowsRebootAfterStoreUnmountFailure(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		a, _ := newTestApp(t, Options{Kiosk: true})
+		a.page, a.inst.phase = pageInstall, phaseRunning
+		a.inst.recipePath = a.session + "/recipe.toml"
+		a.inst.apply(progress.Start{Steps: []progress.Step{{Name: "bootc-install", Weight: 1}}})
+		a.inst.apply(progress.StepStart{Index: 0, Name: "bootc-install"})
+		a.cancelInstall = func() {}
+		a.cancel()
+		a.inst.apply(progress.Warning{Code: progress.CodeStoreUnmountFailed, Message: "umount /var/lib/containers: target is busy"})
+		a.inst.apply(progress.Error{Step: "bootc-install", Code: progress.CodeStepFailed,
+			Message: "context canceled\nreboot into the live installer before trying again: target is busy"})
+
+		tt := snapshotSized(t, a, os.Getenv("FIRN_GUI_SNAPSHOTS"), "stopped-store-busy-800x600", dark, 800, 600, nil)
+		t.Cleanup(tt.Close)
+		insideWindow(t, tt, "The installation was stopped")
+		insideWindow(t, tt, "Reboot into the live installer before trying again.")
+		insideWindow(t, tt, "Restart")
+		if tt.HasText("Back to review") || tt.HasText("Reproduce this install without the wizard:") {
+			t.Error("stopped install with a stuck store should not offer an in-session retry")
+		}
+	}
 }
 
 func insideWindow(t *testing.T, tt *ui.Tester, label string) ui.Rect {

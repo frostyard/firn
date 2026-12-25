@@ -28,6 +28,34 @@ func TestFailureMessageWrapsToTerminalWidth(t *testing.T) {
 	}
 }
 
+func TestBusyStoreFailureFits80x24(t *testing.T) {
+	const width, height = 80, 24
+	model, _ := newInstallModel(nil, nil).Update(tea.WindowSizeMsg{Width: width, Height: height})
+	m := model.(installModel)
+	store := "umount /var/lib/containers: still busy (podman, fd /storage/db.sql (deleted))"
+	mapper := "close firn-root: still in use; remaining mounts: " + strings.Repeat("/var/lib/containers /dev/mapper/firn-root; ", 12)
+	m, _ = apply(t, m, progress.Warning{Code: progress.CodeStoreUnmountFailed, Message: store})
+	m, _ = apply(t, m, progress.Warning{Code: progress.CodeCleanupFailed, Message: mapper})
+	msg := "reboot into the live installer before trying again: " + store + "\n" + mapper
+	m, _ = apply(t, m, progress.Error{Step: "bootc-install", Code: progress.CodeStepFailed, Message: msg})
+
+	view := m.View()
+	lines := strings.Split(view, "\n")
+	if len(lines) > height {
+		t.Errorf("failed view used %d rows; Bubble Tea drops rows from the top at %d", len(lines), height)
+	}
+	// Bubble Tea shows only the last height lines of an oversized frame.
+	visible := ansi.Strip(strings.Join(lines[max(0, len(lines)-height):], "\n"))
+	for _, want := range []string{"install failed", "Reboot into the live installer before trying again.", "press any key"} {
+		if !strings.Contains(visible, want) {
+			t.Errorf("80x24 failed view missing %q:\n%s", want, visible)
+		}
+	}
+	if m.result.ErrorMessage != msg {
+		t.Error("fitting the screen must not truncate the diagnostic returned to the CLI")
+	}
+}
+
 // apply pushes one pipeline event through Update and returns the
 // resulting model and command, as the running Program would.
 func apply(t *testing.T, m installModel, e progress.Event) (installModel, tea.Cmd) {
