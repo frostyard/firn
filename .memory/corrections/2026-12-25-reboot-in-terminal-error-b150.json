@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "failed-screen guidance after redirected store unmount failure",
+  "correction": "Put the live-installer reboot instruction in the terminal progress error, not just the troubleshooting docs or the activity log. Keep the holder diagnostic in the same error.",
+  "evidence": "VM proof on 7105b494 found that the failed screen offered a retry while /var/lib/containers stayed mounted. Retrying in that session repartitioned the target and then failed because /dev/sda2 was mounted. The fake-runner test now checks the terminal error message consumed by both frontends.",
+  "promoted_to": "internal/steps/bootc_storage_test.go"
+}

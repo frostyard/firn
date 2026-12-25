@@ -390,7 +390,10 @@ func redirectBootcStorageToDisk(ctx context.Context, env *pipeline.Env, ramPaths
 				errs = append(errs, e)
 			}
 		}
-		return errors.Join(errs...)
+		if err := errors.Join(errs...); err != nil {
+			return fmt.Errorf("reboot into the live installer before trying again: %w", err)
+		}
+		return nil
 	}
 	defer func() {
 		if err != nil {

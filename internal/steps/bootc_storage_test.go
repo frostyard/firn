@@ -110,8 +110,16 @@ func TestBootcStorageTeardownBeforeFinalize(t *testing.T) {
 				t.Errorf("override was not restored: %q", got)
 			}
 			if tt.alwaysBusy {
-				if err == nil || !strings.Contains(err.Error(), "still busy") || !strings.Contains(err.Error(), "db.sql (deleted)") {
-					t.Fatalf("busy holder not identified: %v", err)
+				// Both frontends display the terminal error, not just the
+				// store_umount_failed warning in the activity log.
+				failure, ok := terminal.(progress.Error)
+				if !ok || failure.Step != "bootc-install" {
+					t.Fatalf("expected terminal bootc-install error, got %#v", terminal)
+				}
+				for _, want := range []string{"reboot into the live installer before trying again", "still busy", "db.sql (deleted)"} {
+					if !strings.Contains(failure.Message, want) {
+						t.Errorf("terminal error missing %q: %s", want, failure.Message)
+					}
 				}
 				if _, err := os.Stat(base); err != nil {
 					t.Fatalf("scratch not preserved with a busy mount: %v", err)

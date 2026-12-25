@@ -52,7 +52,7 @@ TLS trust, registry authorization, missing manifests and cosign verdicts are not
 
 After the first busy result, Firn retries unmounting for up to 30 seconds per mount tree. An unmount already in progress can take longer to flush outstanding writes. If the store stays busy, the diagnostic lists visible holders and remaining mounts when available. An open file can appear as `(deleted)`.
 
-Restart the live installer by rebooting into it before retrying. Leftover binds can prevent the failed run from closing an encrypted target's LUKS mapper.
+The failed screen tells you to reboot into the live installer before trying again. Leftover binds can prevent the failed run from closing an encrypted target's LUKS mapper.
 
 ## Boot and GUI problems
 
