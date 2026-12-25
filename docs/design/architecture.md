@@ -409,10 +409,12 @@ pipeline in-process.
   validates it, then calls `steps.Assemble(l).Run` with a
   `progress.Channel` (`persist`, `realBackend.Install`). Abandoned sessions
   are removed on exit; a persisted one stays for the printed
-  `firn install --confirm <disk> <recipe>` until reboot. A failed install
-  offers "Back to review" unless the disk identity could not be verified:
-  then it offers "Choose disk again" to rescan and does not suggest a
-  headless command. The retry persists into a fresh session.
+  `firn install --confirm <disk> <recipe>` until reboot. After a failure,
+  the GUI offers "Back to review", or "Choose disk again" if the disk
+  identity could not be verified. In that case it omits the headless
+  command. After `store_umount_failed`, it offers neither an in-session
+  retry nor a headless command and asks the user to reboot into the live
+  installer before retrying. A retry from the GUI uses a fresh session.
 - **Disks.** Disk cards show path, size, transport, partition labels,
   serial and WWN (the TUI picker's identity fields), as do the review and
   the confirmation. Only the first scan chooses a disk by itself; a
@@ -453,12 +455,13 @@ pipeline in-process.
   (`app.forceQuit`). The end screen has no Close: it offers "Use the
   console installer", "Power off" (`backend.PowerOff`, `systemctl
   poweroff`) and "Restart". On failure it also offers "Back to review", or
-  "Choose disk again" if the disk identity could not be verified. Before
-  the install, the console installer is a button on the Welcome page and
-  in the rail, and a confirmation first when answers would be lost
-  (mid-wizard; nothing is on disk yet). Restart, power off and the console
-  installer follow the recovery-key rule: `app.exitHeld` refuses them while
-  an install runs or a recovery key awaits acknowledgement, as it now
+  "Choose disk again" if the disk identity could not be verified. After
+  `store_umount_failed`, there is no in-session retry; "Restart" is the
+  primary action. Before the install, the console installer is a button on
+  the Welcome page and in the rail, and a confirmation first when answers
+  would be lost (mid-wizard; nothing is on disk yet). Restart, power off and
+  the console installer follow the recovery-key rule: `app.exitHeld` refuses
+  them while an install runs or a recovery key awaits acknowledgement, as it
   refuses `app.reboot` outside kiosk mode too. Signals keep their rules:
   a signal during an install cancels it and quits once the pipeline has
   unwound, and over an unacknowledged key the first is refused and a second
