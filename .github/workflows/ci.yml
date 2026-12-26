@@ -49,6 +49,13 @@ jobs:
           install_args: golangci-lint node
           cache: true
 
+      # The LUKS integration tests exercise cryptsetup on a temporary file
+      # as the unprivileged runner, without creating any device mappings.
+      - name: Install cryptsetup for file-backed LUKS tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cryptsetup-bin
+
       # The root module's gate is the `ci-core` target (core ADR-0043/ADR-0022):
       # verify (the template gate, then tidy diff, gofmt, lint, vet, tests) plus
       # coverage, the race detector, and cross-arch builds. `make ci` is the
@@ -64,6 +71,7 @@ jobs:
         run: make ci-core BASE="$BASE"
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          FIRN_REQUIRE_CRYPTSETUP: "1"
 
   gui:
     name: Graphical installer gate

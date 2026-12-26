@@ -474,12 +474,12 @@ func TestAssembleRecipeSecretFiles(t *testing.T) {
 	cb := baseChoices(bootcEntry())
 	cb.filesystem = "btrfs"
 	cb.encryption = "luks-passphrase"
-	cb.passphrase = "s3cret"
+	cb.passphrase = "  disk passphrase  "
 	recb, err := assembleRecipe(cb, dir)
 	if err != nil {
 		t.Fatalf("assembleRecipe (bootc): %v", err)
 	}
-	checkSecret(recb.Security.PassphraseFile, "s3cret")
+	checkSecret(recb.Security.PassphraseFile, "  disk passphrase  ")
 }
 
 func TestAssembleRecipeSessionsDoNotOverwriteSecrets(t *testing.T) {
