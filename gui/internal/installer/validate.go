@@ -27,6 +27,9 @@ const (
 	fieldUEFI              = "gui.uefi"
 )
 
+// chooseDisk asks for the disk when none is chosen.
+const chooseDisk = "Choose the disk to install to."
+
 // fieldError is one problem with one field. required marks an empty field
 // that needs a value: the pages show those only after the user tries to
 // continue, while a value that is present but wrong shows at once.
@@ -77,7 +80,7 @@ func validateChoices(c choices, env recipe.Env, placeholder string, refused map[
 
 	switch {
 	case c.disk == "":
-		add(fieldDisk, "Choose the disk to install to.", true)
+		add(fieldDisk, chooseDisk, true)
 	case refused[c.disk] != "":
 		add(fieldDisk, "firn cannot install to "+c.disk+": "+refused[c.disk]+".", false)
 	}

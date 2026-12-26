@@ -101,6 +101,14 @@ type app struct {
 	attempted [pageCount]bool
 	c         choices
 	errs      fieldErrors
+	// refused is the last attempt to continue that a page refused (refuse).
+	refused refusal
+	// controls are the controls of the fields made so far, by field.
+	controls map[string]ui.Element
+	// focusWanted is the field to focus as its control is made, or "".
+	focusWanted string
+	// refusing is set while refuse moves the focus.
+	refusing bool
 
 	disks        []diskInfo
 	disksErr     string
@@ -345,8 +353,11 @@ func newApp(o Options) (*app, error) {
 		quit:    func() {},
 		quitApp: mygo.App.Quit,
 		kiosk:   o.Kiosk,
-		rev:     ui.NewSignal(0),
-		tick:    ui.NewSignal(0),
+
+		controls: map[string]ui.Element{},
+
+		rev:  ui.NewSignal(0),
+		tick: ui.NewSignal(0),
 
 		screenReaderBoot: os.Getenv("FIRN_SCREEN_READER") != "",
 	}
@@ -632,12 +643,14 @@ func (a *app) goTo(p page) {
 		a.prepareReview()
 	}
 	a.page = p
+	a.focusWanted = ""
 	if p > a.furthest {
 		a.furthest = p
 	}
 }
 
-// next advances when the page is complete, and otherwise shows its errors.
+// next advances when the page is complete, and otherwise shows its errors and
+// takes the user to the first (refuse).
 func (a *app) next() {
 	switch a.page {
 	case pageInstall:
@@ -647,7 +660,7 @@ func (a *app) next() {
 		return
 	}
 	if !a.pageValid(a.page) {
-		a.attempted[a.page] = true
+		a.refuse(a.page)
 		return
 	}
 	a.goTo(a.page + 1)
@@ -679,16 +692,26 @@ func (a *app) prepareReview() {
 func (a *app) openConfirm() {
 	for p := pageImage; p < pageReview; p++ {
 		if !a.pageValid(p) {
-			a.attempted[p] = true
 			a.goTo(p)
+			a.refuse(p)
 			return
 		}
 	}
-	if a.reviewed == nil || len(a.errs.onPage(pageReview)) > 0 {
+	if !a.pageValid(pageReview) {
+		a.refuse(pageReview)
+		return
+	}
+	if a.reviewed == nil {
+		a.sayRefused("Could not start the install: " + a.installErr)
 		return
 	}
 	// No confirmation while a scan runs: its result closes the dialog.
-	if _, ok := a.chosenDisk(); !ok || a.disksLoading {
+	if a.disksLoading {
+		a.sayRefused(scanRunning)
+		return
+	}
+	if _, ok := a.chosenDisk(); !ok {
+		a.sayRefused("Target disk: " + chooseDisk)
 		return
 	}
 	a.confirmText = ""

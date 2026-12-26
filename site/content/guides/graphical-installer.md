@@ -60,6 +60,8 @@ The launcher must also set `FIRN_SCREEN_READER=1` when it starts `firn-gui`. Any
 
 The confirmation field shows and announces **Passwords match.** (or **Passphrases match.**) when the entries become equal. If they still differ when you leave the confirmation field, it announces the mismatch again without speaking either value.
 
+If a page cannot continue, the focus moves to the first field that needs attention, and a screen reader says the field's name and what is wrong. It says so again each time you try to continue. Passwords are never spoken.
+
 When a screen reader is active, the wizard announces page changes, install steps and milestones, and how the installation ended. The disk confirmation dialog announces when the exact path you typed makes **Erase and install** available.
 
 ## Keyboard shortcuts
