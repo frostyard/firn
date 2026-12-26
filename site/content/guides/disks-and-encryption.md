@@ -8,17 +8,17 @@ firn installs onto a whole disk. It replaces the partition table and creates new
 
 ## Before you install
 
-!!! warning "Disk-in-use check in firn 0.13.3 and earlier"
+!!! warning "firn can miss disks that are in use"
 
-    In firn 0.13.3 and earlier, the check meant to refuse disks in use can miss mounted partitions and other active devices on the target disk. A passed [preflight](preflight.md) does not mean the target disk is safe to erase.
+    In firn 0.13.3 and earlier and in current development builds, the check meant to refuse disks in use can miss mounted partitions and other active devices on the target disk. A passed [preflight](preflight.md) does not mean the target disk is safe to erase.
 
     - Unplug disks you want to keep.
     - Boot from live installer media. Do not run firn from an installed system.
-    - Make sure nothing is using the target disk: unmount filesystems, turn off swap, close encrypted volumes, deactivate LVM volumes, and stop RAID arrays that use the disk.
+    - Run `lsblk` without options to see what is stacked on the target disk. Unmount filesystems and turn off swap on the target first, then release the remaining layers from the top down. For example, deactivate LVM volumes before closing the encrypted volume beneath them. If the disk is part of a RAID array, stop the array after releasing any layers that use it.
 
 ## Identify the target
 
-Read the picker or review page's disk identity, including serial, WWN, model, size and labels where available. Device names such as `/dev/sda` can change between boots.
+The disk picker may offer the installer USB stick itself. Check the target device path carefully against the disk's serial, WWN, model, size and labels where available. Device names such as `/dev/sda` can change between boots.
 
 A headless recipe can use `/dev/disk/by-id/…`. It must resolve to a whole disk, not a partition. firn resolves the canonical device before partitioning. Typed confirmation still matches the recipe path exactly, not the resolved path.
 
