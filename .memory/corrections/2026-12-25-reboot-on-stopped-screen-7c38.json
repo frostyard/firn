@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "graphical stopped-install recovery",
+  "correction": "Persist the store unmount warning through the stopped state. Keep the reboot instruction visible and do not offer an in-session retry when store teardown failed.",
+  "evidence": "Review of a8532cb7: the 800x600 stopped screen hid the terminal error and offered Back to review despite a busy store. The rendered stopped-screen regression test failed on the missing instruction.",
+  "promoted_to": "gui/internal/installer/compact_test.go"
+}

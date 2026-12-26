@@ -41,11 +41,18 @@ Start with the failing step, stable code and message. A preflight failure occurs
 | `install_in_progress` | Another real install holds the machine lock. No step ran in this attempt. Let the other install finish or cancel it through its own frontend. |
 | `recipe_v1_deprecated` | Migrate an accepted bootc-v1 recipe before the cutoff in the [recipe reference](recipe.md#bootc-v1-compatibility). |
 | `cleanup_failed` | Resource cleanup failed; the run is unsuccessful. Inspect the diagnostic before trying again. |
-| `store_cleanup_failed`, `store_umount_failed` | Cleanup or unmount of the redirected container store failed. Inspect the diagnostic and remaining resources. |
+| `store_cleanup_failed` | Firn could not remove the redirected container store's scratch directory after unmounting it. Inspect the diagnostic and remaining resources. |
+| `store_umount_failed` | Firn could not unmount the redirected container store and stops before finalization. Restart the live installer before retrying. See [Busy container store](#busy-container-store). |
 | `stream_truncated` | The producer ended without a terminal event. Treat the install as failed, not as user cancellation. |
 | `step_failed` | A step failed without a more specific stable code. Read its message and captured host-command error. |
 
 TLS trust, registry authorization, missing manifests and cosign verdicts are not automatically network failures. Keep their original diagnostic when reporting a problem. The [full protocol table](https://github.com/frostyard/firn/blob/main/docs/specs/progress-protocol.md#stable-codes) defines the precise distinctions.
+
+### Busy container store
+
+After the first busy result, Firn retries unmounting for up to 30 seconds per mount tree. An unmount already in progress can take longer to flush outstanding writes. If the store stays busy, the diagnostic lists visible holders and remaining mounts when available. An open file can appear as `(deleted)`.
+
+The outcome screen tells you to reboot into the live installer before trying again, even if you stopped the installation. Leftover binds can prevent the failed run from closing an encrypted target's LUKS mapper.
 
 ## Boot and GUI problems
 

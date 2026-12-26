@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "failed installer bind-mount recovery guidance",
+  "correction": "After holders exit, normally unmount the remaining target-backed binds or reboot into the live installer before retrying. Do not say that waiting alone clears a leftover mount.",
+  "evidence": "Review of d1fbd4ff: target cleanup does not cover /var/lib/containers; disk.RefusalReason still rejects the disk while that bind persists after Podman exits.",
+  "promoted_to": "AGENTS.md"
+}

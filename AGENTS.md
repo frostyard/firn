@@ -159,6 +159,11 @@ removed. -->
 - Progress events are the only user-visible output of pipeline code; new
   event types and stable codes change `docs/specs/progress-protocol.md`
   in the same commit (`internal/progress`).
+- After `store_umount_failed`, give one recovery instruction: restart the
+  live installer by rebooting into it before retrying. Do not suggest
+  unmounting the remaining binds and retrying; an encrypted target can
+  still have an open LUKS mapper. See
+  [Busy container store](site/content/reference/troubleshooting.md#busy-container-store).
 - User docs live in `site/content/` (ProperDocs + MaterialX, core ADR-0070);
   `make site` builds them strict. Update the affected site page in the same PR
   as a user-visible behavior change. Regenerate `site/requirements.txt` with

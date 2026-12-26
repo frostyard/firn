@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "recovery after store_umount_failed",
+  "correction": "Supersedes 2026-12-25-leftover-bind-recovery-07d9.json: give only one recovery instruction after store_umount_failed, to restart the live installer by rebooting into it before retrying.",
+  "evidence": "Review of 7105b494: a leftover bind can prevent pipeline cleanup from closing the LUKS mapper. Unmounting the bind later does not rerun that cleanup, so it is not a reliable recovery path for an encrypted install.",
+  "promoted_to": "AGENTS.md"
+}

@@ -92,6 +92,7 @@ type installModel struct {
 
 	bar         pbar.Model
 	width       int
+	height      int
 	steps       []progress.Step
 	totalWeight int
 	// currentIndex is -1 until the first StepStart.
@@ -102,6 +103,8 @@ type installModel struct {
 	// Deprecations must survive the rolling activity tail so they remain
 	// visible on the held completion/failure screen.
 	deprecations []tailLine
+	// Keep the reboot requirement even if the warning rolls out of the tail.
+	storeUnmountFailed bool
 
 	gated     bool // recovery-key screen is blocking the view
 	canceling bool // Ctrl+C seen; waiting for the pipeline to stop
@@ -117,6 +120,7 @@ func newInstallModel(events <-chan progress.Event, cancel context.CancelFunc) in
 		cancel:       cancel,
 		bar:          bar,
 		width:        80,
+		height:       24,
 		currentIndex: -1,
 	}
 }
@@ -126,7 +130,7 @@ func (m installModel) Init() tea.Cmd { return waitForEvent(m.events) }
 func (m installModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width = msg.Width
+		m.width, m.height = msg.Width, msg.Height
 		m.bar.Width = min(msg.Width-10, 60)
 		if m.bar.Width < 10 {
 			m.bar.Width = 10
@@ -211,6 +215,9 @@ func (m installModel) handleEvent(e progress.Event) (tea.Model, tea.Cmd) {
 		m.tail = pushTail(m.tail, line)
 		if e.Code == progress.CodeRecipeV1Deprecated {
 			m.deprecations = append(m.deprecations, line)
+		}
+		if e.Code == progress.CodeStoreUnmountFailed {
+			m.storeUnmountFailed = true
 		}
 
 	case progress.Summary:
@@ -353,6 +360,10 @@ func (m installModel) finalView() string {
 			b.WriteString(errStyle.Render("install failed"))
 			b.WriteString("\n\n")
 		}
+		if m.storeUnmountFailed {
+			b.WriteString(warnStyle.Render(ansi.Wrap(progress.StoreUnmountRebootHint, textWidth, "")))
+			b.WriteString("\n\n")
+		}
 		if m.result.FailedStep != "" {
 			b.WriteString(ansi.Wrap("step: "+m.result.FailedStep, textWidth, "/:.-"))
 			b.WriteString("\n")
@@ -389,13 +400,25 @@ func (m installModel) finalView() string {
 		}
 	}
 	b.WriteString("\n")
-	if m.result.Failed {
-		b.WriteString(dimStyle.Render(ansi.Wrap("press any key to return to the installer", textWidth, "")))
-	} else {
-		b.WriteString(dimStyle.Render(ansi.Wrap("press any key to exit", textWidth, "")))
+	prompt := "press any key to exit"
+	switch {
+	case m.result.Failed && m.storeUnmountFailed:
+		prompt = "press any key to dismiss"
+	case m.result.Failed:
+		prompt = "press any key to return to the installer"
 	}
-	b.WriteString("\n")
-	return b.String()
+	footer := dimStyle.Render(ansi.Wrap(prompt, textWidth, "")) + "\n"
+	view := b.String() + footer
+	if m.result.Failed && m.storeUnmountFailed {
+		// Bubble Tea clips oversized frames from the top. Keep the restart
+		// instruction, show what fits of the diagnostics, and reserve the
+		// footer. The CLI still receives the full error after dismissal.
+		lines := strings.Split(view, "\n")
+		if keep := m.height - strings.Count(footer, "\n") - 2; keep > 0 && len(lines) > m.height {
+			return strings.Join(lines[:keep], "\n") + "\n…\n" + footer
+		}
+	}
+	return view
 }
 
 func formatWarning(code, message string) string {

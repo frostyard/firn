@@ -25,6 +25,9 @@ func New() *Runner {
 	return &Runner{
 		exec: func(ctx context.Context, name string, args ...string) ([]byte, error) {
 			cmd := exec.CommandContext(ctx, name, args...)
+			if ctx.Value(cLocaleKey{}) != nil {
+				cmd.Env = append(cmd.Environ(), "LC_ALL=C")
+			}
 			if input, ok := Stdin(ctx); ok {
 				cmd.Stdin = strings.NewReader(input)
 			}
@@ -73,6 +76,14 @@ func (r *Runner) WithSleep(f func(d time.Duration)) *Runner {
 	c := *r
 	c.sleep = f
 	return &c
+}
+
+type cLocaleKey struct{}
+
+// WithCLocale makes command diagnostics locale-independent for callers that
+// must interpret stderr because the command has no specific exit code.
+func WithCLocale(ctx context.Context) context.Context {
+	return context.WithValue(ctx, cLocaleKey{}, true)
 }
 
 // stdinKey carries RunInput's input through the context so the exec

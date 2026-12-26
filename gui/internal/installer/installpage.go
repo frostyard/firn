@@ -191,6 +191,9 @@ func (a *app) outcome(tone frostui.Tone) {
 				case st.stoppedByUser():
 					headline("The installation was stopped")
 					frostui.Body("The disk will not boot until you install again.")
+					if st.storeUnmountFailed {
+						frostui.Body(progress.StoreUnmountRebootHint)
+					}
 				default:
 					ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
 						headline(failureTitle(st.errCode))
@@ -208,7 +211,7 @@ func (a *app) outcome(tone frostui.Tone) {
 		for _, item := range st.summary {
 			callout(frostui.Warning, summaryTitle(item.Code), item.Detail)
 		}
-		if st.recipePath != "" && st.errCode != progress.CodeDiskChoiceChanged {
+		if st.recipePath != "" && st.errCode != progress.CodeDiskChoiceChanged && !st.storeUnmountFailed {
 			ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {
 				frostui.Muted("Reproduce this install without the wizard:")
 				codeBlock(reproduceCommand(a.c.disk, st.recipePath))
@@ -253,8 +256,7 @@ func (a *app) installFooter() {
 
 // kioskFooter is the end screen's actions on installer media, where Close
 // does nothing: the console installer, power off and restart. The primary
-// action is Restart after a success, or retry after a failure ("Back to
-// review" or "Choose disk again").
+// action is Restart unless an in-session retry is available.
 func (a *app) kioskFooter() {
 	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Gap(10), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 		failed := a.inst.phase == phaseFailed
@@ -263,11 +265,14 @@ func (a *app) kioskFooter() {
 			a.retryButton()
 		}
 		frostui.LabeledButton(iconPower, "Power off", false).Tooltip("Power off (Ctrl+Shift+P)").OnClick(a.act(a.powerOff))
-		frostui.LabeledButton(iconRefresh, "Restart", !failed).Tooltip("Restart (Ctrl+Shift+R)").OnClick(a.act(a.reboot))
+		frostui.LabeledButton(iconRefresh, "Restart", !failed || a.inst.storeUnmountFailed).Tooltip("Restart (Ctrl+Shift+R)").OnClick(a.act(a.reboot))
 	})
 }
 
 func (a *app) retryButton() {
+	if a.inst.storeUnmountFailed {
+		return
+	}
 	label := "Back to review"
 	if a.inst.errCode == progress.CodeDiskChoiceChanged {
 		label = "Choose disk again"

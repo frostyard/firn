@@ -47,6 +47,9 @@ type installState struct {
 	started     time.Time
 	finished    time.Time
 	recipePath  string
+
+	// The reboot requirement must survive a user stop and activity log truncation.
+	storeUnmountFailed bool
 }
 
 // logLen is how many recent narration and warning lines the page keeps.
@@ -78,6 +81,9 @@ func (s *installState) apply(e progress.Event) {
 	case progress.Info:
 		s.addLog(logLine{text: ev.Message})
 	case progress.Warning:
+		if ev.Code == progress.CodeStoreUnmountFailed {
+			s.storeUnmountFailed = true
+		}
 		s.addLog(logLine{warning: true, code: ev.Code, text: warningText(ev.Code, ev.Message)})
 	case progress.Summary:
 		s.summary = append(s.summary, ev.Items...)
