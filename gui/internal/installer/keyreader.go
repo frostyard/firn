@@ -51,19 +51,19 @@ func keyPanelName(n int) string {
 }
 
 // keyReader shows the key in groups. Tab goes through the groups, and the
-// arrow keys through the groups (up, down) and the characters (left, right).
+// arrow keys through the groups (up, down) and the characters (left, right),
+// one character for each press, also from one group into the next.
 //
 // A group has the role of a group, not of a text: Orca reads the texts of 3
 // words or more in a dialog by itself as the dialog opens. A character's name is
-// shorter, so it can be a text, which Orca says without naming a role. Nothing
-// else may be in the panel: Orca would say that text instead of its name.
+// shorter, so it can be a text, which Orca says without naming a role.
 func (a *app) keyReader(groups []string) {
 	type stop struct {
 		el    ui.Element
 		group bool
 	}
 	var stops []stop
-	// move goes to the next stop in the direction, or to the next group.
+	// move goes to the next group in the direction, or to the next character.
 	move := func(by int, groups bool) {
 		at := 0
 		for i, st := range stops {
@@ -72,16 +72,14 @@ func (a *app) keyReader(groups []string) {
 			}
 		}
 		for i := at + by; i >= 0 && i < len(stops); i += by {
-			if !groups || stops[i].group {
+			if stops[i].group == groups {
 				stops[i].el.Focus(ui.FocusOptions{FocusVisible: true})
 				return
 			}
 		}
 	}
 
-	panel := grid(4).Style(s.GapX(10), s.GapY(8)).Unselectable().
-		Role(ui.RoleGroup).Label(keyPanelName(len(groups))).
-		Focusable().
+	keys := grid(4).Style(s.GapX(10), s.GapY(8)).Unselectable().
 		OnKey(func(k ui.KeyEvent) bool {
 			if k.Mods != 0 {
 				return false
@@ -100,13 +98,20 @@ func (a *app) keyReader(groups []string) {
 			}
 			return true
 		})
-	stops = append(stops, stop{panel, true})
-	panel.Children(func() {
+	var panel ui.Element
+	keys.Children(func() {
+		// The panel lies under the groups, and a group under its characters:
+		// neither holds them. As the focus enters a named group, Orca says the
+		// group again, and may leave out what the focus is on.
+		under := func(name string) ui.Element {
+			el := ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).Role(ui.RoleGroup).Label(name).Focusable()
+			stops = append(stops, stop{el, true})
+			return el
+		}
+		panel = under(keyPanelName(len(groups)))
 		for i, group := range groups {
-			row := ui.Row().Style(s.Justify(s.Center)).
-				Role(ui.RoleGroup).Label(keyGroupName(group, i, len(groups))).Focusable()
-			stops = append(stops, stop{row, true})
-			row.Children(func() {
+			ui.Row().Style(s.Justify(s.Center)).Children(func() {
+				under(keyGroupName(group, i, len(groups)))
 				for _, c := range group {
 					char := ui.Text(string(c)).Style(s.Font("monospace"), s.FontSize(frostui.TextSize(18)), s.FontWeight(600),
 						s.Padding(0, 0.25), s.FontFeatures("tnum")).
@@ -125,7 +130,7 @@ func (a *app) keyReader(groups []string) {
 		a.rev.Get()
 		return active.Get() && !a.closeDenied
 	}, func(_, _ bool) {
-		if panel.FocusWithin() {
+		if keys.FocusWithin() {
 			panel.Focus()
 		}
 	})

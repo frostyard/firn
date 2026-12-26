@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "MOK enrollment instructions",
+  "correction": "Word MokManager instructions conditionally. A successful mokutil --import does not prove that a request was staged.",
+  "evidence": "Review of 0b396254: with the key already enrolled, mokutil --import can succeed without a request, but the finish screen promised a MokManager prompt.",
+  "promoted_to": "gui/internal/installer/keyreader_test.go"
+}

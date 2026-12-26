@@ -115,17 +115,46 @@ func TestRecoveryKeyCanBeWrittenDownFromSpeech(t *testing.T) {
 	}
 	want(spelled(0))
 
-	// The characters, and on into the next group.
-	for _, name := range []string{"9", "f, foxtrot", "8", "6", "d, delta", "0", "8", "1", spelled(1), "8"} {
+	// One press, one character, also from one group into the next.
+	for _, name := range []string{"9", "f, foxtrot", "8", "6", "d, delta", "0", "8", "1", "8", "8", "4", "c, charlie"} {
 		tt.Key(0, ui.KeyRight)
 		want(name)
 	}
-	tt.Key(0, ui.KeyLeft)
+	for _, name := range []string{"4", "8", "8", "1", "8"} {
+		tt.Key(0, ui.KeyLeft)
+		want(name)
+	}
+	tt.Key(0, ui.KeyTab)
+	want(spelled(1))
+	tt.Key(0, ui.KeyRight)
+	want("8")
+	tt.Key(ui.Shift, ui.KeyTab)
 	want(spelled(1))
 	tt.Key(0, ui.KeyLeft)
 	want("1")
-	tt.Key(0, ui.KeyTab)
-	want(spelled(1))
+}
+
+// Orca says a named group again as the focus enters it, so the key's groups
+// and characters may not be inside one.
+func TestRecoveryKeyPartsAreNotInsideANamedGroup(t *testing.T) {
+	_, tt := keyDialog(t)
+	nodes := tt.Access().Nodes
+	parts := 0
+	for _, n := range nodes {
+		_, group := strings.CutPrefix(n.Label, "Group ")
+		if !group && (n.Role != ui.RoleText || len(strings.Split(n.Label, ",")[0]) != 1) {
+			continue
+		}
+		parts++
+		for p := n.Parent; p >= 0; p = nodes[p].Parent {
+			if nodes[p].Role == ui.RoleGroup && nodes[p].Label != "" {
+				t.Errorf("%q is inside %q", n.Label, nodes[p].Label)
+			}
+		}
+	}
+	if parts != 8+64 {
+		t.Errorf("found %d groups and characters, want 72", parts)
+	}
 }
 
 // The focus comes back to where it was when the window is active again, or
@@ -141,8 +170,22 @@ func TestRecoveryKeyIsNotReadAsTheFocusComesBack(t *testing.T) {
 	if got := focusedName(tt); got != keyPanelName(8) {
 		t.Errorf("back in the window, the focus reads %q", got)
 	}
+	for range 8 {
+		tt.Key(0, ui.KeyTab)
+	}
 	tt.Key(0, ui.KeyTab)
+	box := focusedName(tt)
+	for _, on := range []bool{false, true} {
+		tt.SetWindowActive(on)
+		tt.SetFocused(on)
+		tt.Frame()
+	}
+	if got := focusedName(tt); got != box || tellsKey(got) {
+		t.Errorf("left from %q, back on %q", box, got)
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
 	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyLeft)
 	a.inst.phase = phaseDone
 	a.act(a.onSignal)()
 	tt.Frame()
@@ -200,7 +243,8 @@ func TestRecoveryKeyDialogFits(t *testing.T) {
 
 // The finish screen's instructions for the first start are spoken too.
 func TestAnnounceFirstStartInstructions(t *testing.T) {
-	const mok = "MokManager will ask for your one-time password: choose Enroll MOK."
+	// Conditional: mokutil also succeeds when the key is enrolled already.
+	const mok = "If MokManager opens at startup, choose Enroll MOK and enter your one-time password. It does not open if the key is already enrolled."
 	for _, tc := range []struct {
 		encryption, mok string
 		secureBoot      bool
@@ -238,7 +282,7 @@ func TestConsoleInstallerWarnsThatSpeechStops(t *testing.T) {
 		want  string
 	}{
 		{"welcome", func(*app) {}, speech},
-		{"mid-wizard", func(a *app) { a.goTo(pageStorage) }, speech + " " + answersLost},
+		{"mid-wizard", func(a *app) { a.goTo(pageStorage) }, speech + " Nothing has been written to disk. Your answers will be lost."},
 		{"failed", func(a *app) { a.furthest = pageReview; setOutcome(a, "failed") }, speech},
 	} {
 		a := kioskApp(t)
@@ -260,6 +304,52 @@ func TestConsoleInstallerWarnsThatSpeechStops(t *testing.T) {
 		if !a.leaving {
 			t.Errorf("%s: did not leave", tc.where)
 		}
+		tt.Close()
+	}
+}
+
+// Back in the wizard after a failed install, nothing may say that the disk is
+// untouched once partitioning started.
+func TestDiskClaimAfterAFailedInstall(t *testing.T) {
+	const untouched, touched = "Nothing has been written to disk.", "An earlier install attempt may already have changed a disk."
+	for _, tc := range []struct{ step, want string }{
+		{"preflight-disk", untouched}, {"release-disk", untouched}, {"partition", touched}, {"bootc-install", touched},
+	} {
+		a := kioskApp(t)
+		completeAnswers(a)
+		a.furthest = pageReview
+		a.goTo(pageReview)
+		tt := ui.NewTester(a.view, 1120, 760)
+		fail := func(step string) {
+			a.page, a.inst.phase = pageInstall, phaseRunning
+			a.inst.apply(progress.Start{Steps: []progress.Step{{Name: step, Weight: 1}}})
+			a.inst.apply(progress.StepStart{Index: 0, Name: step})
+			a.inst.apply(progress.Error{Step: step, Code: progress.CodeStepFailed, Message: "failed"})
+			a.act(a.retry)()
+			tt.Frame()
+		}
+		check := func(when string) {
+			t.Helper()
+			if a.page != pageReview || !tt.HasText("Check your choices. "+tc.want) {
+				t.Errorf("%s, %s: the review lacks %q: %q", tc.step, when, tc.want, tt.Texts())
+			}
+			tt.Key(ui.Ctrl|ui.Shift, ui.KeyT)
+			if d, _ := tt.AccessByRole(ui.RoleAlertDialog, "Use the console installer?"); d.Description != tc.want+" Your answers will be lost." {
+				t.Errorf("%s, %s: the console dialog reads %q", tc.step, when, d.Description)
+			}
+			tt.Key(0, ui.KeyEscape)
+			a.askQuit = true
+			a.changed()
+			tt.Frame()
+			if d, _ := tt.AccessByRole(ui.RoleAlertDialog, "Quit the installer?"); d.Description != tc.want+" Your answers will be lost." {
+				t.Errorf("%s, %s: the quit dialog reads %q", tc.step, when, d.Description)
+			}
+			tt.Key(0, ui.KeyEscape)
+		}
+		fail(tc.step)
+		check("after the failure")
+		fail("preflight-disk") // a later attempt does not make it untouched
+		check("after a second failure")
 		tt.Close()
 	}
 }

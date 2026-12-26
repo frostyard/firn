@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "graphical installer disk claims",
+  "correction": "Say that nothing has been written to disk only if no install attempt in this run got past release-disk. Going back to the review resets the install state, so keep the fact outside it.",
+  "evidence": "Review of 0b396254: after a failure past partitioning and Back to review, the console installer dialog said that nothing had been written.",
+  "promoted_to": "gui/internal/installer/keyreader_test.go"
+}

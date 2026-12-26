@@ -50,6 +50,9 @@ type installState struct {
 
 	// The reboot requirement must survive a user stop and activity log truncation.
 	storeUnmountFailed bool
+
+	// diskTouched says that a step ran that may have changed the disk.
+	diskTouched bool
 }
 
 // logLen is how many recent narration and warning lines the page keeps.
@@ -67,6 +70,7 @@ func (s *installState) apply(e progress.Event) {
 		}
 	case progress.StepStart:
 		s.current = ev.Index
+		s.diskTouched = s.diskTouched || !strings.HasPrefix(ev.Name, "preflight-") && ev.Name != "release-disk"
 		s.stepFraction, s.stepBytes, s.stepTotal = 0, 0, 0
 	case progress.StepProgress:
 		if ev.Index == s.current {

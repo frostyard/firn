@@ -178,7 +178,8 @@ func (a *app) startupNotes() []string {
 		notes = append(notes, "The TPM unlocks the disk automatically at startup.")
 	}
 	if a.machine.env.SecureBoot && a.c.mok == "enroll" {
-		notes = append(notes, "MokManager will ask for your one-time password: choose Enroll MOK.")
+		// mokutil also succeeds without a request, when the key is enrolled.
+		notes = append(notes, "If MokManager opens at startup, choose Enroll MOK and enter your one-time password. It does not open if the key is already enrolled.")
 	}
 	return notes
 }
