@@ -1,8 +1,11 @@
 package recipe
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -311,4 +314,129 @@ func TestSecretFileModeBoundary(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestParseErrorsReportLocationWithoutTheValue(t *testing.T) {
+	const marker = "secretsentinel"
+	for _, src := range []string{
+		"[security]\npassphrase = " + marker,
+		"[security]\npassphrase = \"" + marker + "\\q\"",
+	} {
+		_, err := Parse([]byte(src))
+		if err == nil || !strings.Contains(err.Error(), "line 2") || !strings.Contains(err.Error(), `"security.passphrase"`) {
+			t.Fatalf("expected a parse error with the line and key, got %v", err)
+		}
+		if strings.Contains(err.Error(), marker) || strings.Contains(fmt.Sprintf("%+v", err), marker) || errors.Unwrap(err) != nil {
+			t.Fatal("parse error exposed the decoder error or its input")
+		}
+	}
+}
+
+func TestWrongTOMLTypeReportsLocationWithoutTheValue(t *testing.T) {
+	const marker = "secretsentinel"
+	for _, tc := range []struct{ src, location string }{
+		{`version = "` + marker + `"`, `line 1 (last key "version")`},
+		{"version = 2\n[target]\nbtrfs_subvolumes = " + strconv.Quote(marker), `line 3 (last key "target.btrfs_subvolumes")`},
+	} {
+		_, err := Parse([]byte(tc.src))
+		if err == nil || !strings.Contains(err.Error(), tc.location) {
+			t.Errorf("expected schema error with %s, got %v", tc.location, err)
+		}
+	}
+
+	// Even if the decoder puts the value after the location, only the
+	// location may survive in the public error.
+	err := safeDecodeError(errors.New(`toml: line 3 (last key "target.btrfs_subvolumes"): unexpected value ` + marker))
+	if strings.Contains(fmt.Sprintf("%+v", err), marker) || errors.Unwrap(err) != nil {
+		t.Fatal("schema error exposed the decoder error or its input")
+	}
+}
+
+func TestEmptySecretFilesAreRejected(t *testing.T) {
+	for _, content := range []string{"", "\n", "\r\n", "\n\r\n\n\r"} {
+		t.Run(fmt.Sprintf("file_%q", content), func(t *testing.T) {
+			path := writeSecret(t, "empty", content)
+			src := validBootcWithUser(t)
+			src = swapLine(src, "encryption = ", "encryption = \"luks-passphrase\"\npassphrase_file = "+strconv.Quote(path))
+			src = swapLine(src, "password_file = ", "password_file = "+strconv.Quote(path))
+			issues := Validate(mustParse(t, src), fullEnv)
+			for _, field := range []string{"security.passphrase_file", "system.user.password_file"} {
+				if !hasIssue(issues, field, CodeSecretFile) {
+					t.Errorf("expected %s rejection before installation, got %v", field, issues)
+				}
+			}
+		})
+	}
+}
+
+func TestMOKPasswordFileRejectsUnrepresentableInput(t *testing.T) {
+	for _, password := range []string{"pässwörd", "abc\t123", "abc\x00123"} {
+		path := writeSecret(t, "mok", password+"\r\n")
+		src := swapLine(validBootcWithUser(t), "mok_password_file = ", "mok_password_file = "+strconv.Quote(path))
+		issues := Validate(mustParse(t, src), fullEnv)
+		if !hasIssue(issues, "security.mok_password_file", CodeSecretFile) {
+			t.Fatalf("expected MOK password file rejection, got %v", issues)
+		}
+		for _, issue := range issues {
+			if strings.Contains(issue.Error(), password) {
+				t.Fatal("MOK password appeared in a validation error")
+			}
+		}
+	}
+}
+
+func TestMOKPasswordFileLengthLimit(t *testing.T) {
+	base := validBootcWithUser(t)
+	for _, n := range []int{256, 257} {
+		path := writeSecret(t, "mok", strings.Repeat("x", n)+"\r\n")
+		src := swapLine(base, "mok_password_file = ", "mok_password_file = "+strconv.Quote(path))
+		issues := Validate(mustParse(t, src), fullEnv)
+		if hasIssue(issues, "security.mok_password_file", CodeSecretFile) != (n > 256) {
+			t.Errorf("MOK password length %d: unexpected validation result %v", n, issues)
+		}
+	}
+}
+
+func TestReservedUsernamesRejectedWithoutImage(t *testing.T) {
+	base := validBootcWithUser(t)
+	for _, name := range []string{"root", "bin", "games", "sudo", "users"} {
+		src := swapLine(base, "name = ", "name = "+strconv.Quote(name))
+		if issues := Validate(mustParse(t, src), fullEnv); !hasIssue(issues, "system.user.name", CodeUsername) {
+			t.Errorf("reserved name %s passed recipe validation: %v", name, issues)
+		}
+	}
+}
+
+func TestKeyboardAcceptsCaseButNotShellSyntax(t *testing.T) {
+	for _, spec := range []string{"de:T3", "ua:macOS:azonaRF2300", "us::a4techKB21", "us:$(id)", "us:`id`", "us:\"bad\"", "us:foo\nbar", "us:foo,bar"} {
+		wantErr := strings.ContainsAny(spec, "$`\"\n,")
+		src := swapLine(validBootc(), "hostname = ", "hostname = \"frost01\"\nkeyboard = "+strconv.Quote(spec))
+		issues := Validate(mustParse(t, src), fullEnv)
+		if hasIssue(issues, "system.keyboard", CodeKeyboard) != wantErr {
+			t.Errorf("keyboard %q: want validation error=%t, got %v", spec, wantErr, issues)
+		}
+	}
+}
+
+func TestTimezoneMustBeTZif(t *testing.T) {
+	// Real zoneinfo installed by Debian tzdata, including the UTC alias.
+	for _, tc := range []struct {
+		zone string
+		bad  bool
+	}{{"UTC", false}, {"Europe/Berlin", false}, {"Europe", true}, {"leapseconds", true}} {
+		src := swapLine(validBootc(), "hostname = ", "hostname = \"frost01\"\ntimezone = "+strconv.Quote(tc.zone))
+		issues := Validate(mustParse(t, src), fullEnv)
+		if hasIssue(issues, "system.timezone", CodeTimezone) != tc.bad {
+			t.Errorf("timezone %q: want validation error=%t, got %v", tc.zone, tc.bad, issues)
+		}
+	}
+}
+
+func hasIssue(issues []Issue, field, code string) bool {
+	for _, issue := range issues {
+		if issue.Field == field && issue.Code == code {
+			return true
+		}
+	}
+	return false
 }

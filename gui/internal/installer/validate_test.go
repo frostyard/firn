@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/frostyard/firn/internal/recipe"
@@ -8,7 +9,7 @@ import (
 
 func placeholder(t *testing.T) string {
 	t.Helper()
-	p, err := writeSecretFile(t.TempDir(), "ph", "")
+	p, err := writeSecretFile(t.TempDir(), "ph", "placeholder")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,5 +95,14 @@ func TestTPMModesNeedATPM(t *testing.T) {
 func TestSentence(t *testing.T) {
 	if got := sentence("must be RFC 1123 host label(s), max 253 chars"); got != "Must be RFC 1123 host label(s), max 253 chars." {
 		t.Errorf("sentence = %q", got)
+	}
+}
+
+func TestMOKPasswordRequiresASCIIOnItsField(t *testing.T) {
+	c := completeChoices(t)
+	c.mok, c.mokPassword, c.mokConfirm = "enroll", "pässwörd", "pässwörd"
+	errs := validateChoices(c, recipe.Env{SecureBoot: true}, placeholder(t), nil)
+	if e := errs[fieldMokPassword]; e.required || !strings.Contains(e.msg, "ASCII") || strings.Contains(e.msg, c.mokPassword) {
+		t.Fatal("expected a non-secret ASCII error on the MOK password field")
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/frostyard/firn/internal/luks"
 	"github.com/frostyard/firn/internal/pipeline"
 	"github.com/frostyard/firn/internal/progress"
+	"github.com/frostyard/firn/internal/recipe"
 	"github.com/frostyard/firn/internal/secureboot"
 	"github.com/frostyard/firn/internal/sysconfig"
 )
@@ -164,11 +165,11 @@ func resolvePassphrase(env *pipeline.Env) (string, error) {
 	switch s.Encryption {
 	case "luks-passphrase", "tpm2-luks-passphrase":
 		if s.PassphraseFile != "" {
-			data, err := os.ReadFile(s.PassphraseFile)
+			key, err := recipe.ReadSecretFile(s.PassphraseFile)
 			if err != nil {
 				return "", fmt.Errorf("reading passphrase_file: %w", err)
 			}
-			return strings.TrimRight(string(data), "\n"), nil
+			return key, nil
 		}
 		return s.Passphrase, nil
 	case "tpm2-luks":

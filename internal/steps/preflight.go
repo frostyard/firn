@@ -76,6 +76,11 @@ func preflightSteps(p *pipeline.Pipeline, r *recipe.Recipe) []pipeline.Step {
 					}
 					return err
 				}
+				if user := env.Recipe.System.User; user != nil {
+					if err := checkImageUsername(ctx, env.Runner, source.Ref, user.Name); err != nil {
+						return err
+					}
+				}
 				env.BootcSourceRef = source.Ref
 				if env.Recipe.Image.CosignPubKey != "" {
 					if err := env.Emit(progress.Info{Message: "bootc image signature verified at immutable digest"}); err != nil {

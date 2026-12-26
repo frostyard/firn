@@ -807,7 +807,7 @@ func (a *app) openSession() error {
 	if err != nil {
 		return fmt.Errorf("create installer session: %w", err)
 	}
-	placeholder, err := writeSecretFile(dir, ".placeholder", "")
+	placeholder, err := writeSecretFile(dir, ".placeholder", "placeholder")
 	if err != nil {
 		return errors.Join(err, os.RemoveAll(dir))
 	}

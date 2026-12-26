@@ -4,8 +4,10 @@
 package recipe
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"regexp"
 
 	"github.com/BurntSushi/toml"
 )
@@ -122,7 +124,7 @@ func Parse(data []byte) (*Loaded, error) {
 		Image   struct{ Family string }
 	}
 	if _, err := toml.Decode(string(data), &discriminator); err != nil {
-		return nil, fmt.Errorf("recipe: %w", err)
+		return nil, safeDecodeError(err)
 	}
 	if discriminator.Version == SchemaVersionV1Bootc && discriminator.Image.Family == "ab" {
 		return &Loaded{Recipe: Recipe{Version: discriminator.Version, Image: Image{Family: discriminator.Image.Family}}, legacyAB: true}, nil
@@ -130,10 +132,29 @@ func Parse(data []byte) (*Loaded, error) {
 	var r Recipe
 	meta, err := toml.Decode(string(data), &r)
 	if err != nil {
-		return nil, fmt.Errorf("recipe: %w", err)
+		return nil, safeDecodeError(err)
 	}
 	if undec := meta.Undecoded(); len(undec) > 0 {
 		return nil, fmt.Errorf("recipe: unknown field %q (fail-closed: unknown fields are errors)", undec[0].String())
 	}
 	return &Loaded{Recipe: r, meta: meta}, nil
+}
+
+// BurntSushi/toml v1.6.0 uses an unstructured prefix for schema errors
+// (MetaData.e). Match only the location, not the diagnostic after it.
+var decodeErrorLocation = regexp.MustCompile(`^toml: ((?:line [1-9][0-9]* )?\(last key "(?:[^"\\\r\n]|\\.)*"\)): `)
+
+// The decoder's messages and wrapped errors can include the input value or
+// the entire recipe. Return only the location, never the error or its detail.
+func safeDecodeError(err error) error {
+	if pe, ok := errors.AsType[toml.ParseError](err); ok {
+		if pe.LastKey != "" {
+			return fmt.Errorf("recipe: invalid TOML at line %d (last key %q)", pe.Position.Line, pe.LastKey)
+		}
+		return fmt.Errorf("recipe: invalid TOML at line %d", pe.Position.Line)
+	}
+	if m := decodeErrorLocation.FindStringSubmatch(err.Error()); m != nil {
+		return fmt.Errorf("recipe: TOML does not match the recipe schema at %s", m[1])
+	}
+	return errors.New("recipe: TOML does not match the recipe schema")
 }

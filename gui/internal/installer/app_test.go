@@ -3,6 +3,7 @@ package installer
 import (
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +53,7 @@ func TestKeyboardWalksTheWizard(t *testing.T) {
 	if a.page != pageImage {
 		t.Fatalf("Alt+7 jumped past the incomplete account page to %v", a.page)
 	}
-	a.c.setFullname("Ada Lovelace")
+	a.c.fullname, a.c.username = "Ada Lovelace", "ada"
 	a.c.password, a.c.passwordConfirm = "pw", "pw"
 	tt.Frame()
 	tt.Key(ui.Alt, ui.Key6)
@@ -248,6 +249,34 @@ func TestKeyGroups(t *testing.T) {
 	}
 }
 
+func TestRecoveryKeyDialogShowsEveryGroup(t *testing.T) {
+	// Independent of keyGroups: every group is distinct and the last must
+	// be shown in full, so the key can be typed back exactly as delivered.
+	groups := strings.Fields("01234567 89abcdef fedcba98 76543210 2468ace0 13579bdf 0f1e2d3c 4b5a6978")
+	a, _ := newTestApp(t, Options{})
+	a.page = pageInstall
+	a.inst.phase = phaseRunning
+	tt := ui.NewTester(a.view, 1120, 760)
+	t.Cleanup(tt.Close)
+	a.inst.apply(progress.RecoveryKey{Key: strings.Join(groups, "")})
+	a.changed()
+	tt.Frame()
+
+	texts := tt.Texts()
+	pos := slices.Index(texts, "Save your recovery key")
+	if pos < 0 {
+		t.Fatal("the recovery key dialog did not open")
+	}
+	texts = texts[pos+1:]
+	for i, group := range groups {
+		pos := slices.Index(texts, group)
+		if pos < 0 {
+			t.Fatalf("the recovery key dialog is missing group %d (%q) in order", i+1, group)
+		}
+		texts = texts[pos+1:]
+	}
+}
+
 // The recovery key is shown once: neither closing nor quitting may lose it
 // before the user acknowledges it, and it never reaches the clipboard.
 func TestRecoveryKeyHoldsTheWindow(t *testing.T) {
@@ -379,5 +408,18 @@ func TestDiskIdentityShowsSerialAndWWN(t *testing.T) {
 	tt.Frame()
 	if !a.confirmOpen || !tt.HasText("serial S5GXNF0R123456  ·  wwn eui.002538b111b2c3d4") {
 		t.Errorf("confirmation lacks serial and WWN: %q", tt.Texts())
+	}
+}
+
+func TestFullNameNeverSetsUsername(t *testing.T) {
+	a, _ := newTestApp(t, Options{})
+	ready(t, a)
+	a.goTo(pageAccount)
+	a.changed()
+	tt := ui.NewTester(a.view, 1120, 1300)
+	// The account page autofocuses the full name input.
+	tt.Type("Bin Li")
+	if a.c.fullname != "Bin Li" || a.c.username != "" {
+		t.Fatalf("full name %q or login field %q did not match typed and unfilled fields", a.c.fullname, a.c.username)
 	}
 }

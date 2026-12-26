@@ -13,6 +13,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/frostyard/firn/internal/recipe"
 )
 
 // localeConfContent is seed_var's exact single-line format.
@@ -41,8 +43,11 @@ func timezoneTarget(tz string) (string, error) {
 func keyboardFileContent(spec string) ([]byte, error) {
 	parts := strings.SplitN(spec, ":", 3)
 	layout := parts[0]
-	if layout == "" {
-		return nil, fmt.Errorf("invalid keyboard spec %q: empty layout", spec)
+	if spec == "" {
+		return nil, fmt.Errorf("invalid keyboard spec: empty layout")
+	}
+	if err := recipe.ValidateKeyboard(spec); err != nil {
+		return nil, err
 	}
 	var variant, model string
 	if len(parts) > 1 {

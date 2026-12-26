@@ -76,7 +76,7 @@ encryption = "tpm2-luks-passphrase"
 passphrase_file = "/run/firn/my-passphrase"
 ```
 
-This is a section fragment, not a complete recipe. Create the file securely before validation; do not put the secret in an example command or shell history. The wizards ask for confirmation and write a session-owned 0600 file rather than placing the passphrase inline in TOML.
+This is a section fragment, not a complete recipe. Create the file securely before validation; do not put the secret in an example command or shell history. Firn removes all trailing CR and LF characters, preserves spaces, and refuses a file with no passphrase left. The wizards ask for confirmation and write a session-owned 0600 file rather than placing the passphrase inline in TOML.
 
 ## Keep the recovery material
 

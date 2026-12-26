@@ -438,7 +438,7 @@ func (a *app) securityPage() {
 		ui.Show(func() bool { return mok.Get() == "enroll" }, func() {
 			frostui.RowDivider().Style(s.Margin(4, 0))
 			a.secretPair("One-time MOK password", &a.c.mokPassword, &a.c.mokConfirm,
-				fieldMokPassword, fieldMokConfirm, "Choose something simple: you type it once in MokManager at the next boot, with a US keyboard layout.")
+				fieldMokPassword, fieldMokConfirm, "Use printable ASCII only. You type it once in MokManager at the next boot, with a US keyboard layout.")
 		})
 	})
 }
@@ -557,14 +557,11 @@ func (a *app) accountPage() {
 		})
 		ui.Show(createUser, func() {
 			grid(2).Style(s.GapX(14), s.GapY(12)).Children(func() {
-				fullname := bind(a, func() string { return a.c.fullname }, a.c.setFullname)
+				fullname := a.text(&a.c.fullname)
 				ui.Field("Full name", func() {
 					ui.TextInput(fullname).Placeholder("Ada Lovelace").AutoFocus()
 				}).Description("Optional; shown on the sign-in screen.").Error(a.errOf("system.user.fullname"))
-				username := bind(a, func() string { return a.c.username }, func(v string) {
-					a.c.username = v
-					a.c.usernameAuto = false
-				})
+				username := a.text(&a.c.username)
 				ui.Field("Username", func() {
 					ui.TextInput(username).Placeholder("ada")
 				}).Description("Lowercase letters, digits, - and _.").Error(a.errOf("system.user.name"))

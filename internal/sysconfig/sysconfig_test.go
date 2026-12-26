@@ -319,8 +319,9 @@ func TestCreateUser_Composefs(t *testing.T) {
 	target := composefsTarget(t, "aaa")
 	deployRoot := filepath.Join(target, "state", "deploy", "aaa")
 
+	const password = "  a test password  "
 	passwordFile := filepath.Join(t.TempDir(), "password")
-	if err := os.WriteFile(passwordFile, []byte("hunter2\n"), 0o600); err != nil {
+	if err := os.WriteFile(passwordFile, []byte(password+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(deployRoot, "etc", "group"), "root:x:0:\nwheel:x:10:\n")
@@ -373,8 +374,10 @@ func TestCreateUser_Composefs(t *testing.T) {
 	if len(parts) != 4 {
 		t.Fatalf("malformed crypt hash %q", hash)
 	}
-	if got := sha512Crypt("hunter2", parts[2]); got != hash {
-		t.Errorf("hash does not verify against trimmed plaintext: got %q, sent %q", got, hash)
+	// The recipe supplies a plaintext password: the line terminator is not
+	// part of it, but the spaces on either end are.
+	if sha512Crypt(password, parts[2]) != hash {
+		t.Error("hash sent to chpasswd does not match the typed password (including its spaces)")
 	}
 }
 

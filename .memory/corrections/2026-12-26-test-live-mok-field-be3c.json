@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "terminal wizard MOK password validation",
+  "correction": "Drive the real security form with a non-ASCII password and check that it refuses to advance and displays the field error before review.",
+  "evidence": "Review of 84257a8 found that replacing field validation with a nonempty check passed the terminal wizard tests.",
+  "promoted_to": "internal/tui/wizard_test.go"
+}

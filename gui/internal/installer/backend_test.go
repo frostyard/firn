@@ -195,6 +195,11 @@ func TestTypedReleaseConfirmationReachesRealPipeline(t *testing.T) {
 						return fmt.Appendf(nil, `{"blockdevices":[{"path":"/dev/nvme0n1","type":"disk","children":[
 							{"path":"/dev/nvme0n1p1","type":"part","fstype":"swap","mountpoints":["[SWAP]"]},
 							{"path":"/dev/nvme0n1p2","type":"part","fstype":"swap","mountpoints":[%q]}]}]}`, secondSwap), nil
+					case "podman":
+						if len(args) == 4 && slices.Equal(args[:3], []string{"image", "mount", "--"}) {
+							return nil, errors.New("image not cached for the username check")
+						}
+						fallthrough
 					default:
 						commands = append(commands, name+" "+strings.Join(args, " "))
 						return nil, errors.New("stop before any writes")

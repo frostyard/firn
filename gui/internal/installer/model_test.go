@@ -22,7 +22,7 @@ func completeChoices(t *testing.T) choices {
 	c := defaultChoices(testEntry(), sessionDefaults{})
 	c.disk = "/dev/vda"
 	c.password, c.passwordConfirm = "pw", "pw"
-	c.setFullname("Zoë Ångström")
+	c.fullname, c.username = "Zoë Ångström", "zoe"
 	return c
 }
 
@@ -73,28 +73,6 @@ func TestGroupChoicesOfferOverrideGroups(t *testing.T) {
 	}
 }
 
-func TestDeriveUsername(t *testing.T) {
-	for in, want := range map[string]string{
-		"Zoë Ångström":    "zoe",
-		"Ada Lovelace":    "ada",
-		"  Grace  Hopper": "grace",
-		"42 Douglas":      "",
-		"O'Brien":         "obrien",
-		"":                "",
-	} {
-		if got := deriveUsername(in); got != want {
-			t.Errorf("deriveUsername(%q) = %q, want %q", in, got, want)
-		}
-	}
-	c := choices{}
-	c.setFullname("Ada Lovelace")
-	c.username, c.usernameAuto = "countess", false
-	c.setFullname("Ada King")
-	if c.username != "countess" {
-		t.Errorf("an edited username was replaced: %q", c.username)
-	}
-}
-
 func TestSanitizeHostname(t *testing.T) {
 	for in, want := range map[string]string{"snow": "snow", "Snow Field": "snow-field", "__": "snosi", "a.b": "a-b"} {
 		if got := sanitizeHostname(in); got != want {
@@ -107,14 +85,20 @@ func TestSanitizeHostname(t *testing.T) {
 // rule 5): every assembly of complete choices validates, with or without
 // Secure Boot.
 func TestAssembledRecipesValidate(t *testing.T) {
-	dir := t.TempDir()
+	const (
+		loginPassword  = " test login "
+		diskPassphrase = "  test disk "
+		mokPassword    = " test mok  "
+	)
 	for _, sb := range []bool{false, true} {
 		for _, enc := range []string{"none", "luks-passphrase", "tpm2-luks", "tpm2-luks-passphrase"} {
 			c := completeChoices(t)
 			c.encryption = enc
-			c.passphrase, c.passphraseConfirm = "secret", "secret"
-			c.mokPassword, c.mokConfirm = "mok", "mok"
+			c.password, c.passwordConfirm = loginPassword, loginPassword
+			c.passphrase, c.passphraseConfirm = diskPassphrase, diskPassphrase
+			c.mokPassword, c.mokConfirm = mokPassword, mokPassword
 			env := recipe.Env{SecureBoot: sb, TPM: true}
+			dir := t.TempDir()
 			reviewed, err := reviewBytes(c, sb, dir)
 			if err != nil {
 				t.Fatal(err)
@@ -123,18 +107,46 @@ func TestAssembledRecipesValidate(t *testing.T) {
 			if err != nil {
 				t.Fatalf("sb=%v enc=%s: %v", sb, enc, err)
 			}
-			written, _ := os.ReadFile(path)
-			if !bytes.Equal(written, reviewed) {
-				t.Errorf("persisted bytes differ from the reviewed ones")
+			written, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if strings.Contains(string(written), "secret") || strings.Contains(string(written), `"pw"`) {
-				t.Errorf("a secret was serialized inline:\n%s", written)
+			if !bytes.Equal(written, reviewed) {
+				t.Error("persisted bytes differ from the reviewed ones")
+			}
+			for _, secret := range []string{loginPassword, diskPassphrase, mokPassword} {
+				if strings.Contains(string(written), strings.TrimSpace(secret)) {
+					t.Error("a secret was serialized inline")
+				}
 			}
 			if l.Recipe.Security.Encryption != enc {
 				t.Errorf("encryption = %q, want %q", l.Recipe.Security.Encryption, enc)
 			}
 			if sb != (l.Recipe.Security.Mok == "enroll") {
 				t.Errorf("sb=%v: mok = %q", sb, l.Recipe.Security.Mok)
+			}
+
+			// Rule 5 gives each prompt its own recipe field. Check the files
+			// referenced by the loaded recipe, not just the expected names.
+			checkSecret := func(field, path, want string) {
+				t.Helper()
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatalf("sb=%v enc=%s: reading %s: %v", sb, enc, field, err)
+				}
+				if string(data) != want {
+					t.Errorf("sb=%v enc=%s: %s did not preserve the exact secret entered for that field", sb, enc, field)
+				}
+			}
+			if l.Recipe.System.User == nil {
+				t.Fatal("assembled recipe omitted the selected user")
+			}
+			checkSecret("password_file", l.Recipe.System.User.PasswordFile, loginPassword)
+			if enc == "luks-passphrase" || enc == "tpm2-luks-passphrase" {
+				checkSecret("passphrase_file", l.Recipe.Security.PassphraseFile, diskPassphrase)
+			}
+			if sb {
+				checkSecret("mok_password_file", l.Recipe.Security.MokPasswordFile, mokPassword)
 			}
 		}
 	}
