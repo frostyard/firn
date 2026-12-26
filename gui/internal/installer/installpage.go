@@ -180,7 +180,9 @@ func (a *app) startupNotes() []string {
 	if a.machine.env.SecureBoot && a.c.mok == "enroll" {
 		// Conditional: firn cannot tell whether the screen will appear, or what
 		// it offers. The steps are those of the Secure Boot guide.
-		notes = append(notes, "If a MOK management screen appears at startup, press a key within a few seconds. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot.")
+		// mokutil skips a key that is already in a pending request, which then
+		// keeps the password of the install that made it.
+		notes = append(notes, "If a MOK management screen appears at startup, press a key within a few seconds. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot. If the password is refused, try the one from an earlier install.")
 	}
 	return notes
 }
