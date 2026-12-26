@@ -249,7 +249,7 @@ func TestListRequiresTreeAndParsesCapturedLSBLK(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := runner.NewFake(func(_ context.Context, name string, args ...string) ([]byte, error) {
-		want := []string{"-b", "-J", "--tree", "-o", "PATH,TYPE,SIZE,VENDOR,MODEL,SERIAL,WWN,TRAN,FSTYPE,LABEL,MOUNTPOINTS"}
+		want := []string{"-b", "-J", "--tree", "-o", "PATH,TYPE,SIZE,VENDOR,MODEL,SERIAL,WWN,TRAN,FSTYPE,LABEL,UUID,MAJ:MIN,MOUNTPOINTS"}
 		if name != "lsblk" || !slices.Equal(args, want) {
 			t.Fatalf("command = %s %v, want lsblk %v", name, args, want)
 		}

@@ -134,7 +134,7 @@ func TestDiskPageRefusesBusyPartitionWithoutMountpoints(t *testing.T) {
 	}, nil)
 	w := &wizard{opts: WizardOpts{Runner: r}, theme: huh.ThemeBase16()}
 	w.runPage = func(_ context.Context, m *wizardPageModel) (tea.Model, error) {
-		pumpKeys(t, m, tea.WindowSizeMsg{Width: 120, Height: 24}, keyEnter)
+		pumpKeys(t, m, tea.WindowSizeMsg{Width: 120, Height: 24}, tea.KeyMsg{Type: tea.KeyUp}, keyEnter)
 		if m.form.State == huh.StateCompleted || !strings.Contains(m.View(), "/dev/vda1 is in use") {
 			t.Fatalf("wizard did not refuse the busy disk: %s", m.View())
 		}
@@ -146,5 +146,40 @@ func TestDiskPageRefusesBusyPartitionWithoutMountpoints(t *testing.T) {
 	}
 	if quit, err := w.diskPage(t.Context()); quit || err != nil || w.c.disk != "/dev/vdb" {
 		t.Fatalf("diskPage quit=%v, error=%v, choice=%q; want /dev/vdb", quit, err, w.c.disk)
+	}
+}
+
+func TestDiskPageCanExplicitlyChooseSwapDisk(t *testing.T) {
+	t.Cleanup(disk.SwapLoopBackingFS(fstest.MapFS{}))
+	t.Cleanup(disk.SwapOpenExclusive(func(string) (io.Closer, error) { return nil, syscall.EBUSY }))
+	r := runner.NewFake(func(_ context.Context, name string, _ ...string) ([]byte, error) {
+		switch name {
+		case "lsblk":
+			return []byte(`{"blockdevices":[{"path":"/dev/vda","type":"disk","children":[
+				{"path":"/dev/vda1","type":"part","fstype":"swap","mountpoints":["[SWAP]"]}]}]}`), nil
+		case "findmnt":
+			return []byte("overlay\n"), nil
+		default:
+			t.Fatalf("unexpected command %s", name)
+			return nil, nil
+		}
+	}, func(name string) (string, error) { return name, nil })
+	w := &wizard{opts: WizardOpts{Runner: r}, theme: huh.ThemeBase16()}
+	scans := 0
+	w.runPage = func(_ context.Context, m *wizardPageModel) (tea.Model, error) {
+		scans++
+		pumpKeys(t, m, tea.WindowSizeMsg{Width: 120, Height: 24})
+		if scans == 1 {
+			pumpKeys(t, m, keyEnter) // first Enter rescans, it doesn't pick the busy disk
+		} else {
+			pumpKeys(t, m, tea.KeyMsg{Type: tea.KeyDown}, keyEnter)
+		}
+		return m, nil
+	}
+	if quit, err := w.diskPage(t.Context()); quit || err != nil || w.c.disk != "/dev/vda" || scans != 2 {
+		t.Fatalf("diskPage quit=%v, error=%v, choice=%q, scans=%d", quit, err, w.c.disk, scans)
+	}
+	if !w.c.diskPlan.NeedsConsent() || !strings.Contains(w.c.diskPlan.Description(), "turn off swap on /dev/vda1") {
+		t.Fatal("release action was not retained for typed confirmation")
 	}
 }

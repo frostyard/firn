@@ -84,7 +84,18 @@ func (rt tuiRuntime) withDefaults() tuiRuntime {
 	return rt
 }
 
-func runTUIWithRuntime(parent context.Context, o tuiOptions, rt tuiRuntime) (retErr error) {
+var errRetryDisk = errors.New("retry disk release")
+
+func runTUIWithRuntime(parent context.Context, o tuiOptions, rt tuiRuntime) error {
+	for {
+		err := runTUIAttempt(parent, o, rt)
+		if !errors.Is(err, errRetryDisk) {
+			return err
+		}
+	}
+}
+
+func runTUIAttempt(parent context.Context, o tuiOptions, rt tuiRuntime) (retErr error) {
 	rt = rt.withDefaults()
 	if parent == nil {
 		parent = context.Background()
@@ -167,6 +178,7 @@ func runTUIWithRuntime(parent context.Context, o tuiOptions, rt tuiRuntime) (ret
 	keepSession = true
 	env.Recipe = &l.Recipe
 	env.SelectedDisk = &confirmed.Disk
+	env.ConfirmedRelease = confirmed.Release
 
 	// No typed --confirm on this path: the wizard's typed-confirmation
 	// page already made the user type the exact target disk path — the
@@ -174,6 +186,9 @@ func runTUIWithRuntime(parent context.Context, o tuiOptions, rt tuiRuntime) (ret
 	// runs (docs/design/architecture.md, Operational notes).
 
 	res, uiErr := rt.runInstall(ctx, env, l)
+	if res.RetryDisk && uiErr == nil && ctx.Err() == nil {
+		return errRetryDisk
+	}
 	return reportTUIResult(rt.stderr, res, uiErr, path, l.Recipe.Target.Disk)
 }
 
@@ -238,7 +253,7 @@ func reportTUIResult(stderr io.Writer, res tui.InstallResult, uiErr error, path,
 		runErr = fmt.Errorf("install failed [%s]: progress stream closed before a terminal event", progress.CodeStreamTruncated)
 	}
 	fmt.Fprintf(stderr, "firn: generated recipe saved at %s\n", path)
-	if res.ErrorCode != progress.CodeDiskChoiceChanged {
+	if res.ErrorCode != progress.CodeDiskChoiceChanged && res.ErrorCode != progress.CodeDiskReleaseBlocked {
 		fmt.Fprintf(stderr, "firn: reproduce headless with: firn install --confirm %s %s\n", disk, path)
 	}
 	fmt.Fprintln(stderr, "firn: recipe and secret files remain available until this installer environment reboots")

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # E2E: recipe-driven bootc install under UEFI Secure Boot (ADR-0014).
 #
-# Also exercises in-use disk refusal on the install guest's scratch disk.
+# Also exercises disk release/refusal on marked scratch disks in the guest.
 # Proves firn's secure-install schema-1: firn stages the ESP chain (shim ->
 # MOK-signed systemd-boot -> MokManager) and enrolls the MOK via mokutil, and
 # the result boots under ENFORCED Secure Boot.
@@ -102,6 +102,7 @@ fi
 echo "e2e: preparing installer-env overlay + blank target disk"
 qemu-img create -f qcow2 -F qcow2 -b "$cache/$base_img" "$work/installer.qcow2" 30G >/dev/null
 truncate -s 30G "$work/target.raw"
+truncate -s 1G "$work/peer.raw"
 ssh-keygen -t ed25519 -N "" -f "$work/id_e2e" -C firn-e2e >/dev/null
 
 # Uses a version-2 bootc recipe: v1 is deprecated, and rejected from
@@ -169,6 +170,8 @@ qemu-system-x86_64 \
   -device virtio-blk-pci,drive=installer,bootindex=1 \
   -drive file="$work/target.raw",format=raw,if=none,id=target \
   -device virtio-blk-pci,drive=target,serial=FIRN_E2E_TARGET \
+  -drive file="$work/peer.raw",format=raw,if=none,id=peer \
+  -device virtio-blk-pci,drive=peer,serial=FIRN_E2E_PEER \
   -drive file="$work/seed.iso",format=raw,if=none,id=seed,readonly=on \
   -device virtio-blk-pci,drive=seed \
   -nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$inst_port-:22" \
@@ -191,7 +194,7 @@ gscp "$work/firn" "$work/recipe.toml" "$work/id_e2e.pub" debian@127.0.0.1:/tmp/ 
 # password is created in the guest (0600) so it never crosses scp.
 echo "e2e: installing tool deps in the guest"
 gssh "sudo DEBIAN_FRONTEND=noninteractive sh -c 'apt-get update -q && apt-get install -y -q \
-  podman skopeo sbsigntool mokutil openssl btrfs-progs dosfstools e2fsprogs cryptsetup-bin parted fdisk kmod'" >/dev/null 2>&1 \
+  podman skopeo sbsigntool mokutil openssl btrfs-progs dosfstools e2fsprogs cryptsetup-bin parted fdisk kmod lvm2 mdadm'" >/dev/null 2>&1 \
   || { echo "e2e: FAIL — could not install guest tool deps" >&2; exit 1; }
 gssh "sudo cp /tmp/id_e2e.pub /root/id_e2e.pub && \
   sudo sh -c 'LC_ALL=C tr -dc A-Za-z0-9 </dev/urandom | head -c 16 > /run/firn-mok.pass; chmod 600 /run/firn-mok.pass'" \
@@ -204,31 +207,41 @@ if ! gssh 'sudo bash -s' >"$work/disk-safety.log" 2>&1 <<'GUEST_DISK_SAFETY'
 set -euo pipefail
 disk=/dev/vdb
 part=${disk}2
-if [[ $(lsblk -dn -o SERIAL "$disk") != FIRN_E2E_TARGET ]]; then
-  echo "e2e: refusing to write $disk: not the marked scratch target" >&2
+peer=/dev/vdc
+if [[ $(lsblk -dn -o SERIAL "$disk") != FIRN_E2E_TARGET ||
+      $(lsblk -dn -o SERIAL "$peer") != FIRN_E2E_PEER ]]; then
+  echo "e2e: refusing to write disks without the expected scratch serials" >&2
   exit 1
 fi
 modprobe loop
-sfdisk "$disk" <<'PARTITIONS'
+# Do not let Debian's default md udev rules reassemble our fixtures after
+# the test explicitly stops an array. Still allow manual --assemble below.
+printf '\nAUTO -all\n' >> /etc/mdadm/mdadm.conf
+reset_target() {
+  sfdisk --wipe=always --wipe-partitions=always "$disk" <<'PARTITIONS'
 label: gpt
 size=1GiB, type=uefi
 size=128MiB, type=linux
 PARTITIONS
-udevadm settle
+  udevadm settle
+}
+reset_target
 mkfs.ext4 -q "$part"
+flags=(--uefi on --secure-boot on --tpm off --json-progress)
+firn() { /tmp/firn install "${flags[@]}" "$@" /tmp/recipe.toml; }
 
 expect_refusal() {
   local case_name=$1 step=$2 reason=$3 table digest log
+  shift 3
   table=$(sfdisk --dump "$disk")
   digest=$(sha256sum <"$part")
   log=$(mktemp)
-  if /tmp/firn install --uefi on --secure-boot on --tpm off \
-      --confirm "$disk" --json-progress /tmp/recipe.toml >"$log" 2>&1; then
+  if firn --confirm "$disk" "$@" >"$log" 2>&1; then
     cat "$log"
     echo "e2e: $case_name was not refused" >&2
     exit 1
   fi
-  if ! grep -F "\"event\":\"error\",\"step\":\"$step\",\"code\":\"step_failed\"" "$log" | grep -F -- "$reason" >/dev/null; then
+  if ! grep -F "\"event\":\"error\",\"step\":\"$step\"" "$log" | grep -F -- "$reason" >/dev/null; then
     cat "$log"
     echo "e2e: $case_name did not fail at $step with $reason" >&2
     exit 1
@@ -264,6 +277,7 @@ check_loop_mount() (
     mount -o ro "$wrapped" "$mnt"
   fi
   expect_refusal "loop mount backed by $backing" preflight-disk "$backing is in use as the backing device for $wrapped"
+  expect_refusal "loop mount with release enabled" preflight-disk "manually unmounted and detached" --release-disk
 )
 check_loop_mount "$part"
 check_loop_mount "$disk"
@@ -273,6 +287,135 @@ udevadm settle
 # doesn't detect these openers, but the pre-write kernel reread must.
 ( exec 9<"$part"; expect_refusal 'partition reader' partition 'before partitioning: device or resource busy' )
 ( exec 9<>"$part"; expect_refusal 'partition read-write opener' partition 'before partitioning: device or resource busy' )
+( exec 9<>"$part"; expect_refusal 'partition opener with release enabled' partition 'before partitioning: device or resource busy' --release-disk )
+
+# Each successful release reaches a real sfdisk write, then stops before
+# mkfs/bootc so the matrix does not install or pull an image for every row.
+# The final install below uses the unmodified PATH and faces the real tools.
+shim=$(mktemp -d)
+cat >"$shim/mkfs.fat" <<'STOP_AFTER_PARTITION'
+#!/bin/sh
+echo 'e2e release proved: reached format after partition' >&2
+exit 77
+STOP_AFTER_PARTITION
+chmod +x "$shim/mkfs.fat"
+expect_release() {
+  local label=$1 before log
+  before=$(sfdisk --dump "$disk")
+  log=$(mktemp)
+  if PATH="$shim:$PATH" firn --confirm "$disk" --release-disk >"$log" 2>&1 ||
+     ! grep -F '"event":"error","step":"format-boot"' "$log" | grep -F 'e2e release proved' >/dev/null ||
+     [[ $(sfdisk --dump "$disk") == "$before" ]]; then
+    cat "$log"
+    echo "e2e: $label failed to release and partition" >&2
+    exit 1
+  fi
+  echo "e2e: ok $label released; real partition write reached"
+  rm -f "$log"
+}
+
+mnt=$(mktemp -d)
+mount -o ro "$part" "$mnt"
+expect_refusal 'mounted filesystem without opt-in' preflight-disk 'has a filesystem mounted at'
+before=$(sha256sum <"$disk")
+if firn --release-disk --confirm /dev/not-the-target; then
+  echo 'e2e: unconfirmed release was allowed' >&2; exit 1
+fi
+firn --release-disk --dry-run | grep -F 'will unmount' >/dev/null
+mountpoint -q "$mnt"
+[[ $(sha256sum <"$disk") == "$before" ]]
+expect_release 'mounted filesystem'
+! mountpoint -q "$mnt" || exit 1
+
+# Two mounts of the same filesystem: the deeper bind unmounts, but the
+# original stays busy because this shell holds its cwd. No lazy unmount,
+# process killing, partitioning or format is permitted after the failure.
+reset_target
+mkfs.ext4 -q "$part"
+mount -o ro "$part" "$mnt"
+bind=$(mktemp -d)/subdir
+mkdir "$bind"
+mount --bind "$mnt" "$bind"
+(cd "$mnt"; expect_refusal 'partial release (busy cwd)' release-disk 'could not unmount' --release-disk)
+! mountpoint -q "$bind" || exit 1
+mountpoint -q "$mnt"
+umount "$mnt"
+rmdir "$mnt" "$bind" "${bind%/*}"
+
+reset_target
+mkswap "$part"
+swapon "$part"
+expect_refusal 'swap without opt-in' preflight-disk 'used as swap'
+expect_release 'active swap'
+! grep -F "$part " /proc/swaps || exit 1
+
+reset_target
+printf 'throwaway-e2e-key' | cryptsetup luksFormat --batch-mode --key-file=- "$part"
+firn --dry-run >/dev/null # closed, ordinary LUKS does not require release
+printf 'throwaway-e2e-key' | cryptsetup open --key-file=- "$part" firn-old
+udevadm settle
+expect_refusal 'open LUKS without opt-in' preflight-disk 'in use'
+expect_release 'open unmounted LUKS'
+[[ ! -e /dev/mapper/firn-old ]]
+
+reset_target
+mkfs.ext4 -q -L SNOSI_INSTALLER_TEST "$part"
+udevadm settle
+expect_refusal 'installer-medium label' preflight-disk 'installer medium' --release-disk
+# The standard Debian guest lacks OpenZFS. Run this row on a ZFS-capable
+# guest in qualification; never import an unrelated pool to exercise it.
+if command -v zpool >/dev/null && [[ -c /dev/zfs ]]; then
+  reset_target
+  zpool create -f -m none firn_e2e_old "$part"
+  zpool export firn_e2e_old
+  udevadm settle
+  expect_refusal 'ZFS member' preflight-disk 'Export the pool' --release-disk
+  zpool labelclear -f "$part"
+else
+  echo 'e2e: ZFS member row requires a separate ZFS-capable guest'
+fi
+# Dry-run only: never attempt a real install to the guest's system disk.
+sed 's@disk = "/dev/vdb"@disk = "/dev/vda"@' /tmp/recipe.toml > /tmp/root-disk.toml
+if /tmp/firn install "${flags[@]}" --release-disk --dry-run /tmp/root-disk.toml >/tmp/root-disk.log ||
+   ! grep -F 'disk this system is running from' /tmp/root-disk.log; then
+  echo 'e2e: running system disk was not refused' >&2; exit 1
+fi
+
+reset_target
+wipefs -a "$part"
+pvcreate -ff -y "$part" "$peer"
+vgcreate firn_old "$part" "$peer"
+udevadm settle
+expect_refusal 'idle LVM member without opt-in' preflight-disk 'LVM physical volume'
+firn --dry-run --release-disk | grep -F 'Other disks affected: /dev/vdc' >/dev/null
+# The only LV is on the OTHER PV; firn must still discover the shared VG.
+lvcreate -L 32M -n old firn_old "$peer"
+mkfs.ext4 -q /dev/firn_old/old
+mnt=$(mktemp -d)
+mount -o ro /dev/firn_old/old "$mnt"
+udevadm settle
+peer_digest=$(sha256sum <"$peer")
+expect_release 'active LVM with LV on peer disk'
+! mountpoint -q "$mnt" || exit 1
+[[ ! -e /dev/firn_old/old && $(sha256sum <"$peer") == "$peer_digest" ]]
+rmdir "$mnt"
+wipefs -a "$peer"
+
+reset_target
+wipefs -a "$part"
+# The two devices are marked VM scratch media. No resync or data writes
+# to the peer during release: create clean, then reassemble read-only.
+mdadm --create /dev/md/firn-old --run --size=98304 --metadata=1.2 --level=1 --raid-devices=2 --assume-clean "$part" "$peer"
+mdadm --stop /dev/md/firn-old
+udevadm settle
+expect_refusal 'idle RAID member without opt-in' preflight-disk 'Linux RAID member signature'
+firn --dry-run --release-disk | grep -F 'Other disks affected: /dev/vdc' >/dev/null
+mdadm --assemble --run --readonly /dev/md/firn-old "$part" "$peer"
+udevadm settle
+peer_digest=$(sha256sum <"$peer")
+expect_release 'active RAID on two disks'
+[[ ! -e /dev/md/firn-old && $(sha256sum <"$peer") == "$peer_digest" ]]
+
 GUEST_DISK_SAFETY
 then
   cat "$work/disk-safety.log" >&2

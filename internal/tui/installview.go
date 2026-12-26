@@ -25,6 +25,7 @@ import (
 type InstallResult struct {
 	Done         bool
 	Failed       bool
+	RetryDisk    bool
 	FailedStep   string
 	ErrorCode    string
 	ErrorMessage string
@@ -145,6 +146,7 @@ func (m installModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// (observed live: a failed bootc install "blinked back to the
 		// first page", 2026-08-12). Any key dismisses it.
 		if m.finished && !m.gated {
+			m.result.RetryDisk = m.result.ErrorCode == progress.CodeDiskReleaseBlocked && msg.String() == "r"
 			return m, tea.Quit
 		}
 		if msg.Type == tea.KeyCtrlC {
@@ -404,6 +406,8 @@ func (m installModel) finalView() string {
 	switch {
 	case m.result.Failed && m.storeUnmountFailed:
 		prompt = "press any key to dismiss"
+	case m.result.ErrorCode == progress.CodeDiskReleaseBlocked:
+		prompt = "press r to Try again (rescan and confirm), or any other key to exit"
 	case m.result.Failed:
 		prompt = "press any key to return to the installer"
 	}

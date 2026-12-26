@@ -522,7 +522,7 @@ func (a *app) setDisks(disks []diskInfo, err error) {
 		return
 	}
 	for _, d := range disks {
-		if d.refused == "" {
+		if d.refused == "" && !d.plan.NeedsConsent() {
 			a.setDiskChoice(d.Selection())
 			return
 		}
@@ -703,10 +703,15 @@ func (a *app) startInstall() {
 	if a.installing() || a.cancelInstall != nil {
 		return // one install at a time: Enter and a click can land together
 	}
-	if _, ok := a.chosenDisk(); !ok || a.disksLoading {
+	d, ok := a.chosenDisk()
+	if !ok || a.disksLoading {
 		return
 	}
 	selected := a.diskChoice
+	var plan *disk.ReleasePlan
+	if d.plan.NeedsConsent() {
+		plan = &d.plan
+	}
 	path, l, err := persist(a.c, a.machine.env, a.session, a.reviewed)
 	if err != nil {
 		a.installErr = err.Error()
@@ -732,7 +737,7 @@ func (a *app) startInstall() {
 	go func() {
 		defer close(done)
 		defer func() { _ = ch.Close() }()
-		pipeErr = a.be.Install(ctx, l, selected, ch)
+		pipeErr = a.be.Install(ctx, l, selected, plan, ch)
 	}()
 	// The consumer keeps draining after the window is gone (posts are then
 	// dropped), so the pipeline never blocks on a full channel.
@@ -770,12 +775,18 @@ func (a *app) retry() {
 		a.installErr = err.Error()
 	}
 	diskChanged := a.inst.errCode == progress.CodeDiskChoiceChanged
+	releaseBlocked := a.inst.errCode == progress.CodeDiskReleaseBlocked
 	a.inst = newInstallState()
 	a.persisted = false
 	if diskChanged {
 		a.diskNotice = disk.ChoiceChangedMessage(a.c.disk)
 		a.setDiskChoice(disk.Selection{})
 		a.disks = nil // do not offer the stale scan for reselection
+		a.goTo(pageStorage)
+		a.rescan()
+		return
+	}
+	if releaseBlocked {
 		a.goTo(pageStorage)
 		a.rescan()
 		return
@@ -1372,7 +1383,7 @@ func (a *app) dialogs() {
 	ui.AlertDialog(a.flag(&a.askConsole), "Use the console installer?", lost,
 		ui.AlertButton{Label: "Keep going"},
 		ui.AlertButton{Label: "Use the console installer", OnClick: a.act(a.leaveForConsole)})
-	ui.AlertDialog(a.flag(&a.askCancel), "Stop the installation?", "The disk has already been changed and will not boot until you install again.",
+	ui.AlertDialog(a.flag(&a.askCancel), "Stop the installation?", "If partitioning has started, the disk may not boot. Storage that firn already closed will stay closed.",
 		ui.AlertButton{Label: "Keep installing"},
 		ui.AlertButton{Label: "Stop", OnClick: a.act(a.cancel)})
 	keyFirst := func() bool {

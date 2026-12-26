@@ -90,6 +90,20 @@ func runPartition(ctx context.Context, env *pipeline.Env) error {
 			return err
 		}
 	}
+	if env.ReleasePlan != nil {
+		// Verify the confirmed whole-disk identity even for an opt-in CLI
+		// run (including a by-id link which might since have changed).
+		beforeWrite = func() error {
+			dev, err := checkTargetIdentity(ctx, env)
+			if err != nil {
+				return err
+			}
+			if dev.Selection() != env.ReleaseTarget {
+				return pipeline.WithErrorCode(progress.CodeDiskChoiceChanged, errors.New(disk.ChoiceChangedMessage(env.Recipe.Target.Disk)))
+			}
+			return nil
+		}
+	}
 	var layout disk.Layout
 	if r.Target.Bootloader == "grub2" {
 		layout, err = disk.PartitionGrub2(ctx, env.Runner, diskDev, beforeWrite)
@@ -97,11 +111,38 @@ func runPartition(ctx context.Context, env *pipeline.Env) error {
 		layout, err = disk.PartitionSystemdBoot(ctx, env.Runner, diskDev, beforeWrite)
 	}
 	if err != nil {
-		return err
+		return diskReleaseError(err)
 	}
 	env.Layout = layout
 	env.RootDev = layout.Root
 	return nil
+}
+
+func runReleaseDisk(ctx context.Context, env *pipeline.Env) error {
+	if env.ReleasePlan == nil || !env.ReleasePlan.NeedsConsent() {
+		return nil
+	}
+	path := env.TargetDisk
+	refresh := func() (disk.ReleasePlan, error) {
+		dev, devices, err := targetInventory(ctx, env)
+		if err != nil {
+			return disk.ReleasePlan{}, err
+		}
+		if dev.Path != path || dev.Selection() != env.ReleaseTarget {
+			return disk.ReleasePlan{}, disk.ErrReleaseChanged
+		}
+		return disk.PlanRelease(ctx, env.Runner, devices, dev, disk.RootDevice(ctx, env.Runner))
+	}
+	return diskReleaseError(disk.Release(ctx, env.Runner, *env.ReleasePlan, refresh, func(msg string) error {
+		return env.Emit(progress.Info{Message: msg})
+	}))
+}
+
+func diskReleaseError(err error) error {
+	if errors.Is(err, disk.ErrReleaseChanged) || errors.Is(err, disk.ErrReleaseBlocked) {
+		return pipeline.WithErrorCode(progress.CodeDiskReleaseBlocked, err)
+	}
+	return err
 }
 
 func runFormatBoot(ctx context.Context, env *pipeline.Env) error {

@@ -54,6 +54,8 @@ type Device struct {
 	Transport   string   `json:"tran"`
 	Fstype      string   `json:"fstype"`
 	Label       string   `json:"label"`
+	UUID        string   `json:"uuid"`
+	Devno       string   `json:"maj:min"`
 	Mountpoints []string `json:"mountpoints"`
 	Children    []Device `json:"children"`
 }
@@ -88,7 +90,7 @@ type lsblkOutput struct {
 func List(ctx context.Context, r *runner.Runner) ([]Device, error) {
 	// Without NAME or --tree, lsblk JSON is flat and the filter below
 	// would silently throw away every partition and its holders.
-	out, err := r.Run(ctx, "lsblk", "-b", "-J", "--tree", "-o", "PATH,TYPE,SIZE,VENDOR,MODEL,SERIAL,WWN,TRAN,FSTYPE,LABEL,MOUNTPOINTS")
+	out, err := r.Run(ctx, "lsblk", "-b", "-J", "--tree", "-o", "PATH,TYPE,SIZE,VENDOR,MODEL,SERIAL,WWN,TRAN,FSTYPE,LABEL,UUID,MAJ:MIN,MOUNTPOINTS")
 	if err != nil {
 		return nil, fmt.Errorf("disk: %w", err)
 	}
@@ -208,8 +210,8 @@ func Find(devices []Device, path string) (Device, bool) {
 // it is acceptable. rootDev is the device backing the running system
 // ("" when the system runs from RAM, e.g. the installer ISO).
 func RefusalReason(dev Device, rootDev string) string {
-	if backsRoot(dev, rootDev) {
-		return "it is the disk this system is running from"
+	if reason := protectedReason(dev, rootDev); reason != "" {
+		return reason
 	}
 	switch mp := mountedAnywhere(dev); mp {
 	case "[SWAP]":
@@ -217,6 +219,24 @@ func RefusalReason(dev Device, rootDev string) string {
 	case "":
 	default:
 		return fmt.Sprintf("it has a filesystem mounted at %s; unmount everything on it first", mp)
+	}
+	if reason := memberReason(dev); reason != "" {
+		return reason
+	}
+	claim, err := claimIdle(dev)
+	if err == nil {
+		err = releaseClaim(claim, dev.Path)
+	}
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// protectedReason is shared by strict preflight and release planning.
+func protectedReason(dev Device, rootDev string) string {
+	if backsRoot(dev, rootDev) {
+		return "it is the disk this system is running from"
 	}
 	// Installer-medium label guard, ported from snosi-install's
 	// disk_is_installer_medium(): a relabeled/odd boot stick may not be
@@ -232,15 +252,8 @@ func RefusalReason(dev Device, rootDev string) string {
 	if label != "" {
 		return "it looks like the installer medium (label " + label + ")"
 	}
-	if reason := memberReason(dev); reason != "" {
-		return reason
-	}
-	claim, err := claimIdle(dev)
-	if err == nil {
-		err = releaseClaim(claim, dev.Path)
-	}
-	if err != nil {
-		return err.Error()
+	if !walk(dev, func(d Device) bool { return d.Fstype != "zfs_member" }) {
+		return "ZFS pool member; firn cannot safely release ZFS. Export the pool from a ZFS-capable system and, if you intend to erase it, clear the ZFS member label there before trying again"
 	}
 	return ""
 }
@@ -300,9 +313,9 @@ func memberReason(dev Device) string {
 	walk(dev, func(d Device) bool {
 		switch d.Fstype {
 		case "linux_raid_member":
-			reason = "it has a Linux RAID member signature (" + d.Path + ")"
+			reason = "it has a Linux RAID member signature (" + d.Path + "); stop any active array and use --release-disk only if you intend to erase this member"
 		case "LVM2_member":
-			reason = "it is an LVM physical volume (" + d.Path + ")"
+			reason = "it is an LVM physical volume (" + d.Path + "); deactivate its volume group and use --release-disk only if you intend to erase this member"
 		default:
 			return true
 		}

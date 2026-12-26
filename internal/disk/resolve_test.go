@@ -152,10 +152,10 @@ func TestResolveByIDTargets(t *testing.T) {
 
 			// sfdisk wrote the canonical device, and no command ever saw the
 			// by-id link.
-			if len(calls) < 3 || calls[2].name != "sfdisk" {
+			if len(calls) < 4 || calls[3].name != "sfdisk" {
 				t.Fatalf("expected sfdisk after the resolution and safety scans, got %+v", calls)
 			}
-			if got := calls[2].args; len(got) != 2 || got[0] != "--wipe=always" || got[1] != tc.wantDisk {
+			if got := calls[3].args; len(got) != 2 || got[0] != "--wipe=always" || got[1] != tc.wantDisk {
 				t.Errorf("sfdisk args = %v, want [--wipe=always %s]", got, tc.wantDisk)
 			}
 			for _, c := range calls {

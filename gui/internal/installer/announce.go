@@ -41,6 +41,35 @@ func (a *app) announceChanges(c *ui.Context) {
 		}
 	})
 
+	watchChange(a.live(func() string {
+		if !a.confirmOpen {
+			return ""
+		}
+		d, ok := a.chosenDisk()
+		if !ok || d.plan.Description() == "" {
+			return ""
+		}
+		return fmt.Sprintf("Everything on %s will be erased. %s Type the disk path to confirm.", d.Path, d.plan.Description())
+	}), func(text, _ string) {
+		if text != "" {
+			c.Announce(text)
+		}
+	})
+	watchChange(a.live(func() string {
+		if a.page != pageStorage {
+			return ""
+		}
+		d, _ := a.chosenDisk()
+		if d.plan.NeedsConsent() {
+			return d.plan.Description()
+		}
+		return ""
+	}), func(text, _ string) {
+		if text != "" {
+			c.Announce(text)
+		}
+	})
+
 	a.announceInstall(c)
 }
 
@@ -93,6 +122,21 @@ func (a *app) announceInstall(c *ui.Context) {
 		}
 		if now.stopping && !prev.stopping {
 			c.Announce("Stopping…")
+		}
+	})
+
+	watchChange(a.live(func() string {
+		if !a.installing() || len(a.inst.log) == 0 {
+			return ""
+		}
+		msg := a.inst.log[len(a.inst.log)-1].text
+		if strings.HasPrefix(msg, "Releasing storage: ") {
+			return msg
+		}
+		return ""
+	}), func(text, _ string) {
+		if text != "" {
+			c.Announce(text)
 		}
 	})
 

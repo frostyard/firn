@@ -124,3 +124,33 @@ func fdOnMount(info string, ids map[string]bool) bool {
 func withinMount(path, target string) bool {
 	return path == target || strings.HasPrefix(path, strings.TrimSuffix(target, "/")+"/")
 }
+
+// partitionHolders is best-effort: BLKRRPART does not identify the opener.
+// Read links only; never open a process's fd or signal the process.
+func partitionHolders(procDir string, dev Device) string {
+	var paths []string
+	walk(dev, func(d Device) bool {
+		paths = append(paths, d.Path)
+		return true
+	})
+	pids, _ := os.ReadDir(procDir)
+	const limit = 8
+	var holders []string
+	for _, pid := range pids {
+		if _, err := strconv.Atoi(pid.Name()); err != nil || !pid.IsDir() {
+			continue
+		}
+		proc := filepath.Join(procDir, pid.Name())
+		for _, path := range paths {
+			if ref := procMountRef(proc, path, nil); ref != "" {
+				comm, _ := os.ReadFile(filepath.Join(proc, "comm"))
+				holders = append(holders, fmt.Sprintf("%q (PID %s, %s)", strings.TrimSpace(string(comm)), pid.Name(), ref))
+				break
+			}
+		}
+		if len(holders) == limit {
+			break
+		}
+	}
+	return "visible block-device openers: " + listMountDetails(holders, limit)
+}

@@ -190,7 +190,7 @@ type changedDiskBackend struct {
 	selected disk.Selection
 }
 
-func (b *changedDiskBackend) Install(_ context.Context, _ *recipe.Loaded, selected disk.Selection, emit progress.Emitter) error {
+func (b *changedDiskBackend) Install(_ context.Context, _ *recipe.Loaded, selected disk.Selection, _ *disk.ReleasePlan, emit progress.Emitter) error {
 	b.selected = selected
 	return emit.Emit(progress.Error{Step: "partition", Code: progress.CodeDiskChoiceChanged, Message: disk.ChoiceChangedMessage(selected.Path)})
 }

@@ -3,6 +3,7 @@ package installer
 import (
 	"context"
 	"errors"
+	"github.com/egoist/mygo/ui"
 	"io"
 	"path/filepath"
 	"strings"
@@ -49,7 +50,7 @@ func TestRealBackendInstallStopsOnReplacedDisk(t *testing.T) {
 	if issues := recipe.Validate(l, b.machine.env); len(issues) != 0 {
 		t.Fatalf("invalid test recipe: %v", issues)
 	}
-	err := b.Install(t.Context(), l, selected, progress.EmitterFunc(func(e progress.Event) error {
+	err := b.Install(t.Context(), l, selected, nil, progress.EmitterFunc(func(e progress.Event) error {
 		if e, ok := e.(progress.Error); ok {
 			terminal = e
 		}
@@ -106,5 +107,55 @@ func TestRealDiskScanDoesNotPreselectBusyOrUnverifiedDisk(t *testing.T) {
 				t.Fatalf("preselected %q, want the verified idle disk /dev/vdb", a.c.disk)
 			}
 		})
+	}
+}
+
+func swapCandidate(t *testing.T) diskInfo {
+	t.Helper()
+	t.Cleanup(disk.SwapLoopBackingFS(fstest.MapFS{}))
+	t.Cleanup(disk.SwapOpenExclusive(func(string) (io.Closer, error) {
+		return nil, syscall.EBUSY // visible swap accounts for this kernel claim
+	}))
+	r := runner.NewFake(func(_ context.Context, name string, _ ...string) ([]byte, error) {
+		switch name {
+		case "lsblk":
+			return []byte(`{"blockdevices":[{"path":"/dev/nvme0n1","type":"disk","model":"VM Scratch SSD","size":128849018880,"children":[
+				{"path":"/dev/nvme0n1p1","type":"part","fstype":"swap","mountpoints":["[SWAP]"]}]}]}`), nil
+		case "findmnt":
+			return []byte("overlay\n"), nil
+		default:
+			t.Fatalf("scan or canceled confirmation invoked %s", name)
+			return nil, nil
+		}
+	}, func(name string) (string, error) { return name, nil })
+	b := realBackend{runner: r}
+	disks, err := b.Disks(t.Context())
+	if err != nil || len(disks) != 1 || disks[0].refused != "" || !disks[0].plan.NeedsConsent() {
+		t.Fatalf("Disks = %+v, %v; want a selectable release candidate", disks, err)
+	}
+	return disks[0]
+}
+
+func TestReleaseCandidateIsNotPreselectedAndIsSpokenAtConfirmation(t *testing.T) {
+	a, _, tt := reviewReady(t)
+	d := swapCandidate(t)
+	a.setDiskChoice(disk.Selection{})
+	a.disksScanned = false
+	a.setDisks([]diskInfo{d}, nil)
+	if a.c.disk != "" {
+		t.Fatalf("busy candidate was preselected: %s", a.c.disk)
+	}
+	a.setDiskChoice(d.Selection())
+	a.changed()
+	tt.UseScreenReader()
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	tt.Frame()
+	if !a.confirmOpen || !strings.Contains(strings.Join(tt.Announcements(), "\n"), "turn off swap on /dev/nvme0n1p1") {
+		t.Fatal("typed confirmation did not speak the release action")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.installing() || a.confirmOpen {
+		t.Fatal("cancel did not dismiss confirmation without installing")
 	}
 }

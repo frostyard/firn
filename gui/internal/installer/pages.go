@@ -292,7 +292,7 @@ func (a *app) scanKey() string {
 // changes any of it, the key changes. It includes the partition labels, which
 // the disk card lists.
 func diskKey(d diskInfo) string {
-	return fmt.Sprintf("%q %q %d %q %q %q %q %q", d.Path, d.title(), d.Size, d.Transport, d.Serial, d.WWN, d.refused, disk.Labels(d.Device))
+	return fmt.Sprintf("%q %q %d %q %q %q %q %q", d.Path, d.title(), d.Size, d.Transport, d.Serial, d.WWN, d.refused, append(disk.Labels(d.Device), d.plan.Description()))
 }
 
 // diskIdentity is the hardware identity the TUI's disk picker shows beside
@@ -342,6 +342,10 @@ func (a *app) diskCard(chosen *ui.Signal[disk.Selection], d diskInfo) {
 					tag(l, frostui.Neutral, false)
 				}
 			})
+		}
+		if d.refused == "" && d.plan.NeedsConsent() {
+			frostui.Toned("In use or a storage member", frostui.Warning)
+			frostui.Body(d.plan.Description())
 		}
 		if d.refused != "" {
 			ui.Row().Style(s.Gap(6), s.Padding(2, 0, 0), s.Align(s.Start)).Children(func() {

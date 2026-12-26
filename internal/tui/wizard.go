@@ -41,6 +41,7 @@ type WizardOpts struct {
 type WizardResult struct {
 	Reviewed []byte
 	Disk     disk.Selection
+	Release  *disk.ReleasePlan
 }
 
 // RunWizard walks the user through building and confirming a recipe. A nil
@@ -144,6 +145,7 @@ type wizardChoices struct {
 
 	disk          string
 	diskSelection disk.Selection
+	diskPlan      disk.ReleasePlan
 
 	// bootc filesystem choices.
 	filesystem      string
@@ -214,7 +216,11 @@ func (w *wizard) run(ctx context.Context) (*WizardResult, error) {
 			var reviewed []byte
 			startOver, reviewed, err = w.reviewLoop(ctx)
 			if err == nil && reviewed != nil {
-				return &WizardResult{Reviewed: reviewed, Disk: w.c.diskSelection}, nil
+				choice := &WizardResult{Reviewed: reviewed, Disk: w.c.diskSelection}
+				if w.c.diskPlan.NeedsConsent() {
+					choice.Release = &w.c.diskPlan
+				}
+				return choice, nil
 			}
 			if err == nil && !startOver {
 				return nil, nil

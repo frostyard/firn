@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -199,7 +200,19 @@ func partition(ctx context.Context, r *runner.Runner, disk, script string, befor
 			// An ordinary (non-exclusive) open of a partition can escape
 			// O_EXCL but still pin the kernel's old partition layout.
 			if err := rereadPartitionTable(claim); err != nil {
-				return fmt.Errorf("disk: could not re-read the partition table on %s before partitioning: %w", disk, err)
+				if errors.Is(err, syscall.EBUSY) && ctx.Err() == nil {
+					r.Sleep(150 * time.Millisecond)
+					err = rereadPartitionTable(claim)
+				}
+				if err != nil {
+					if errors.Is(err, syscall.EBUSY) {
+						return fmt.Errorf("disk: could not re-read the partition table on %s before partitioning: %w; %s", disk, err, partitionHolders("/proc", dev))
+					}
+					return fmt.Errorf("disk: could not re-read the partition table on %s before partitioning: %w", disk, err)
+				}
+			}
+			if err := ctx.Err(); err != nil {
+				return err
 			}
 			if !force {
 				// Let the ordinary sfdisk open and re-read the table itself.
@@ -223,8 +236,12 @@ func partition(ctx context.Context, r *runner.Runner, disk, script string, befor
 	}
 
 	forced := false
+	_, _ = r.Run(ctx, "udevadm", "settle", "--timeout=5")
 	started, err := writeTable(false)
 	if !started {
+		if errors.Is(err, syscall.EBUSY) || errors.Is(err, ErrLoopBacking) {
+			return errors.Join(ErrReleaseBlocked, err)
+		}
 		return err
 	}
 	if err != nil {

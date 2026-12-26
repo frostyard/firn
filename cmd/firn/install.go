@@ -48,6 +48,7 @@ func newInstallCmd() *cobra.Command {
 		probes       probeFlags
 		confirm      string
 		jsonProgress bool
+		releaseDisk  bool
 	)
 	cmd := &cobra.Command{
 		Use:   "install [recipe.toml]",
@@ -57,6 +58,9 @@ func newInstallCmd() *cobra.Command {
 			// clix owns --dry-run (-n) on the whole command tree, so
 			// install reads clix.DryRun and never defines its own flag.
 			dryRun := clix.DryRun
+			if releaseDisk && len(args) != 1 {
+				return fmt.Errorf("--release-disk requires a recipe path; the wizard shows the release plan at confirmation")
+			}
 			if err := validateInstallMode(len(args) == 1, dryRun, confirm, jsonProgress); err != nil {
 				return err
 			}
@@ -71,6 +75,7 @@ func newInstallCmd() *cobra.Command {
 				Machine:       recipe.Env{ZoneinfoDir: "/usr/share/zoneinfo", Now: clock},
 				Runner:        runner.New(),
 				Version:       Version,
+				AllowRelease:  releaseDisk,
 				RegistryProbe: bootcimg.HTTPRegistryProbe,
 			}
 			var err error
@@ -125,6 +130,7 @@ func newInstallCmd() *cobra.Command {
 	cmd.Annotations = map[string]string{"firn:allow-inherited-dry-run": "true"}
 	probes.register(cmd, true)
 	cmd.Flags().StringVar(&confirm, "confirm", "", "typed confirmation: must equal the recipe's target disk path")
+	cmd.Flags().BoolVar(&releaseDisk, "release-disk", false, "allow firn to release the target storage and any shared LVM/RAID it uses; preview with --dry-run")
 	cmd.Flags().BoolVar(&jsonProgress, "json-progress", false, "emit NDJSON progress events on stdout (requires recipe path)")
 	return cmd
 }

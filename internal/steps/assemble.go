@@ -28,6 +28,7 @@ func bootcSteps(r *recipe.Recipe) []pipeline.Step {
 		bootcTools = append(bootcTools, "cosign")
 	}
 	steps := []pipeline.Step{
+		{Name: "release-disk", Weight: 1, Destructive: true, Run: runReleaseDisk},
 		{Name: "partition", Weight: 5, Destructive: true,
 			Tools: []string{"sfdisk", "wipefs", "udevadm"}, Run: runPartition},
 		{Name: "format-boot", Weight: 3, Destructive: true,

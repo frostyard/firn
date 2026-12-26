@@ -14,7 +14,7 @@ firn installs onto a whole disk. It replaces the partition table and creates new
 
     - Unplug disks you want to keep.
     - Boot from live installer media. Do not run firn from an installed system.
-    - Run `lsblk` without options to see what is stacked on the target disk. Unmount filesystems and turn off swap on the target first, then release the remaining layers from the top down. For example, deactivate LVM volumes before closing the encrypted volume beneath them. If the disk is part of a RAID array, stop the array after releasing any layers that use it.
+    - Run `lsblk` to inspect the target and make sure you recognize everything attached to it.
 
 ## Identify the target
 
@@ -25,6 +25,16 @@ A headless recipe can use `/dev/disk/by-id/…`. It must resolve to a whole disk
 On systemd-boot installs Firn sets the root partition type after installing the image. Before that write it checks that the disk is still the same device it opened before unmounting the target, even in a headless install. A failed check stops that write but does not undo previous writes. The partitioning tool opens the device path itself, so the check and the tool's open are separate.
 
 If preflight refuses a disk, do not remove the condition that caused the refusal until you have independently confirmed which disk you intend to erase.
+
+## Release a disk in use
+
+The graphical and console installers can offer a disk that's mounted, used as swap, or part of LVM, Linux RAID or an open LUKS mapping. They don't choose it for you. The disk-path confirmation lists what firn will close before erasing the target. Nothing is released if you cancel the confirmation.
+
+For shared LVM or RAID, check the separate list of affected disks. Firn doesn't erase, partition or format those other disks, but closing shared storage can make their data unavailable. Normal unmount and storage shutdown can flush pending filesystem or array updates. An idle LVM or RAID member may still belong to a group or array you want to keep. If LVM tools aren't available, firn may not be able to name that group or list its other disks; check elsewhere before deciding to erase it.
+
+Firn won't release the running system's disk or recognized installer media. It doesn't use lazy unmount or kill processes. If release stops partway through, firn does not start partitioning. Anything already closed stays closed. Resolve the holder named in the error, then choose **Try again**, review the updated plan and confirm the path. On the console press `r` to try again. For headless installs, see [releasing a target](headless-install.md#release-a-target-in-use).
+
+For a loop device backed by the target, unmount it and detach the loop yourself. Export a ZFS pool from a ZFS-capable environment; clear the ZFS member label there only if you intend to erase it. Firn does not export pools or clear their labels for you.
 
 ## Layouts and filesystems
 

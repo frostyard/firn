@@ -367,3 +367,28 @@ func TestREADMEHeadlessInstallConfirmationExample(t *testing.T) {
 		t.Fatalf("documented command did not parse --confirm value and reach recipe loading: %v", err)
 	}
 }
+
+func TestReleaseDiskFlagRequiresRecipeAndKeepsDefaultStrict(t *testing.T) {
+	if err := runFirnTest(t, "install", "--release-disk"); err == nil || !strings.Contains(err.Error(), "requires a recipe path") {
+		t.Fatalf("release disk without a recipe = %v", err)
+	}
+	beforeV1End(t)
+	path := commandRecipeFile(t, "bootc")
+	old := assembleInstall
+	t.Cleanup(func() { assembleInstall = old })
+	var observed []bool
+	assembleInstall = func(*recipe.Loaded) *pipeline.Pipeline {
+		return &pipeline.Pipeline{Steps: []pipeline.Step{{Name: "probe", Preflight: true, Run: func(_ context.Context, env *pipeline.Env) error {
+			observed = append(observed, env.AllowRelease)
+			return nil
+		}}}}
+	}
+	for _, args := range [][]string{{"install", "--dry-run", "--uefi=on", path}, {"install", "--dry-run", "--uefi=on", "--release-disk", path}} {
+		if err := runFirnTest(t, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(observed) != 2 || observed[0] || !observed[1] {
+		t.Fatalf("AllowRelease observed %v; want [false true]", observed)
+	}
+}

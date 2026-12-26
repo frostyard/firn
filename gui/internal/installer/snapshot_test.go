@@ -85,6 +85,20 @@ func snapshotPages(t *testing.T, dir string, dark bool) {
 		a.confirmText = "/dev/nvme"
 		snap(a, "08c-confirm")
 		a.confirmOpen = false
+		originalDisks, originalChoice := a.disks, a.diskChoice
+		candidate := swapCandidate(t)
+		a.setDisks([]diskInfo{candidate}, nil)
+		a.setDiskChoice(candidate.Selection())
+		a.diskNotice = ""
+		a.goTo(pageStorage)
+		snap(a, "03b-storage-release")
+		a.goTo(pageReview)
+		a.openConfirm()
+		snap(a, "08d-confirm-release")
+		a.confirmOpen = false
+		a.setDisks(originalDisks, nil)
+		a.setDiskChoice(originalChoice)
+		a.goTo(pageReview)
 
 		a.showHelp = true
 		snap(a, "10-shortcuts")
