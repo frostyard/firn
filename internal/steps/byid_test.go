@@ -79,6 +79,7 @@ func stepNamed(t *testing.T, p *pipeline.Pipeline, name string) pipeline.Step {
 // must use the canonical device: preflight resolves it once, the layout
 // names /dev/sda1, and the retag retypes /dev/sda's partition 2.
 func TestByIDTargetUsesCanonicalDevice(t *testing.T) {
+	fakeIdleDisk(t)
 	link := func(path string) (string, error) {
 		if path == byIDDisk {
 			return "/dev/sda", nil
@@ -138,10 +139,10 @@ func TestByIDTargetUsesCanonicalDevice(t *testing.T) {
 			t.Errorf("a by-id path reached a command: %s", line)
 		}
 	}
-	// Resolved once: preflight's lsblk, and no second lookup in the disk
-	// steps.
-	if got := strings.Count(all, "lsblk"); got != 1 {
-		t.Errorf("lsblk ran %d times, want 1 (resolution cached in env):\n%s", got, all)
+	// Preflight resolves the by-id link, and partitioning independently
+	// refreshes the canonical disk's partition tree before writing.
+	if got := strings.Count(all, "lsblk"); got != 2 {
+		t.Errorf("lsblk ran %d times, want 2:\n%s", got, all)
 	}
 }
 

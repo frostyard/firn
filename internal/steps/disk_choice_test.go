@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,7 @@ import (
 )
 
 func TestConfirmedDiskCheckedBeforeWrites(t *testing.T) {
+	fakeIdleDisk(t)
 	for _, bootloader := range []string{"systemd", "grub2"} {
 		t.Run(bootloader, func(t *testing.T) {
 			testConfirmedDiskCheckedBeforeWrites(t, bootloader)
@@ -73,6 +75,18 @@ func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
 				stepNamed(t, assembled, "partition"),
 			}}
 			var writes, wipes int
+			t.Cleanup(disk.SwapRereadPartitionTable(func(io.Closer) error {
+				if tc.changeAt == "wipe" && writes == 2 {
+					current.Children = []disk.Device{
+						{Path: "/dev/vda1", Type: "part", Fstype: "LVM2_member"},
+						{Path: "/dev/vda2", Type: "part", Fstype: "linux_raid_member"},
+					}
+					if tc.change != nil {
+						tc.change(&current)
+					}
+				}
+				return nil
+			}))
 			fake := runner.NewFake(func(_ context.Context, name string, argv ...string) ([]byte, error) {
 				switch name {
 				case "findmnt":
@@ -80,17 +94,6 @@ func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
 				case "lsblk":
 					return json.Marshal(map[string][]disk.Device{"blockdevices": {current}})
 				case "udevadm":
-					return nil, nil
-				case "partprobe":
-					if tc.changeAt == "wipe" {
-						current.Children = []disk.Device{
-							{Path: "/dev/vda1", Type: "part", Fstype: "LVM2_member"},
-							{Path: "/dev/vda2", Type: "part", Fstype: "linux_raid_member"},
-						}
-						if tc.change != nil {
-							tc.change(&current)
-						}
-					}
 					return nil, nil
 				case "wipefs":
 					if wipes >= tc.wantWipes {
@@ -163,6 +166,7 @@ func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
 }
 
 func TestCancelledDiskCheckIsNotADiskChange(t *testing.T) {
+	fakeIdleDisk(t)
 	const unchanged = `{"blockdevices":[{"path":"/dev/vda","type":"disk","size":64000000000,"model":"DemoDisk","serial":"as-shown"}]}`
 	for _, tc := range []struct {
 		name       string
@@ -170,7 +174,8 @@ func TestCancelledDiskCheckIsNotADiskChange(t *testing.T) {
 		wantStep   string
 	}{
 		{name: "during preflight lsblk", cancelScan: 1, wantStep: "preflight-disk"},
-		{name: "during write-time lsblk", cancelScan: 2, wantStep: "partition"},
+		{name: "during write-time inventory lsblk", cancelScan: 2, wantStep: "partition"},
+		{name: "during write-time identity lsblk", cancelScan: 3, wantStep: "partition"},
 		{name: "during first sfdisk", wantStep: "partition"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

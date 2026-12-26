@@ -23,6 +23,7 @@ const verifiedBootcDigest = "sha256:11111111111111111111111111111111111111111111
 // against a fake runner and a fixture composefs target tree: no real
 // commands, no real disks — but every step's Run executes.
 func TestBootcPipelineEndToEnd(t *testing.T) {
+	fakeIdleDisk(t)
 	target := filepath.Join(t.TempDir(), "target")
 	// Composefs fixture: state/deploy/<id>/etc is the writable etc the
 	// sysconfig writer and TPM staging resolve to.
@@ -376,6 +377,7 @@ hostname = "frost01"
 }
 
 func TestBootcZFSRootRefusedClearly(t *testing.T) {
+	fakeIdleDisk(t)
 	src := strings.Replace(strings.Replace(bootcBase, "%s", "none", 1),
 		`filesystem = "btrfs"`, `filesystem = "zfs"`, 1)
 	l := load(t, src)
@@ -417,6 +419,7 @@ func dryRunFake(t *testing.T) *runner.Runner {
 // (ADR-0020): env.BootcSourceRef carries it, one info event names it, no
 // cosign runs, and --target-imgref keeps the recipe tag for day-two updates.
 func TestUnsignedRegistryInstallPinsPreflightDigest(t *testing.T) {
+	fakeIdleDisk(t)
 	const lsblkJSON = `{"blockdevices": [
 	  {"path": "/dev/vda", "type": "disk", "size": 64000000000, "fstype": null, "label": null, "mountpoints": [null]}]}`
 	var commands []string

@@ -29,7 +29,7 @@ func bootcSteps(r *recipe.Recipe) []pipeline.Step {
 	}
 	steps := []pipeline.Step{
 		{Name: "partition", Weight: 5, Destructive: true,
-			Tools: []string{"sfdisk", "wipefs", "partprobe", "udevadm"}, Run: runPartition},
+			Tools: []string{"sfdisk", "wipefs", "udevadm"}, Run: runPartition},
 		{Name: "format-boot", Weight: 3, Destructive: true,
 			Tools: []string{"mkfs.fat", "mkfs.ext4"}, Run: runFormatBoot},
 	}

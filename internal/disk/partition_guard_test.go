@@ -8,7 +8,7 @@ import (
 )
 
 // All commands issued by partitioning or retagging must use writePartition unless they
-// only settle udev or ask the kernel to re-read the partition table. A new
+// only settle udev. A new
 // direct command cannot bypass the guard merely by using a different tool.
 func TestPartitionCommandsDoNotBypassWriteGuard(t *testing.T) {
 	fset := token.NewFileSet()
@@ -64,9 +64,6 @@ func isPartitionSyncCommand(args []ast.Expr) bool {
 	case `"udevadm"`:
 		arg, ok := args[2].(*ast.BasicLit)
 		return ok && arg.Value == `"settle"`
-	case `"partprobe"`:
-		arg, ok := args[2].(*ast.Ident)
-		return ok && arg.Name == "disk"
 	default:
 		return false
 	}

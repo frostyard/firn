@@ -3,10 +3,14 @@ package disk
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/frostyard/firn/internal/runner"
@@ -23,13 +27,18 @@ type call struct {
 // recorder captures every command run through a fake runner. errFn, if
 // set, decides per call whether the command fails.
 type recorder struct {
-	calls []call
-	errFn func(c call, nth int) error
+	calls    []call
+	errFn    func(c call, nth int) error
+	diskPath string
 }
 
 func (rec *recorder) runner() *runner.Runner {
 	return runner.NewFake(
 		func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			if name == "lsblk" {
+				return fmt.Appendf(nil, `{"blockdevices":[{"path":%q,"type":"disk","children":[{"path":%q,"type":"part"}]}]}`,
+					rec.diskPath, PartName(rec.diskPath, 7)), nil
+			}
 			c := call{name: name, args: args}
 			if in, ok := runner.Stdin(ctx); ok {
 				c.stdin = in
@@ -61,6 +70,9 @@ func assertCall(t *testing.T, rec *recorder, i int, name string, args ...string)
 func noSleep(t *testing.T) {
 	t.Helper()
 	old := sleep
+	t.Cleanup(SwapOpenExclusive(idleOpen))
+	t.Cleanup(SwapLoopBackingFS(fstest.MapFS{}))
+	t.Cleanup(SwapRereadPartitionTable(func(io.Closer) error { return nil }))
 	sleep = func(time.Duration) {}
 	t.Cleanup(func() { sleep = old })
 }
@@ -126,7 +138,7 @@ func partLines(script string) []string {
 // be caught here.
 func TestPartitionGrub2(t *testing.T) {
 	noSleep(t)
-	rec := &recorder{}
+	rec := &recorder{diskPath: "/dev/sda"}
 
 	layout, err := PartitionGrub2(context.Background(), rec.runner(), "/dev/sda", nil)
 	if err != nil {
@@ -138,12 +150,13 @@ func TestPartitionGrub2(t *testing.T) {
 		t.Errorf("layout = %+v, want %+v", layout, want)
 	}
 
-	// Happy path: sfdisk once, then the post-write udevadm settle.
-	if len(rec.calls) != 2 {
-		t.Fatalf("expected 2 calls, got %d: %+v", len(rec.calls), rec.calls)
+	// Happy path: sfdisk once, and a udev settle before and after the reread.
+	if len(rec.calls) != 3 {
+		t.Fatalf("expected 3 calls, got %d: %+v", len(rec.calls), rec.calls)
 	}
 	assertCall(t, rec, 0, "sfdisk", "--wipe=always", "/dev/sda")
 	assertCall(t, rec, 1, "udevadm", "settle")
+	assertCall(t, rec, 2, "udevadm", "settle")
 
 	script := rec.calls[0].stdin
 	if !strings.Contains(script, "label: gpt") {
@@ -174,7 +187,7 @@ func TestPartitionGrub2(t *testing.T) {
 // rollback + staged upgrade) and nvme p-suffix partition names.
 func TestPartitionSystemdBoot(t *testing.T) {
 	noSleep(t)
-	rec := &recorder{}
+	rec := &recorder{diskPath: "/dev/nvme0n1"}
 
 	layout, err := PartitionSystemdBoot(context.Background(), rec.runner(), "/dev/nvme0n1", nil)
 	if err != nil {
@@ -211,7 +224,7 @@ func TestPartitionSystemdBoot(t *testing.T) {
 // consuming the remaining space.
 func TestPartitionZFS(t *testing.T) {
 	noSleep(t)
-	rec := &recorder{}
+	rec := &recorder{diskPath: "/dev/sdb"}
 
 	layout, err := PartitionZFS(context.Background(), rec.runner(), "/dev/sdb")
 	if err != nil {
@@ -241,7 +254,7 @@ func TestPartitionZFS(t *testing.T) {
 // --force --no-reread, leaving the kernel with the OLD (stale,
 // potentially much smaller) partition table. The next mkfs then
 // formatted the wrong-sized partition → "no space left on device". The
-// fix: after --force --no-reread, partprobe forces a kernel re-read,
+// fix: after --force --no-reread, BLKRRPART forces a kernel re-read,
 // and wipefs clears stale signatures so mkfs does not hit "Device or
 // resource busy" on partitions from a prior aborted install.
 func TestPartitionRetryForceNoReread(t *testing.T) {
@@ -258,8 +271,30 @@ func TestPartitionRetryForceNoReread(t *testing.T) {
 	}
 	t.Cleanup(func() { stat = oldStat })
 
-	rec := &recorder{}
+	var diskClaimed bool
+	t.Cleanup(SwapOpenExclusive(func(path string) (io.Closer, error) {
+		if path == "/dev/vda" {
+			if diskClaimed {
+				t.Fatal("previous claim still held")
+			}
+			diskClaimed = true
+			return closeFunc(func() error { diskClaimed = false; return nil }), nil
+		}
+		return idleOpen(path)
+	}))
+	rec := &recorder{diskPath: "/dev/vda"}
+	var rereads []int
+	t.Cleanup(SwapRereadPartitionTable(func(io.Closer) error {
+		if !diskClaimed {
+			t.Fatal("BLKRRPART must run on an exclusive claim")
+		}
+		rereads = append(rereads, len(rec.calls))
+		return nil
+	}))
 	rec.errFn = func(c call, nth int) error {
+		if diskClaimed != (c.name == "sfdisk" && slices.Contains(c.args, "--force")) {
+			t.Errorf("whole-disk claim held = %v during %s %v", diskClaimed, c.name, c.args)
+		}
 		// Fail only the FIRST sfdisk call, simulating "disk is currently
 		// in use"; the --force retry and everything after succeed.
 		if c.name == "sfdisk" && nth == 0 {
@@ -279,16 +314,18 @@ func TestPartitionRetryForceNoReread(t *testing.T) {
 	// Exact command sequence of the retry path.
 	assertCall(t, rec, 0, "sfdisk", "--wipe=always", "/dev/vda")
 	assertCall(t, rec, 1, "udevadm", "settle")
-	assertCall(t, rec, 2, "sfdisk", "--wipe=always", "--force", "--no-reread", "/dev/vda")
-	assertCall(t, rec, 3, "partprobe", "/dev/vda")
+	assertCall(t, rec, 2, "sfdisk", "--wipe=always", "--force", "--no-reread", "--no-tell-kernel", "/dev/vda")
+	assertCall(t, rec, 3, "udevadm", "settle")
 	assertCall(t, rec, 4, "udevadm", "settle")
 	assertCall(t, rec, 5, "wipefs", "-af", "/dev/vda1")
 	assertCall(t, rec, 6, "wipefs", "-af", "/dev/vda2")
 	assertCall(t, rec, 7, "wipefs", "-af", "/dev/vda3")
 	assertCall(t, rec, 8, "udevadm", "settle")
-	assertCall(t, rec, 9, "udevadm", "settle")
-	if len(rec.calls) != 10 {
-		t.Errorf("expected 10 calls, got %d: %+v", len(rec.calls), rec.calls)
+	if len(rec.calls) != 9 {
+		t.Errorf("expected 9 calls, got %d: %+v", len(rec.calls), rec.calls)
+	}
+	if !slices.Equal(rereads, []int{0, 2, 4}) || diskClaimed {
+		t.Errorf("BLKRRPART schedule = %v, final claim held = %v; want [before first, before retry, before post-write settle] and no claim", rereads, diskClaimed)
 	}
 
 	// The retry must feed the same script on stdin as the first attempt.
@@ -302,7 +339,7 @@ func TestPartitionRetryForceNoReread(t *testing.T) {
 // retry also fails, the error is returned and no layout is produced.
 func TestPartitionRetryFailurePropagates(t *testing.T) {
 	noSleep(t)
-	rec := &recorder{}
+	rec := &recorder{diskPath: "/dev/sda"}
 	rec.errFn = func(c call, nth int) error {
 		if c.name == "sfdisk" {
 			return errors.New("disk is currently in use")
@@ -315,32 +352,128 @@ func TestPartitionRetryFailurePropagates(t *testing.T) {
 	}
 }
 
-// TestPartitionPartprobeFailurePropagates verifies that when the first
-// sfdisk fails, the --force --no-reread retry succeeds, but the
-// subsequent partprobe fails, partition() surfaces a non-nil error and
-// produces no Layout. Without a successful re-read the kernel still
-// holds the OLD (stale, smaller) partition table, so continuing would
-// let mkfs format wrong boundaries — the install must abort instead.
-func TestPartitionPartprobeFailurePropagates(t *testing.T) {
-	noSleep(t)
-	rec := &recorder{}
-	rec.errFn = func(c call, nth int) error {
-		// Fail the first sfdisk (forcing the --no-reread recovery path),
-		// then fail the partprobe on that recovery path.
-		if c.name == "sfdisk" && nth == 0 {
-			return errors.New("disk is currently in use")
-		}
-		if c.name == "partprobe" {
-			return errors.New("partprobe: unable to re-read partition table")
-		}
-		return nil
+// A plain reader or a read-write process using a partition can escape
+// O_EXCL. BLKRRPART on the whole disk must still veto both write paths.
+func TestPartitionRefusesBusyRereadBeforeWrite(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		allowedWrites int
+	}{
+		{"before first write", 0},
+		{"before forced retry", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			noSleep(t)
+			writes := 0
+			t.Cleanup(SwapRereadPartitionTable(func(io.Closer) error {
+				if writes == tc.allowedWrites {
+					return syscall.EBUSY
+				}
+				return nil
+			}))
+			rec := &recorder{diskPath: "/dev/vda", errFn: func(c call, _ int) error {
+				if c.name == "sfdisk" {
+					writes++
+					if writes > tc.allowedWrites {
+						t.Fatalf("sfdisk ran on busy target: %v", c.args)
+					}
+					return errors.New("simulated initial sfdisk failure")
+				}
+				return nil
+			}}
+			layout, err := PartitionGrub2(t.Context(), rec.runner(), rec.diskPath, nil)
+			if layout != (Layout{}) || !errors.Is(err, syscall.EBUSY) || !strings.Contains(err.Error(), "before partitioning") || writes != tc.allowedWrites {
+				t.Fatalf("PartitionGrub2 = %+v, %v, after %d writes; want EBUSY and %d writes", layout, err, writes, tc.allowedWrites)
+			}
+		})
 	}
+}
 
-	layout, err := PartitionGrub2(context.Background(), rec.runner(), "/dev/vda", nil)
-	if err == nil {
-		t.Fatal("expected error when partprobe fails on the --no-reread recovery path, got nil")
+// sfdisk can exit zero even with stale kernel boundaries. Without a
+// separately successful reread, never produce a layout or wipe signatures.
+func TestPartitionRereadFailureAfterSuccessfulSfdisk(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		wantWrites int
+	}{
+		{"ordinary sfdisk", 1},
+		{"forced retry", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			noSleep(t)
+			writes := 0
+			t.Cleanup(SwapRereadPartitionTable(func(io.Closer) error {
+				if writes == tc.wantWrites {
+					return syscall.EBUSY
+				}
+				return nil
+			}))
+			// Stale partition nodes still exist when the reread fails.
+			t.Cleanup(SwapStat(func(string) (os.FileInfo, error) { return nil, nil }))
+			rec := &recorder{diskPath: "/dev/vda", errFn: func(c call, _ int) error {
+				switch c.name {
+				case "sfdisk":
+					writes++
+					if writes > tc.wantWrites {
+						t.Fatalf("retried sfdisk after a post-write reread failure: %v", c.args)
+					}
+					if tc.wantWrites == 2 && writes == 1 {
+						return errors.New("simulated initial sfdisk failure")
+					}
+				case "udevadm":
+				default:
+					t.Fatalf("unexpected %s after reread failure", c.name)
+				}
+				return nil
+			}}
+			layout, err := PartitionGrub2(t.Context(), rec.runner(), rec.diskPath, nil)
+			if layout != (Layout{}) || !errors.Is(err, syscall.EBUSY) || !strings.Contains(err.Error(), "stopped before formatting") || writes != tc.wantWrites {
+				t.Fatalf("PartitionGrub2 = %+v, %v, after %d writes; want EBUSY and %d writes", layout, err, writes, tc.wantWrites)
+			}
+		})
 	}
-	if layout != (Layout{}) {
-		t.Errorf("expected zero Layout on partprobe failure, got %+v", layout)
+}
+
+func TestPartitionDoesNotWriteWithoutIdleClaim(t *testing.T) {
+	for _, tc := range []struct {
+		name, path  string
+		duringRetry bool
+		openErr     error
+	}{
+		{"busy before first write", "/dev/vda", false, syscall.EBUSY},
+		{"whole disk busy after first failure", "/dev/vda", true, syscall.EBUSY},
+		{"partition 7 busy after first failure", "/dev/vda7", true, syscall.EBUSY},
+		{"permission denied on retry", "/dev/vda7", true, syscall.EACCES},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			noSleep(t)
+			writes := 0
+			t.Cleanup(SwapOpenExclusive(func(path string) (io.Closer, error) {
+				if path == tc.path && (!tc.duringRetry || writes > 0) {
+					return nil, tc.openErr
+				}
+				return idleOpen(path)
+			}))
+			rec := &recorder{diskPath: "/dev/vda", errFn: func(c call, _ int) error {
+				if c.name == "sfdisk" {
+					writes++
+					if slices.Contains(c.args, "--force") {
+						t.Fatalf("attempted forced sfdisk on unverified target: %v", c.args)
+					}
+					return errors.New("failed to re-read partition table")
+				}
+				if c.name != "udevadm" {
+					t.Fatalf("unexpected command %s %v", c.name, c.args)
+				}
+				return nil
+			}}
+			layout, err := PartitionSystemdBoot(t.Context(), rec.runner(), rec.diskPath, nil)
+			if !errors.Is(err, tc.openErr) || !strings.Contains(err.Error(), tc.path) || layout != (Layout{}) {
+				t.Fatalf("partition = %+v, %v; want refusal for %s", layout, err, tc.path)
+			}
+			if (tc.duringRetry && writes != 1) || (!tc.duringRetry && writes != 0) {
+				t.Errorf("ordinary sfdisk invoked %d times (duringRetry = %v)", writes, tc.duringRetry)
+			}
+		})
 	}
 }

@@ -4,7 +4,9 @@ package disk
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -77,8 +79,8 @@ func PartName(disk string, num int) string {
 // A separate /boot (ext4) is required because GRUB's built-in XFS driver
 // does not support newer XFS features (nrext64, rmapbt) on el10.
 //
-// On real block devices sfdisk notifies the kernel via BLKRRPART, so
-// partition devices appear after udevadm settle.
+// The kernel must re-read the new table successfully before the
+// partition devices are used.
 func PartitionGrub2(ctx context.Context, r *runner.Runner, disk string, beforeWrite func() error) (Layout, error) {
 	script := strings.Join([]string{
 		"label: gpt",
@@ -173,34 +175,91 @@ func writePartition(ctx context.Context, r *runner.Runner, beforeWrite func() er
 // partition is the shared implementation for the Partition* layouts.
 // The sfdisk script is fed on stdin.
 func partition(ctx context.Context, r *runner.Runner, disk, script string, beforeWrite func() error) error {
-	// First attempt without --force.
-	started, err := writePartition(ctx, r, beforeWrite, script, "sfdisk", "--wipe=always", disk)
+	// Recheck in-use state at the write boundary, even for a headless
+	// install. Preflight's earlier view may no longer be current.
+	writeTable := func(force bool) (bool, error) {
+		var claim io.Closer
+		check := func() error {
+			dev, scanErr := partitionTarget(ctx, r, disk)
+			// Keep the wizard's identity check close to the write, and let
+			// it report a changed choice if the disk went missing.
+			if beforeWrite != nil {
+				if err := beforeWrite(); err != nil {
+					return err
+				}
+			}
+			if scanErr != nil {
+				return scanErr
+			}
+			var err error
+			claim, err = claimIdle(dev)
+			if err != nil {
+				return err
+			}
+			// An ordinary (non-exclusive) open of a partition can escape
+			// O_EXCL but still pin the kernel's old partition layout.
+			if err := rereadPartitionTable(claim); err != nil {
+				return fmt.Errorf("disk: could not re-read the partition table on %s before partitioning: %w", disk, err)
+			}
+			if !force {
+				// Let the ordinary sfdisk open and re-read the table itself.
+				err = releaseClaim(claim, disk)
+				claim = nil
+			}
+			return err
+		}
+		defer func() {
+			if claim != nil {
+				_ = claim.Close()
+			}
+		}()
+		args := []string{"--wipe=always"}
+		if force {
+			// libfdisk falls back to a non-exclusive open. Keep our claim
+			// until it finishes, then explicitly re-read the new table.
+			args = append(args, "--force", "--no-reread", "--no-tell-kernel")
+		}
+		return writePartition(ctx, r, check, script, "sfdisk", append(args, disk)...)
+	}
+
+	forced := false
+	started, err := writeTable(false)
 	if !started {
 		return err
 	}
 	if err != nil {
 		// The disk may still be considered "in use" by the kernel even after
-		// aggressive unmounting (e.g. a race with udev re-probing). Retry once
-		// with --force --no-reread so sfdisk writes the table unconditionally.
+		// aggressive unmounting (e.g. a race with udev re-probing). Retry
+		// only if the disk and its partitions can now be claimed.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		sleep(500 * time.Millisecond)
 		_, _ = r.Run(ctx, "udevadm", "settle")
-		started, err := writePartition(ctx, r, beforeWrite, script, "sfdisk", "--wipe=always", "--force", "--no-reread", disk)
+		started, err := writeTable(true)
 		if !started {
 			return err
 		}
 		if err != nil {
 			return fmt.Errorf("disk: sfdisk: %w", err)
 		}
-		// --no-reread means the kernel still holds the OLD partition table.
-		// Force a re-read with partprobe so subsequent mkfs calls see the
-		// correct partition sizes. Without this, mkfs operates on stale
-		// (possibly much smaller) partition boundaries → "no space left".
-		sleep(500 * time.Millisecond)
-		if _, err3 := r.Run(ctx, "partprobe", disk); err3 != nil {
-			return fmt.Errorf("disk: partprobe after --no-reread: %w", err3)
-		}
-		_, _ = r.Run(ctx, "udevadm", "settle")
-		// Wipe stale filesystem signatures that udev re-probes after partprobe.
+		forced = true
+	}
+
+	// Even a successful ordinary sfdisk exit is not evidence that the
+	// kernel accepted the new table. Wait for its udev activity, then
+	// require a successful BLKRRPART before any wipe or format can run.
+	sleep(200 * time.Millisecond)
+	_, _ = r.Run(ctx, "udevadm", "settle")
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := rereadWrittenTable(disk); err != nil {
+		return fmt.Errorf("disk: could not re-read the new partition table on %s; stopped before formatting: %w", disk, err)
+	}
+	_, _ = r.Run(ctx, "udevadm", "settle")
+	if forced {
+		// Wipe stale filesystem signatures that udev re-probes after the reread.
 		// Without this, mkfs fails with "Device or resource busy" on disks
 		// that carried a filesystem from a prior aborted install: the kernel's
 		// btrfs/ext4 drivers re-open the partition node on udev probe, and
@@ -216,11 +275,34 @@ func partition(ctx context.Context, r *runner.Runner, disk, script string, befor
 		_, _ = r.Run(ctx, "udevadm", "settle")
 	}
 
-	// Brief sleep then settle — mirrors bootc's approach.
-	sleep(200 * time.Millisecond)
-	_, _ = r.Run(ctx, "udevadm", "settle")
-
 	return nil
+}
+
+func rereadWrittenTable(path string) error {
+	claim, err := claimDevice(path)
+	if err != nil {
+		return err
+	}
+	err = rereadPartitionTable(claim)
+	return errors.Join(err, releaseClaim(claim, path))
+}
+
+// partitionTarget takes a fresh inventory, including all partition numbers,
+// not just the ones the new layout will create.
+func partitionTarget(ctx context.Context, r *runner.Runner, path string) (Device, error) {
+	devices, err := List(ctx, r)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return Device{}, ctxErr
+	}
+	if err != nil {
+		return Device{}, err
+	}
+	for _, dev := range devices {
+		if dev.Path == path {
+			return dev, nil
+		}
+	}
+	return Device{}, fmt.Errorf("disk: could not check whether %s is in use: whole disk no longer listed", path)
 }
 
 // LinuxRootX8664GUID is the Discoverable Partitions Spec type for an

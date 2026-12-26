@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "initial partition table rereads",
+  "correction": "Require a successful kernel reread before initial sfdisk and after it reports success, including on the forced retry path. An exclusive open alone does not prove that partitions are not pinned by ordinary opens.",
+  "evidence": "Review of 5be91eda found that sfdisk could exit successfully while a partition reader prevented the kernel from loading the new layout. The tests assert no write after a failed pre-write reread and no layout or signature wipes after a failed post-write reread.",
+  "promoted_to": "internal/disk/partition_test.go"
+}

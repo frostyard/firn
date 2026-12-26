@@ -3,8 +3,11 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"strings"
+	"syscall"
 	"testing"
+	"testing/fstest"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
@@ -15,6 +18,10 @@ import (
 )
 
 func TestWizardReturnsDiskIdentityAfterExplicitReselection(t *testing.T) {
+	t.Cleanup(disk.SwapLoopBackingFS(fstest.MapFS{}))
+	t.Cleanup(disk.SwapOpenExclusive(func(string) (io.Closer, error) {
+		return io.NopCloser(strings.NewReader("")), nil
+	}))
 	original := disk.Device{Path: "/dev/vda", Type: "disk", Size: 64_000_000_000, Model: "DemoDisk", Serial: "as-shown", WWN: "original-wwn"}
 	replacement := original
 	replacement.Serial, replacement.WWN = "replacement", "replacement-wwn"
@@ -101,5 +108,43 @@ func TestWizardReturnsDiskIdentityAfterExplicitReselection(t *testing.T) {
 	loaded, err := recipe.Parse(result.Reviewed)
 	if err != nil || loaded.Recipe.Target.Disk != result.Disk.Path {
 		t.Fatalf("reviewed recipe does not match confirmed disk: recipe %+v, error %v", loaded, err)
+	}
+}
+
+func TestDiskPageRefusesBusyPartitionWithoutMountpoints(t *testing.T) {
+	t.Cleanup(disk.SwapLoopBackingFS(fstest.MapFS{}))
+	t.Cleanup(disk.SwapOpenExclusive(func(path string) (io.Closer, error) {
+		if path == "/dev/vda1" {
+			return nil, syscall.EBUSY
+		}
+		return io.NopCloser(strings.NewReader("")), nil
+	}))
+	r := runner.NewFake(func(_ context.Context, name string, _ ...string) ([]byte, error) {
+		switch name {
+		case "lsblk":
+			return []byte(`{"blockdevices":[
+				{"path":"/dev/vda","type":"disk","children":[{"path":"/dev/vda1","type":"part"}]},
+				{"path":"/dev/vdb","type":"disk"}]}`), nil
+		case "findmnt":
+			return []byte("overlay\n"), nil
+		default:
+			t.Fatalf("unexpected command %s", name)
+			return nil, nil
+		}
+	}, nil)
+	w := &wizard{opts: WizardOpts{Runner: r}, theme: huh.ThemeBase16()}
+	w.runPage = func(_ context.Context, m *wizardPageModel) (tea.Model, error) {
+		pumpKeys(t, m, tea.WindowSizeMsg{Width: 120, Height: 24}, keyEnter)
+		if m.form.State == huh.StateCompleted || !strings.Contains(m.View(), "/dev/vda1 is in use") {
+			t.Fatalf("wizard did not refuse the busy disk: %s", m.View())
+		}
+		pumpKeys(t, m, tea.KeyMsg{Type: tea.KeyDown}, keyEnter)
+		if m.form.State != huh.StateCompleted {
+			t.Fatalf("idle disk could not be selected: %s", m.View())
+		}
+		return m, nil
+	}
+	if quit, err := w.diskPage(t.Context()); quit || err != nil || w.c.disk != "/dev/vdb" {
+		t.Fatalf("diskPage quit=%v, error=%v, choice=%q; want /dev/vdb", quit, err, w.c.disk)
 	}
 }

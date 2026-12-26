@@ -21,7 +21,7 @@ Use a root shell in the intended live environment. The recipe must first pass sc
 | `preflight-image` | A usable image source. With `cosign_pub_key`, resolve and verify an immutable digest before disk writes. Read core Flatpaks metadata when requested. |
 | `preflight-disk` | A resolvable whole disk that passes disk refusal checks. By-id paths resolve to their canonical disk device. |
 
-The disk checks are meant to refuse the disk backing the running system, disks with mounted filesystems, RAID members, LVM physical volumes and media with `SNOSI_INSTALLER_` or `FIRN_INSTALLER_` labels. In firn 0.13.3 and earlier and in current development builds, these checks can miss partitions and other devices stacked on the target disk, including partitions with installer labels. Follow the [disk preparation steps](disks-and-encryption.md#before-you-install) before installing, even if preflight passes.
+In firn 0.13.3 and earlier the disk checks could miss partitions and devices stacked on the target disk, including partitions with installer labels. That disk-enumeration bug was fixed in 0.14.0. Firn checks for the running system’s disk, mounted filesystems, RAID and LVM signatures, installer labels, kernel claims and loop devices backed by the target. It checks in-use state again before partitioning, and stops before formatting if the kernel cannot re-read the new partition table. These checks do not detect every use. Follow the [disk preparation steps](disks-and-encryption.md#before-you-install) before installing, even if preflight passes.
 
 A partition is not a valid whole-disk target. Preflight does not check the disk's size.
 

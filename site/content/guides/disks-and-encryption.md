@@ -8,9 +8,9 @@ firn installs onto a whole disk. It replaces the partition table and creates new
 
 ## Before you install
 
-!!! warning "firn can miss disks that are in use"
+!!! warning "Prepare the target even if preflight passes"
 
-    In firn 0.13.3 and earlier and in current development builds, the check meant to refuse disks in use can miss mounted partitions and other active devices on the target disk. A passed [preflight](preflight.md) does not mean the target disk is safe to erase.
+    Firn 0.13.3 and earlier could miss mounted partitions and other devices stacked on the target disk. That disk-enumeration bug was fixed in 0.14.0. The checks still cannot detect every use, and a passed [preflight](preflight.md) does not mean the target disk is safe to erase.
 
     - Unplug disks you want to keep.
     - Boot from live installer media. Do not run firn from an installed system.
@@ -18,7 +18,7 @@ firn installs onto a whole disk. It replaces the partition table and creates new
 
 ## Identify the target
 
-The disk picker may offer the installer USB stick itself. Check the target device path carefully against the disk's serial, WWN, model, size and labels where available. Device names such as `/dev/sda` can change between boots.
+Firn refuses installer media it recognizes by label. Independently check the target device path against the disk's serial, WWN, model, size and labels where available, and never choose the installer USB stick. Device names such as `/dev/sda` can change between boots.
 
 A headless recipe can use `/dev/disk/by-id/…`. It must resolve to a whole disk, not a partition. firn resolves the canonical device before partitioning. Typed confirmation still matches the recipe path exactly, not the resolved path.
 
