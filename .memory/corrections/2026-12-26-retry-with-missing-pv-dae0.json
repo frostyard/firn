@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "disk release retry",
+  "correction": "On a fresh scan, acknowledge missing PVs of an inactive VG and disclose their unknown disks, while still refusing an active incomplete VG or any named PV outside the inventory.",
+  "evidence": "The second review reproduced a multi-LUKS VG becoming unselectable after a partial release. The test now fails the second close and successfully retries from a fresh plan without closing anything else.",
+  "promoted_to": "internal/disk/release_test.go"
+}

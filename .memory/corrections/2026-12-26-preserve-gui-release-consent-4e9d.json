@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "GUI disk release handoff",
+  "correction": "Drive typed confirmation through the real GUI backend and assembled pipeline with a fake runner; require the exact reviewed action on an unchanged run and no action after a plan change.",
+  "evidence": "Dropping the plan at either GUI handoff passed before the second review of 0f0eec4. Both mutations now fail the new real-backend test.",
+  "promoted_to": "gui/internal/installer/backend_test.go"
+}

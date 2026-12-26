@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "GUI storage radio accessibility",
+  "correction": "Include path, size, and available/in-use/refused state in each disk radio’s accessible name.",
+  "evidence": "The ISO speech test announced only the disk model; the accessibility test checks all three disk states with the same model.",
+  "promoted_to": "gui/internal/installer/storage_test.go"
+}

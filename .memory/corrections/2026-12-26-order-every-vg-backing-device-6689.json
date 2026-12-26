@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "active LVM release ordering",
+  "correction": "Add a dependency from every PV in the target close graph to its active VG close, not just PVs with an lsblk edge to an active LV.",
+  "evidence": "The fifth review of 4a0540c5 found target LUKS could close before VG deactivation if the only LV lived on a different PV. The stack test covers empty LUKS and partitioned RAID PVs with the sole LV on target or peer, including a fresh retry after every close fails.",
+  "promoted_to": "internal/disk/release_stacks_test.go"
+}

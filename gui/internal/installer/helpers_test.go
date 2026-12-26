@@ -90,7 +90,7 @@ func recordEvents(t *testing.T, a *app) []progress.Event {
 		events = append(events, e)
 		return nil
 	})
-	if err := a.be.Install(context.Background(), l, a.diskChoice, emit); err != nil {
+	if err := a.be.Install(context.Background(), l, a.diskChoice, nil, emit); err != nil {
 		t.Fatal(err)
 	}
 	return events

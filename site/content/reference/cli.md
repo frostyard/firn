@@ -41,6 +41,7 @@ firn install --confirm /dev/nvme0n1 recipe.toml
 
 | Option | Meaning |
 | --- | --- |
+| `--release-disk` | Headless only. Opt in to storage release, including affected shared LVM/RAID; preview with `--dry-run`. |
 | `--confirm PATH` | Required for a real headless install; must equal `[target].disk` exactly as written. |
 | `--json-progress` | Emit NDJSON on stdout instead of human progress on stderr; requires a recipe. The stream can contain a recovery key. |
 | `--dry-run`, `-n` | Inherited common flag: run preflight only and touch no disks. Requires a recipe and no confirmation. |
@@ -48,7 +49,7 @@ firn install --confirm /dev/nvme0n1 recipe.toml
 | `--tpm auto\|on\|off` | Override TPM detection; default `auto`. |
 | `--uefi auto\|on\|off` | Override UEFI detection; default `auto`. |
 
-`--confirm`, `--json-progress` and `--dry-run` are rejected without a recipe. The wizard asks for its own typed confirmation. Capability overrides are available on `firn install` without a recipe, unlike bare `firn`.
+`--confirm`, `--release-disk`, `--json-progress` and `--dry-run` are rejected without a recipe. The wizard asks for its own typed confirmation. Capability overrides are available on `firn install` without a recipe, unlike bare `firn`.
 
 !!! warning "Overrides do not change the machine"
 

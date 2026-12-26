@@ -63,6 +63,12 @@ type Env struct {
 	// SelectedDisk is the wizard's confirmed identity, carried outside the
 	// recipe. Nil means a headless run, which has no wizard selection.
 	SelectedDisk *disk.Selection
+	// ConfirmedRelease is the wizard's displayed plan; AllowRelease is an
+	// explicit headless opt-in, never a setting in the persisted recipe.
+	ConfirmedRelease *disk.ReleasePlan
+	AllowRelease     bool
+	ReleasePlan      *disk.ReleasePlan // checked in preflight, consumed before partitioning
+	ReleaseTarget    disk.Selection
 
 	// Install state shared between steps, populated as steps run.
 	Layout disk.Layout

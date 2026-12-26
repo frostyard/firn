@@ -175,7 +175,7 @@ func TestRescanClearsReplacedDiskAtSamePath(t *testing.T) {
 	if a.confirmOpen || a.page != pageStorage {
 		t.Fatal("review let a replacement disk at the old path be confirmed without choosing it again")
 	}
-	if err := tt.Click(replacement[0].title()); err != nil {
+	if err := tt.Click(replacement[0].accessibleName()); err != nil {
 		t.Fatal(err)
 	}
 	if a.diskChoice != replacement[0].Selection() || a.c.disk != replacement[0].Path {
@@ -190,7 +190,7 @@ type changedDiskBackend struct {
 	selected disk.Selection
 }
 
-func (b *changedDiskBackend) Install(_ context.Context, _ *recipe.Loaded, selected disk.Selection, emit progress.Emitter) error {
+func (b *changedDiskBackend) Install(_ context.Context, _ *recipe.Loaded, selected disk.Selection, _ *disk.ReleasePlan, emit progress.Emitter) error {
 	b.selected = selected
 	return emit.Emit(progress.Error{Step: "partition", Code: progress.CodeDiskChoiceChanged, Message: disk.ChoiceChangedMessage(selected.Path)})
 }

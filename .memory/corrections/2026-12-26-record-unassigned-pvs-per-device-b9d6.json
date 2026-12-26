@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "LVM release disclosure",
+  "correction": "Disclose and record each visible unassigned LVM physical volume in the first plan, even if the disk also has a named volume group.",
+  "evidence": "The fourth review of 498e70d2 found a LUKS close added a fallback membership message for an unassigned PV that was present from the start. The stack test verifies the initial disclosure and successful release.",
+  "promoted_to": "internal/disk/release_stacks_test.go"
+}

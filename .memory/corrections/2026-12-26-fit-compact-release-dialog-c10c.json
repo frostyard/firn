@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "GUI disk release confirmation",
+  "correction": "Constrain the dialog to the window and let the release details viewport shrink; test the warning, path input and both buttons at the Cage content height and the minimum window.",
+  "evidence": "The second review of 0f0eec4 found the buttons clipped at 800×562 and off-screen at 760×520. Both failures reproduced in the renderer test with realistic disk identity text.",
+  "promoted_to": "gui/internal/installer/storage_test.go"
+}

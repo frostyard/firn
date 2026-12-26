@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "disk release re-probe",
+  "correction": "Compare stable LVM membership facts, including PV and VG UUIDs and visible device bindings. Disappearances are allowed; only a new or reappearing identity invalidates the remaining plan.",
+  "evidence": "The third review of 2c7421da reproduced false plan-change errors for inactive VGs with multiple encrypted PVs. The fourth review replaced per-command predictions; the fake-runner test now permits disappearances and still rejects replaced or moved PVs, including on a peer.",
+  "promoted_to": "internal/disk/release_test.go"
+}

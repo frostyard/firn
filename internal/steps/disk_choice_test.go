@@ -142,7 +142,7 @@ func testConfirmedDiskCheckedBeforeWrites(t *testing.T, bootloader string) {
 			err := p.Run(t.Context(), env, false)
 			switch {
 			case tc.wantRefusal != "":
-				if err == nil || terminal.Step != "preflight-disk" || terminal.Code != progress.CodeStepFailed || !strings.Contains(terminal.Message, tc.wantRefusal) {
+				if err == nil || terminal.Step != "preflight-disk" || terminal.Code != progress.CodeDiskReleaseBlocked || !strings.Contains(terminal.Message, tc.wantRefusal) {
 					t.Errorf("expected preflight refusal %q: err %v, event %+v", tc.wantRefusal, err, terminal)
 				}
 			case tc.change == nil:

@@ -41,6 +41,42 @@ func (a *app) announceChanges(c *ui.Context) {
 		}
 	})
 
+	watchChange(a.live(func() string {
+		if !a.confirmOpen {
+			return ""
+		}
+		d, ok := a.chosenDisk()
+		if !ok || d.plan.Description() == "" {
+			return ""
+		}
+		parts := []string{fmt.Sprintf("Everything on %s will be erased.", d.Path)}
+		if warning := d.plan.OtherDisksWarning(); warning != "" {
+			parts = append(parts, warning)
+		}
+		if details := d.plan.Details(); details != "" {
+			parts = append(parts, details)
+		}
+		return strings.Join(append(parts, "Type the disk path to confirm."), " ")
+	}), func(text, _ string) {
+		if text != "" {
+			c.Announce(text)
+		}
+	})
+	watchChange(a.live(func() string {
+		if a.page != pageStorage {
+			return ""
+		}
+		d, _ := a.chosenDisk()
+		if d.plan.NeedsConsent() {
+			return d.plan.Description()
+		}
+		return ""
+	}), func(text, _ string) {
+		if text != "" {
+			c.Announce(text)
+		}
+	})
+
 	a.announceInstall(c)
 }
 
@@ -93,6 +129,21 @@ func (a *app) announceInstall(c *ui.Context) {
 		}
 		if now.stopping && !prev.stopping {
 			c.Announce("Stopping…")
+		}
+	})
+
+	watchChange(a.live(func() string {
+		if !a.installing() || len(a.inst.log) == 0 {
+			return ""
+		}
+		msg := a.inst.log[len(a.inst.log)-1].text
+		if strings.HasPrefix(msg, "Releasing storage: ") {
+			return msg
+		}
+		return ""
+	}), func(text, _ string) {
+		if text != "" {
+			c.Announce(text)
 		}
 	})
 

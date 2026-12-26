@@ -53,7 +53,7 @@ func TestPartitionCommandsDoNotBypassWriteGuard(t *testing.T) {
 }
 
 func isPartitionSyncCommand(args []ast.Expr) bool {
-	if len(args) != 3 {
+	if len(args) != 3 && len(args) != 4 {
 		return false
 	}
 	cmd, ok := args[1].(*ast.BasicLit)
@@ -63,7 +63,14 @@ func isPartitionSyncCommand(args []ast.Expr) bool {
 	switch cmd.Value {
 	case `"udevadm"`:
 		arg, ok := args[2].(*ast.BasicLit)
-		return ok && arg.Value == `"settle"`
+		if !ok || arg.Value != `"settle"` {
+			return false
+		}
+		if len(args) == 3 {
+			return true
+		}
+		limit, ok := args[3].(*ast.BasicLit)
+		return ok && limit.Value == `"--timeout=5"`
 	default:
 		return false
 	}

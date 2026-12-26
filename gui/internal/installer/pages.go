@@ -292,7 +292,7 @@ func (a *app) scanKey() string {
 // changes any of it, the key changes. It includes the partition labels, which
 // the disk card lists.
 func diskKey(d diskInfo) string {
-	return fmt.Sprintf("%q %q %d %q %q %q %q %q", d.Path, d.title(), d.Size, d.Transport, d.Serial, d.WWN, d.refused, disk.Labels(d.Device))
+	return fmt.Sprintf("%q %q %d %q %q %q %q %q", d.Path, d.title(), d.Size, d.Transport, d.Serial, d.WWN, d.refused, append(disk.Labels(d.Device), d.plan.Description()))
 }
 
 // diskIdentity is the hardware identity the TUI's disk picker shows beside
@@ -316,6 +316,17 @@ func (a *app) chosenDisk() (diskInfo, bool) {
 		}
 	}
 	return diskInfo{}, false
+}
+
+func (d diskInfo) accessibleName() string {
+	state := "Available"
+	switch {
+	case d.refused != "":
+		state = "Can't use: " + d.refused
+	case d.plan.NeedsConsent():
+		state = "In use or a storage member"
+	}
+	return fmt.Sprintf("%s, %s, %s. %s", d.title(), d.Path, humanBytes(d.Size), state)
 }
 
 func (a *app) diskCard(chosen *ui.Signal[disk.Selection], d diskInfo) {
@@ -343,13 +354,17 @@ func (a *app) diskCard(chosen *ui.Signal[disk.Selection], d diskInfo) {
 				}
 			})
 		}
+		if d.refused == "" && d.plan.NeedsConsent() {
+			frostui.Toned("In use or a storage member", frostui.Warning)
+			frostui.Body(d.plan.Description())
+		}
 		if d.refused != "" {
 			ui.Row().Style(s.Gap(6), s.Padding(2, 0, 0), s.Align(s.Start)).Children(func() {
 				frostui.Icon(iconWarning).Style(s.FontSize(frostui.TextSize(13)), s.TextColor(s.Palette.Warning), s.NoShrink(true))
 				frostui.Toned("Can't use: "+d.refused, frostui.Warning).Style(s.Grow(1), s.Shrink(1))
 			})
 		}
-	}).Key(d.Path)
+	}).Key(d.Path).Label(d.accessibleName())
 	if d.refused != "" {
 		// Keep the identity and warning readable; only the radio's input is disabled.
 		card.Disabled(true).DimDisabled(false).

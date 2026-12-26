@@ -97,7 +97,7 @@ Kiosk mode is for installer media, where `firn-gui` runs full screen and the con
 The window has these ends:
 
 - **Use the console installer** closes the window and starts the console installer. It is a button on the Welcome page, in the sidebar before the install starts, and on the end screen. In the middle of the wizard it asks first, because your answers are lost. Nothing has been written to disk at that point.
-- **Power off** and **Restart** are on the end screen, which shows after an install succeeds, fails or is stopped. After most failures, the end screen also offers **Back to review**, or **Choose disk again** if the installer could not verify the disk. After [`store_umount_failed`](../reference/troubleshooting.md#busy-container-store), reboot into the live installer before trying again; the end screen does not offer an in-session retry.
+- **Power off** and **Restart** are on the end screen, which shows after an install succeeds, fails or is stopped. After most failures, the end screen also offers **Back to review**, **Choose disk again** if the installer could not verify the disk, or **Try again** if disk release was blocked. After [`store_umount_failed`](../reference/troubleshooting.md#busy-container-store), reboot into the live installer before trying again; the end screen does not offer an in-session retry.
 
 During an install, and while a recovery key waits to be acknowledged, none of these ends works. The window shows why instead. A system signal (SIGINT or SIGTERM) still stops a running install, and then quits. Over an unacknowledged recovery key, the first signal is refused and a second quits.
 
@@ -121,4 +121,4 @@ If a rescan finds a different disk at the same path, choose the target disk agai
 
 A recovery key opens a blocking acknowledgement dialog. Write it down securely before confirming. It is not selectable and has no Copy button, so it does not enter the desktop clipboard. The installer clears it after acknowledgement.
 
-After completion, read warnings and the summary. When shown, the headless command refers to a private session below `/run/firn`, retained until reboot. If a disk check fails (`disk_choice_changed`), including during root retagging, the installer offers **Choose disk again** instead of this command. See [troubleshooting](../reference/troubleshooting.md) for failures and diagnostics.
+After completion, read warnings and the summary. When shown, the headless command refers to a private session below `/run/firn`, retained until reboot. If a disk check fails (`disk_choice_changed`), including during root retagging, the installer offers **Choose disk again** instead of this command. If a confirmed release fails or the plan changes (`disk_release_blocked`), **Try again** rescans disks and requires a new review and typed confirmation. See [troubleshooting](../reference/troubleshooting.md) for failures and diagnostics.

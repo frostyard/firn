@@ -65,7 +65,7 @@ func TestAssemblySplicesByOptions(t *testing.T) {
 		notWant []string
 	}{
 		{"bootc unencrypted", strings.Replace(bootcBase, "%s", "none", 1),
-			[]string{"preflight-uefi", "preflight-tools", "preflight-image", "preflight-disk", "partition", "bootc-install", "retag-root", "finalize"},
+			[]string{"preflight-uefi", "preflight-tools", "preflight-image", "preflight-disk", "release-disk", "partition", "bootc-install", "retag-root", "finalize"},
 			[]string{"luks-format", "tpm-enroll", "stream-write", "esp-stage", "mok-stage"}},
 		{"bootc tpm2", strings.Replace(bootcBase, "%s", "tpm2-luks", 1),
 			[]string{"luks-format", "tpm-enroll", "retag-root"},
@@ -220,15 +220,26 @@ func TestPartitionIsFirstWriteStep(t *testing.T) {
 				if bootloader == "systemd" {
 					l.Recipe.Security.Mok = "enroll"
 				}
+				seenRelease := false
 				for _, step := range Assemble(l).Steps {
+					if step.Name == "release-disk" {
+						if seenRelease || step.Preflight || !step.Destructive {
+							t.Fatal("release must be a single non-preflight work step")
+						}
+						seenRelease = true
+						continue
+					}
 					if step.Name == "partition" {
+						if !seenRelease {
+							t.Fatal("partition must follow release")
+						}
 						if step.Preflight || !step.Destructive {
 							t.Fatal("partition must be a destructive work step")
 						}
 						return
 					}
-					if step.Destructive || !step.Preflight {
-						t.Fatalf("only read-only preflight may precede partition, found %s", step.Name)
+					if step.Destructive || !step.Preflight || seenRelease {
+						t.Fatalf("only read-only preflight may precede release and partition, found %s", step.Name)
 					}
 				}
 				t.Fatal("missing partition step")

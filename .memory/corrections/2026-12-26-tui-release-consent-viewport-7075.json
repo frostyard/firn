@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "console typed release confirmation",
+  "correction": "Keep typed consent and the peer impact warning fixed while the details below them scroll with arrows or page keys.",
+  "evidence": "The reviewer lost the input and peer warning in 80x24. The wizard test drives the real form at 80x24 through PgDn and typed confirmation.",
+  "promoted_to": "internal/tui/disk_choice_test.go"
+}

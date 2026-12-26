@@ -142,26 +142,39 @@ func (w *wizard) diskPage(ctx context.Context) (quit bool, err error) {
 		rootDev := disk.RootDevice(ctx, w.opts.Runner)
 
 		shown := make(map[string]disk.Selection, len(devices))
+		plans := make(map[string]disk.ReleasePlan, len(devices))
 		reasons := make(map[string]string, len(devices))
 		opts := make([]huh.Option[string], 0, len(devices)+1)
-		for _, d := range devices {
-			reason := disk.RefusalReason(d, rootDev)
-			shown[d.Path] = d.Selection()
-			reasons[d.Path] = reason
-			opts = append(opts, huh.NewOption(formatDiskOption(d, reason), d.Path))
-		}
-		opts = append(opts, huh.NewOption("Rescan disks", rescanValue))
-
 		choice := rescanValue
 		description := "The selected disk will be completely erased."
+		for _, d := range devices {
+			p, err := disk.PlanRelease(ctx, w.opts.Runner, devices, d, rootDev)
+			shown[d.Path] = d.Selection()
+			plans[d.Path] = p
+			if err != nil {
+				reasons[d.Path] = err.Error()
+			}
+			label := formatDiskOption(d, reasons[d.Path])
+			if err == nil && p.NeedsConsent() {
+				label += "  [IN USE OR STORAGE MEMBER; plan at confirmation]"
+			}
+			opts = append(opts, huh.NewOption(label, d.Path))
+			if w.c.disk == "" && choice == rescanValue && err == nil && !p.NeedsConsent() {
+				choice = d.Path
+			}
+		}
 		if w.c.disk != "" {
-			if shown[w.c.disk] == w.c.diskSelection && reasons[w.c.disk] == "" {
+			if shown[w.c.disk] == w.c.diskSelection && reasons[w.c.disk] == "" && w.c.diskPlan.Matches(plans[w.c.disk]) {
 				choice = w.c.disk
 			} else {
 				description += " " + disk.ChoiceChangedMessage(w.c.disk)
 			}
-		} else if len(devices) > 0 {
-			choice = devices[0].Path
+		}
+		rescan := huh.NewOption("Rescan disks", rescanValue)
+		if choice == rescanValue {
+			opts = append([]huh.Option[string]{rescan}, opts...)
+		} else {
+			opts = append(opts, rescan)
 		}
 		form := huh.NewForm(huh.NewGroup(
 			huh.NewSelect[string]().
@@ -181,6 +194,7 @@ func (w *wizard) diskPage(ctx context.Context) (quit bool, err error) {
 		}
 		w.c.disk = choice
 		w.c.diskSelection = shown[choice]
+		w.c.diskPlan = plans[choice]
 		return false, nil
 	}
 }
@@ -551,11 +565,11 @@ func (w *wizard) reviewForm(recipeTOML string, issues []recipe.Issue, action *st
 // disk path (snosi's rule); anything else re-prompts.
 func (w *wizard) confirmForm() *huh.Form {
 	var typed string
+	description := fmt.Sprintf("Installing %s to %s will DESTROY all data on that disk.", w.c.entry.Name, w.c.disk)
 	return huh.NewForm(huh.NewGroup(
 		huh.NewInput().
 			Title("Point of no return").
-			Description(fmt.Sprintf("Installing %s to %s will DESTROY all data on that disk.\nType the disk path exactly to continue.",
-				w.c.entry.Name, w.c.disk)).
+			Description(description + "\nType the disk path exactly to continue.").
 			Placeholder(w.c.disk).
 			Value(&typed).
 			Validate(validateTypedDisk(w.c.disk)),

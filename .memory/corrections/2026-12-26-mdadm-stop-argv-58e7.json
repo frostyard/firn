@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "active Linux MD release",
+  "correction": "Use mdadm --stop DEVICE without the bare option terminator; pin exact argv.",
+  "evidence": "The independent secure VM run of 9dfb123a returned No devices given. The RAID row and harness passed in the reviewer’s scratch copy without the terminator.",
+  "promoted_to": "internal/disk/release_test.go"
+}

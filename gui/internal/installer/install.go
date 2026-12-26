@@ -159,6 +159,7 @@ var stepTitles = map[string]string{
 	"preflight-image": "Verifying the system image",
 	"preflight-disk":  "Checking the target disk",
 	"partition":       "Partitioning the disk",
+	"release-disk":    "Releasing the target disk",
 	"format-boot":     "Creating the boot partition",
 	"luks-format":     "Encrypting the disk",
 	"format-root":     "Creating the root filesystem",

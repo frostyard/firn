@@ -2,6 +2,7 @@ package installer
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -20,6 +21,9 @@ func (a *app) installHeadline() (string, string) {
 	case phaseFailed:
 		if a.inst.stoppedByUser() {
 			return "Installation stopped", "The install was stopped before it finished."
+		}
+		if a.inst.errCode == progress.CodeDiskReleaseBlocked {
+			return "Disk not released", "No install data was written."
 		}
 		if a.inst.errCode == progress.CodeInstallInProgress {
 			return "Installation not started", "Another install is running on this machine. No disk was touched."
@@ -190,7 +194,11 @@ func (a *app) outcome(tone frostui.Tone) {
 					frostui.Body(next)
 				case st.stoppedByUser():
 					headline("The installation was stopped")
-					frostui.Body("The disk will not boot until you install again.")
+					if st.currentName() == "release-disk" || strings.HasPrefix(st.currentName(), "preflight-") {
+						frostui.Body("Partitioning did not start. Storage already closed stays closed.")
+					} else {
+						frostui.Body("If partitioning started, the disk may not boot until you install again.")
+					}
 					if st.storeUnmountFailed {
 						frostui.Body(progress.StoreUnmountRebootHint)
 					}
@@ -211,7 +219,7 @@ func (a *app) outcome(tone frostui.Tone) {
 		for _, item := range st.summary {
 			callout(frostui.Warning, summaryTitle(item.Code), item.Detail)
 		}
-		if st.recipePath != "" && st.errCode != progress.CodeDiskChoiceChanged && !st.storeUnmountFailed {
+		if st.recipePath != "" && st.errCode != progress.CodeDiskChoiceChanged && st.errCode != progress.CodeDiskReleaseBlocked && !st.storeUnmountFailed {
 			ui.Column().Style(s.Gap(6), s.Align(s.Stretch)).Children(func() {
 				frostui.Muted("Reproduce this install without the wizard:")
 				codeBlock(reproduceCommand(a.c.disk, st.recipePath))
@@ -274,8 +282,11 @@ func (a *app) retryButton() {
 		return
 	}
 	label := "Back to review"
-	if a.inst.errCode == progress.CodeDiskChoiceChanged {
+	switch a.inst.errCode {
+	case progress.CodeDiskChoiceChanged:
 		label = "Choose disk again"
+	case progress.CodeDiskReleaseBlocked:
+		label = "Try again"
 	}
 	frostui.LabeledButton(iconArrowLeft, label, true).OnClick(a.act(a.retry))
 }
@@ -306,6 +317,8 @@ func (a *app) confirmDialog() {
 	ui.DialogBase(a.flag(&a.confirmOpen), func(backdrop, panel ui.Element) {
 		target := a.c.disk
 		dialogPanel(backdrop, panel, 500, "Confirm install")
+		backdrop.Style(s.Padding(frostui.SpaceM))
+		panel.Style(s.MaxHeight(s.Percent(100)))
 		// The disk's description follows the scan rather than being taken
 		// once, so it can never name a disk other than the chosen one.
 		a.follow(func() {
@@ -319,6 +332,17 @@ func (a *app) confirmDialog() {
 						Style(s.TextColor(s.Palette.TextMuted))
 				})
 			})
+			if warning := d.plan.OtherDisksWarning(); warning != "" {
+				frostui.Toned(warning, frostui.Warning)
+			}
+			if desc := d.plan.Details(); desc != "" {
+				// Give the viewport, not the warning or the controls, the
+				// contraction needed to fit a small installer display.
+				ui.ScrollView().Style(s.MinHeight(0), s.MaxHeight(210), s.Shrink(1), s.Align(s.Stretch), s.Padding(0, frostui.SpaceS, 0, 0)).
+					KeepScrollbars(true).Label("Storage release plan").Focusable().Children(func() {
+					frostui.Body(desc)
+				})
+			}
 			if ids := diskIdentity(d); ids != "" {
 				frostui.Mono(ids).Style(s.TextColor(s.Palette.TextMuted), s.Padding(10, 12), codeFace()).Selectable()
 			}

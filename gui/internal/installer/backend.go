@@ -30,7 +30,7 @@ type backend interface {
 	InspectCore(ctx context.Context, ref string) corePreview
 	// Install runs the pipeline for a validated recipe, reporting every
 	// event to emit and ending with exactly one terminal event.
-	Install(ctx context.Context, l *recipe.Loaded, selected disk.Selection, emit progress.Emitter) error
+	Install(ctx context.Context, l *recipe.Loaded, selected disk.Selection, plan *disk.ReleasePlan, emit progress.Emitter) error
 	// Reboot restarts the machine after a successful install.
 	Reboot() error
 	// PowerOff turns the machine off, from the installer medium's end screen.
@@ -50,6 +50,7 @@ type diskInfo struct {
 	disk.Device
 	// refused is why firn will not install here; empty when it will.
 	refused string
+	plan    disk.ReleasePlan
 }
 
 // title names the disk the way people know it: its vendor and model.
@@ -101,7 +102,12 @@ func (b *realBackend) Disks(ctx context.Context) ([]diskInfo, error) {
 	rootDev := disk.RootDevice(ctx, b.runner)
 	out := make([]diskInfo, 0, len(devices))
 	for _, d := range devices {
-		out = append(out, diskInfo{Device: d, refused: disk.RefusalReason(d, rootDev)})
+		p, err := disk.PlanRelease(ctx, b.runner, devices, d, rootDev)
+		info := diskInfo{Device: d, plan: p}
+		if err != nil {
+			info.refused = err.Error()
+		}
+		out = append(out, info)
 	}
 	return out, nil
 }
@@ -146,17 +152,18 @@ func (b *realBackend) InspectCore(ctx context.Context, ref string) corePreview {
 // it adds no deprecationEmitter (cmd/firn): the GUI only builds version-2
 // recipes, so there is no recipe_v1_deprecated warning to emit. A GUI that
 // loads existing recipes must add it.
-func (b *realBackend) Install(ctx context.Context, l *recipe.Loaded, selected disk.Selection, emit progress.Emitter) error {
+func (b *realBackend) Install(ctx context.Context, l *recipe.Loaded, selected disk.Selection, plan *disk.ReleasePlan, emit progress.Emitter) error {
 	env := &pipeline.Env{
-		Recipe:          &l.Recipe,
-		SelectedDisk:    &selected,
-		Machine:         b.machine.env,
-		UEFI:            b.machine.uefi,
-		Version:         b.machine.version,
-		Runner:          b.runner,
-		Emitter:         emit,
-		RegistryProbe:   bootcimg.HTTPRegistryProbe,
-		InstallLockPath: b.installLockPath,
+		Recipe:           &l.Recipe,
+		SelectedDisk:     &selected,
+		ConfirmedRelease: plan,
+		Machine:          b.machine.env,
+		UEFI:             b.machine.uefi,
+		Version:          b.machine.version,
+		Runner:           b.runner,
+		Emitter:          emit,
+		RegistryProbe:    bootcimg.HTTPRegistryProbe,
+		InstallLockPath:  b.installLockPath,
 	}
 	return steps.Assemble(l).Run(ctx, env, false)
 }

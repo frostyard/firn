@@ -108,11 +108,29 @@ func preflightSteps(p *pipeline.Pipeline, r *recipe.Recipe) []pipeline.Step {
 			// before anything destructive: the refusal rules and every later
 			// disk step must agree on the same device, and partition names
 			// must be built from it, not from the link.
-			dev, err := checkTargetIdentity(ctx, env)
+			dev, devices, err := targetInventory(ctx, env)
 			if err != nil {
 				return err
 			}
-			if reason := disk.RefusalReason(dev, disk.RootDevice(ctx, env.Runner)); reason != "" {
+			root := disk.RootDevice(ctx, env.Runner)
+			if env.AllowRelease || env.ConfirmedRelease != nil {
+				p, err := disk.PlanRelease(ctx, env.Runner, devices, dev, root)
+				if err != nil {
+					return diskReleaseError(errors.Join(disk.ErrReleaseBlocked, err))
+				}
+				if confirm := env.ConfirmedRelease; confirm != nil && !confirm.Matches(p) {
+					return diskReleaseError(disk.ErrReleaseChanged)
+				}
+				env.ReleasePlan, env.ReleaseTarget = &p, dev.Selection()
+				if description := p.Description(); description != "" {
+					if err := env.Emit(progress.Info{Message: description}); err != nil {
+						return err
+					}
+				}
+			} else if reason := disk.RefusalReason(dev, root); reason != "" {
+				if env.SelectedDisk != nil {
+					return diskReleaseError(errors.Join(disk.ErrReleaseBlocked, errors.New(reason)))
+				}
 				return fmt.Errorf("refusing to install to %s: %s", target, reason)
 			}
 			env.TargetDisk = dev.Path
@@ -131,11 +149,16 @@ func preflightSteps(p *pipeline.Pipeline, r *recipe.Recipe) []pipeline.Step {
 // must not refuse stale signatures that partitioning itself exposes and
 // is about to remove.
 func checkTargetIdentity(ctx context.Context, env *pipeline.Env) (disk.Device, error) {
+	dev, _, err := targetInventory(ctx, env)
+	return dev, err
+}
+
+func targetInventory(ctx context.Context, env *pipeline.Env) (disk.Device, []disk.Device, error) {
 	// The runner may report a killed subprocess rather than wrap the
 	// cancellation error. Check the context before calling it and again
 	// before classifying a probe failure as a disk identity problem.
 	if err := ctx.Err(); err != nil {
-		return disk.Device{}, err
+		return disk.Device{}, nil, err
 	}
 	devices, err := disk.List(ctx, env.Runner)
 	target := env.Recipe.Target.Disk
@@ -144,16 +167,16 @@ func checkTargetIdentity(ctx context.Context, env *pipeline.Env) (disk.Device, e
 		dev, err = disk.Resolve(devices, target)
 	}
 	if err := ctx.Err(); err != nil {
-		return disk.Device{}, err
+		return disk.Device{}, nil, err
 	}
 	if choice := env.SelectedDisk; choice != nil && (err != nil || choice.Path != target || *choice != dev.Selection()) {
-		return disk.Device{}, pipeline.WithErrorCode(progress.CodeDiskChoiceChanged,
+		return disk.Device{}, nil, pipeline.WithErrorCode(progress.CodeDiskChoiceChanged,
 			errors.New(disk.ChoiceChangedMessage(target)))
 	}
 	if err != nil {
-		return disk.Device{}, err
+		return disk.Device{}, nil, err
 	}
-	return dev, nil
+	return dev, devices, nil
 }
 
 // readCoreFlatpaks parses the selected image's core Flatpak label before any

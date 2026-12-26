@@ -151,14 +151,15 @@ func TestPartitionGrub2(t *testing.T) {
 	}
 
 	// Happy path: sfdisk once, and a udev settle before and after the reread.
-	if len(rec.calls) != 3 {
-		t.Fatalf("expected 3 calls, got %d: %+v", len(rec.calls), rec.calls)
+	if len(rec.calls) != 4 {
+		t.Fatalf("expected 4 calls, got %d: %+v", len(rec.calls), rec.calls)
 	}
-	assertCall(t, rec, 0, "sfdisk", "--wipe=always", "/dev/sda")
-	assertCall(t, rec, 1, "udevadm", "settle")
+	assertCall(t, rec, 0, "udevadm", "settle", "--timeout=5")
+	assertCall(t, rec, 1, "sfdisk", "--wipe=always", "--wipe-partitions=always", "/dev/sda")
 	assertCall(t, rec, 2, "udevadm", "settle")
+	assertCall(t, rec, 3, "udevadm", "settle")
 
-	script := rec.calls[0].stdin
+	script := rec.calls[1].stdin
 	if !strings.Contains(script, "label: gpt") {
 		t.Errorf("sfdisk script missing 'label: gpt':\n%s", script)
 	}
@@ -199,9 +200,10 @@ func TestPartitionSystemdBoot(t *testing.T) {
 		t.Errorf("layout = %+v, want %+v", layout, want)
 	}
 
-	assertCall(t, rec, 0, "sfdisk", "--wipe=always", "/dev/nvme0n1")
+	assertCall(t, rec, 0, "udevadm", "settle", "--timeout=5")
+	assertCall(t, rec, 1, "sfdisk", "--wipe=always", "--wipe-partitions=always", "/dev/nvme0n1")
 
-	script := rec.calls[0].stdin
+	script := rec.calls[1].stdin
 	if !strings.Contains(script, "label: gpt") {
 		t.Errorf("sfdisk script missing 'label: gpt':\n%s", script)
 	}
@@ -236,7 +238,7 @@ func TestPartitionZFS(t *testing.T) {
 		t.Errorf("layout = %+v, want %+v", layout, want)
 	}
 
-	script := rec.calls[0].stdin
+	script := rec.calls[1].stdin
 	lines := partLines(script)
 	if len(lines) != 2 {
 		t.Fatalf("expected exactly 2 partition lines, got %d:\n%s", len(lines), script)
@@ -297,7 +299,7 @@ func TestPartitionRetryForceNoReread(t *testing.T) {
 		}
 		// Fail only the FIRST sfdisk call, simulating "disk is currently
 		// in use"; the --force retry and everything after succeed.
-		if c.name == "sfdisk" && nth == 0 {
+		if c.name == "sfdisk" && nth == 1 {
 			return errors.New("disk is currently in use")
 		}
 		return nil
@@ -312,26 +314,27 @@ func TestPartitionRetryForceNoReread(t *testing.T) {
 	}
 
 	// Exact command sequence of the retry path.
-	assertCall(t, rec, 0, "sfdisk", "--wipe=always", "/dev/vda")
-	assertCall(t, rec, 1, "udevadm", "settle")
-	assertCall(t, rec, 2, "sfdisk", "--wipe=always", "--force", "--no-reread", "--no-tell-kernel", "/dev/vda")
-	assertCall(t, rec, 3, "udevadm", "settle")
+	assertCall(t, rec, 0, "udevadm", "settle", "--timeout=5")
+	assertCall(t, rec, 1, "sfdisk", "--wipe=always", "--wipe-partitions=always", "/dev/vda")
+	assertCall(t, rec, 2, "udevadm", "settle")
+	assertCall(t, rec, 3, "sfdisk", "--wipe=always", "--wipe-partitions=always", "--force", "--no-reread", "--no-tell-kernel", "/dev/vda")
 	assertCall(t, rec, 4, "udevadm", "settle")
-	assertCall(t, rec, 5, "wipefs", "-af", "/dev/vda1")
-	assertCall(t, rec, 6, "wipefs", "-af", "/dev/vda2")
-	assertCall(t, rec, 7, "wipefs", "-af", "/dev/vda3")
-	assertCall(t, rec, 8, "udevadm", "settle")
-	if len(rec.calls) != 9 {
-		t.Errorf("expected 9 calls, got %d: %+v", len(rec.calls), rec.calls)
+	assertCall(t, rec, 5, "udevadm", "settle")
+	assertCall(t, rec, 6, "wipefs", "-af", "/dev/vda1")
+	assertCall(t, rec, 7, "wipefs", "-af", "/dev/vda2")
+	assertCall(t, rec, 8, "wipefs", "-af", "/dev/vda3")
+	assertCall(t, rec, 9, "udevadm", "settle")
+	if len(rec.calls) != 10 {
+		t.Errorf("expected 10 calls, got %d: %+v", len(rec.calls), rec.calls)
 	}
-	if !slices.Equal(rereads, []int{0, 2, 4}) || diskClaimed {
+	if !slices.Equal(rereads, []int{1, 3, 5}) || diskClaimed {
 		t.Errorf("BLKRRPART schedule = %v, final claim held = %v; want [before first, before retry, before post-write settle] and no claim", rereads, diskClaimed)
 	}
 
 	// The retry must feed the same script on stdin as the first attempt.
-	if rec.calls[2].stdin != rec.calls[0].stdin || rec.calls[2].stdin == "" {
+	if rec.calls[3].stdin != rec.calls[1].stdin || rec.calls[3].stdin == "" {
 		t.Errorf("retry sfdisk stdin = %q, want same script as first attempt %q",
-			rec.calls[2].stdin, rec.calls[0].stdin)
+			rec.calls[3].stdin, rec.calls[1].stdin)
 	}
 }
 
@@ -475,5 +478,31 @@ func TestPartitionDoesNotWriteWithoutIdleClaim(t *testing.T) {
 				t.Errorf("ordinary sfdisk invoked %d times (duringRetry = %v)", writes, tc.duringRetry)
 			}
 		})
+	}
+}
+
+func TestPartitionRetriesOneTransientPrewriteReread(t *testing.T) {
+	noSleep(t)
+	rec := &recorder{diskPath: "/dev/vda"}
+	var rereads, waits int
+	t.Cleanup(SwapRereadPartitionTable(func(io.Closer) error {
+		rereads++
+		if rereads == 1 {
+			assertCall(t, rec, 0, "udevadm", "settle", "--timeout=5")
+			return syscall.EBUSY
+		}
+		return nil
+	}))
+	if _, err := PartitionSystemdBoot(t.Context(), rec.runner().WithSleep(func(d time.Duration) {
+		waits++
+		if d != 150*time.Millisecond || len(rec.calls) != 1 {
+			t.Fatalf("unexpected pause before first sfdisk: %v, %+v", d, rec.calls)
+		}
+	}), rec.diskPath, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertCall(t, rec, 1, "sfdisk", "--wipe=always", "--wipe-partitions=always", rec.diskPath)
+	if rereads != 3 || waits != 1 {
+		t.Fatalf("rereads=%d waits=%d, want two before the write plus one after, and one pause", rereads, waits)
 	}
 }

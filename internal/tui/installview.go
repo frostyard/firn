@@ -25,6 +25,7 @@ import (
 type InstallResult struct {
 	Done         bool
 	Failed       bool
+	RetryDisk    bool
 	FailedStep   string
 	ErrorCode    string
 	ErrorMessage string
@@ -145,6 +146,7 @@ func (m installModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// (observed live: a failed bootc install "blinked back to the
 		// first page", 2026-08-12). Any key dismisses it.
 		if m.finished && !m.gated {
+			m.result.RetryDisk = m.result.ErrorCode == progress.CodeDiskReleaseBlocked && msg.String() == "r"
 			return m, tea.Quit
 		}
 		if msg.Type == tea.KeyCtrlC {
@@ -404,15 +406,17 @@ func (m installModel) finalView() string {
 	switch {
 	case m.result.Failed && m.storeUnmountFailed:
 		prompt = "press any key to dismiss"
+	case m.result.ErrorCode == progress.CodeDiskReleaseBlocked:
+		prompt = "press r to restart the wizard and choose the disk again; any other key exits"
 	case m.result.Failed:
 		prompt = "press any key to return to the installer"
 	}
 	footer := dimStyle.Render(ansi.Wrap(prompt, textWidth, "")) + "\n"
 	view := b.String() + footer
-	if m.result.Failed && m.storeUnmountFailed {
+	if m.result.Failed && (m.storeUnmountFailed || m.result.ErrorCode == progress.CodeDiskReleaseBlocked) {
 		// Bubble Tea clips oversized frames from the top. Keep the restart
-		// instruction, show what fits of the diagnostics, and reserve the
-		// footer. The CLI still receives the full error after dismissal.
+		// instruction when needed, show what fits of the diagnostics,
+		// and reserve the footer. The CLI still receives the full error after dismissal.
 		lines := strings.Split(view, "\n")
 		if keep := m.height - strings.Count(footer, "\n") - 2; keep > 0 && len(lines) > m.height {
 			return strings.Join(lines[:keep], "\n") + "\n…\n" + footer

@@ -140,6 +140,8 @@ const (
 	CodeInstallInProgress = "install_in_progress"
 	// CodeDiskChoiceChanged asks the user to choose the disk again.
 	CodeDiskChoiceChanged = "disk_choice_changed"
+	// CodeDiskReleaseBlocked asks the user to rescan before retrying a release.
+	CodeDiskReleaseBlocked = "disk_release_blocked"
 )
 
 func isTerminal(e Event) bool {

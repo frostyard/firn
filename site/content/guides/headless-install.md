@@ -73,6 +73,17 @@ Preflight runs again before destructive work. Progress and human diagnostics go 
 
 Only 1 real install can run at a time on a machine. A second fails with `install_in_progress` before any step. Dry-run does not take that lock.
 
+## Release a target in use
+
+Headless installs refuse in-use disks and LVM/RAID member signatures by default. `--release-disk` explicitly authorizes closing the target's known users, including shared LVM and RAID. The recipe cannot carry this permission; the flag is required on each run. Preview what would be closed and which other disks are affected before you opt in:
+
+```sh
+firn install --dry-run --release-disk recipe.toml
+firn install --release-disk --confirm /dev/nvme0n1 recipe.toml
+```
+
+Dry-run doesn't unmount, deactivate or write anything. The real run checks the plan again and still requires typed confirmation matching the recipe's target. Preview does not reserve the disk or authorize a later run; check the machine again if its storage changes. If a needed tool is missing or a holder won't release, the install stops before partitioning. See [release and refusal rules](disks-and-encryption.md#release-a-disk-in-use).
+
 ## Read machine progress
 
 ```sh

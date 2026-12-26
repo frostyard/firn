@@ -8,6 +8,9 @@ import (
 	"strings"
 )
 
+// ErrLoopBacking identifies a loop that must be detached outside firn.
+var ErrLoopBacking = errors.New("loop holder must be manually unmounted and detached")
+
 var loopBackingFS = os.DirFS("/sys/block")
 
 // SwapLoopBackingFS replaces the sysfs view in tests. Not for production use.
@@ -50,7 +53,7 @@ func checkLoopBackings(dev Device) error {
 		}
 		canonical, _ := CanonicalPath(backing)
 		if paths[backing] || (canonical != "" && paths[canonical]) {
-			return fmt.Errorf("%s is in use as the backing device for /dev/%s", backing, name)
+			return fmt.Errorf("%s is in use as the backing device for /dev/%s: %w", backing, name, ErrLoopBacking)
 		}
 	}
 	return nil

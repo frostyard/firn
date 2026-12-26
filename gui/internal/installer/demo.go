@@ -107,7 +107,7 @@ var demoNarration = map[string]string{
 
 // Install plays the events the real pipeline would emit for l, step by step,
 // using the real assembly for the step list and weights.
-func (b *demoBackend) Install(ctx context.Context, l *recipe.Loaded, _ disk.Selection, emit progress.Emitter) error {
+func (b *demoBackend) Install(ctx context.Context, l *recipe.Loaded, _ disk.Selection, _ *disk.ReleasePlan, emit progress.Emitter) error {
 	p := steps.Assemble(l)
 	if err := emit.Emit(progress.Start{Protocol: progress.Protocol, Firn: b.machine.version, Steps: p.ProgressSteps()}); err != nil {
 		return err

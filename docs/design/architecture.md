@@ -8,6 +8,7 @@ Living document. Rationale:
 [ADR-0007](../adr/0007-tui-only-frontend-single-binary.md),
 [ADR-0021 (Accepted)](../adr/0021-graphical-installer-separate-executable.md),
 [ADR-0022 (Accepted)](../adr/0022-draw-the-graphical-installer-with-frostui.md),
+[ADR-0024 (Accepted)](../adr/0024-release-in-use-storage-after-typed-confirmation.md),
 [ADR-0015 (Accepted)](../adr/0015-bootc-only-installer-scope.md),
 [ADR-0016 (Accepted)](../adr/0016-bootc-only-recipe-contract.md),
 [ADR-0010](../adr/0010-single-installer-iso-in-snosi.md) (media
@@ -144,9 +145,12 @@ pipeline movement at different presentation fidelity.
 Before anything destructive: UEFI check (refuse BIOS machines with a
 clear diagnostic, ADR-0004), required-tool checks derived from the
 assembled step list (each step declares the binaries it needs, so the
-check list cannot drift from the code), disk refusal rules ported from both
-installers (`disk.RefusalReason`): mounted anywhere, RAID/LVM member, the
-running system's own disk, the installer's own boot medium. Preflight has no
+check list cannot drift from the code), and disk eligibility and identity.
+Headless preflight is strict by default (`disk.RefusalReason`), refusing
+mounts and storage such as RAID and LVM members. With a wizard-confirmed
+release plan or `--release-disk`, preflight instead uses `disk.PlanRelease`
+as described [below](#releasing-in-use-storage). Both paths protect the
+running system and recognized installer media. Preflight has no
 minimum-size refusal. The removed A/B path derived its minimum from the
 published disk artifact's own size, never from a hand-copied table, and that
 check left with the path
@@ -179,6 +183,39 @@ connectivity marker. The probe is supplemental evidence, never a gate or a
 pre-check: skopeo's outcome stays authoritative, a cached image still installs
 offline, and caller cancellation is never reported as a network failure. It is
 injected through `pipeline.Env.RegistryProbe`; nil disables it.
+
+### Releasing in-use storage
+
+The GUI and TUI scan with `disk.PlanRelease`. A supported disk in use or
+recognized as a storage member is selectable but never preselected. A
+single typed disk path approves erasure and the displayed plan. The
+confirmation lists affected peer disks separately; they may lose access to
+shared storage, but Firn does not partition, wipe, or format them.
+
+Under the install lock, `preflight-disk` recomputes the plan and rejects a
+mismatch with the confirmed snapshot. `release-disk`, the first work step
+before `partition`, compares the preflight plan with a fresh scan and
+re-probes after each operation. It closes only reviewed holders, in
+holder-before-backing-device order: unmounts, swap shutdown, VG
+deactivation, Linux MD stop, and LUKS close as needed. It does not force
+closes, kill processes, or use lazy unmount. A failed or partial release
+stops before partitioning without rolling back successful closes. Between
+operations, the remaining device, membership, holder and affected-disk
+identities must be a subset of the previous scan. Disappearing devices or
+members and changes to display text do not invalidate the remaining plan;
+a new identity does. The plan records unassigned PVs alongside grouped
+members. A fresh plan can acknowledge missing PVs of an inactive VG (for
+example, after a LUKS PV was closed on a prior attempt); it discloses
+missing members and known peers without deactivating that group. An active
+VG with missing members is refused. Partitioning still requires a fresh
+kernel busy check.
+
+Headless `--release-disk` authorizes the plan read by preflight, subject to
+the same checks before and during release. A dry run can preview the plan
+but never releases anything. Recipes do not carry this authorization.
+See [ADR-0024](../adr/0024-release-in-use-storage-after-typed-confirmation.md),
+[`disk_release_blocked`](../specs/progress-protocol.md#stable-codes) and
+[roadmap Phase 12](../plans/roadmap.md#phase-12-release-in-use-storage).
 
 ### The bootc path
 
@@ -382,7 +419,7 @@ pipeline in-process.
 - **Pages.** Welcome (machine capabilities, catalog notices) → System
   (catalog entry; opt-in advanced `target_ref` and bootloader, GRUB 2
   offered only with Secure Boot inactive) → Storage (disk cards with
-  refusal reasons from `disk.RefusalReason`, filesystem, btrfs
+  availability and refusal reasons from `disk.PlanRelease`, filesystem, btrfs
   subvolumes) → Security (encryption modes, TPM modes disabled without a
   TPM; MOK enroll/skip only under Secure Boot) → Region (hostname, locale,
   timezone, keyboard, root SSH keys) → Account (user, groups from
@@ -410,19 +447,23 @@ pipeline in-process.
   `progress.Channel` (`persist`, `realBackend.Install`). Abandoned sessions
   are removed on exit; a persisted one stays for the printed
   `firn install --confirm <disk> <recipe>` until reboot. After a failure,
-  the GUI offers "Back to review", or "Choose disk again" if the disk
-  identity could not be verified. In that case it omits the headless
-  command. After `store_umount_failed`, it offers neither an in-session
-  retry nor a headless command and asks the user to reboot into the live
-  installer before retrying. A retry from the GUI uses a fresh session.
+  the GUI offers "Back to review", "Choose disk again" when disk identity
+  cannot be verified, or "Try again" on `disk_release_blocked`. "Try again"
+  rescans in Storage and requires a fresh confirmation. Both disk-specific
+  failures suppress the headless command. After `store_umount_failed`, it
+  offers neither an in-session retry nor a headless command and asks the
+  user to reboot into the live installer before retrying. A retry from the
+  GUI uses a fresh session.
 - **Disks.** Disk cards show path, size, transport, partition labels,
   serial and WWN (the TUI picker's identity fields), as do the review and
-  the confirmation. Only the first scan chooses a disk by itself; a
-  rescan never moves the choice, and clears it with a notice when the
-  chosen disk is gone, has a different identity, or is newly refused (`app.setDisks`).
+  the confirmation. Only the first scan chooses a disk by itself, and only
+  if it is verified idle and needs no release consent. A rescan never moves
+  the choice, and clears it with a notice when the chosen disk is gone,
+  has a different identity, or is newly refused (`app.setDisks`).
 - **Confirmation and cancel.** Installing requires typing the exact target
-  disk path in a dialog; one install runs at a time. While a disk scan
-  runs, the dialog does not open and the install does not start
+  disk path in a dialog; one install runs at a time. Release details scroll
+  separately from the peer warning, path input, and action buttons. While a
+  disk scan runs, the dialog does not open and the install does not start
   (`app.openConfirm`, `confirmDialog`). Any finished rescan closes the
   dialog and clears the typed path, whether or not a disk changed, and the
   review then says the disks were rescanned and to check the disk and
@@ -454,10 +495,11 @@ pipeline in-process.
   the service to start the TUI) and the quit a signal forces
   (`app.forceQuit`). The end screen has no Close: it offers "Use the
   console installer", "Power off" (`backend.PowerOff`, `systemctl
-  poweroff`) and "Restart". On failure it also offers "Back to review", or
-  "Choose disk again" if the disk identity could not be verified. After
-  `store_umount_failed`, there is no in-session retry; "Restart" is the
-  primary action. Before the install, the console installer is a button on
+  poweroff`) and "Restart". On failure it also offers "Back to review",
+  "Choose disk again" if disk identity could not be verified, or "Try again"
+  on `disk_release_blocked`. After `store_umount_failed`, there is no
+  in-session retry; "Restart" is the primary action. Before the install,
+  the console installer is a button on
   the Welcome page and in the rail, and a confirmation first when answers
   would be lost (mid-wizard; nothing is on disk yet). Restart, power off and
   the console installer follow the recovery-key rule: `app.exitHeld` refuses
@@ -523,13 +565,15 @@ pipeline in-process.
 ### Command-line surface
 
 `cmd/firn/` is the cobra layer and `cmd/firn-cli/` the clix entry point. The
-5 forms below cover every documented invocation:
+common forms are:
 
 ```sh
 firn                          # open the interactive wizard
 firn validate recipe.toml     # check a recipe against the schema and this machine
 firn install --confirm /dev/nvme0n1 recipe.toml   # install; --confirm must equal [target].disk
 firn install --dry-run recipe.toml                # preflight only; no confirmation required
+firn install --release-disk --confirm /dev/nvme0n1 recipe.toml  # opt in to releasing the target
+firn install --release-disk --dry-run recipe.toml # preview the release plan
 firn install --json-progress --confirm /dev/nvme0n1 recipe.toml   # install, NDJSON progress
 ```
 
@@ -609,20 +653,23 @@ uses the same engine preflight as headless installation.
   long identity records wrap rather than truncate. The TUI and GUI keep the
   displayed disk identity alongside the choice, separate from the recipe.
   Shared code checks it in preflight and immediately before writes in the
-  initial `partition` step: `sfdisk --wipe=always` (systemd-boot and GRUB 2),
-  its `--force --no-reread` retry, and any `wipefs` signature wipes in that
-  retry path. The refusal rules run at preflight only; the checks at the
-  write boundary compare identity, not partition signatures. Failure to
-  verify stops that write with `disk_choice_changed`
+  initial `partition` step: `sfdisk --wipe=always --wipe-partitions=always`
+  (systemd-boot and GRUB 2), its `--force --no-reread` retry, and any
+  `wipefs` signature wipes in that retry path. The kernel guard also
+  requires an idle target; the identity check does not compare partition
+  signatures. Wiping signatures at the new partition offsets before the
+  kernel sees the new layout prevents reassembly from old RAID metadata or
+  probing it as the new filesystem. Failure to verify identity stops that
+  write with `disk_choice_changed`
   without undoing earlier writes ([progress protocol](../specs/progress-protocol.md#stable-codes)).
   The systemd-boot `retag-root` step also checks the wizard choice and
   compares the disk with the device opened at step entry (see
   [Retagging the root](#the-bootc-path)). These checks are not atomic with
   the tool opening the device. Other later writes, such as creating
   filesystems and writing LUKS metadata, are not covered.
-- Cleanup stack unwinding must be idempotent: a failed install should
-  leave no mounts, no open mappers, and a re-runnable installer without a
-  reboot.
+- Cleanup stack unwinding must be idempotent and release mounts and mappers
+  opened by this install. It does not reactivate pre-existing storage closed
+  by `release-disk`; `store_umount_failed` still requires a reboot.
 - Only one firn install writes disks on a machine at a time: every non-dry
   run — headless, TUI, or GUI — takes an exclusive, non-blocking `flock` on
   `/run/firn/install.lock` after `start` and before the first step, and
