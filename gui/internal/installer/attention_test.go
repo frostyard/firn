@@ -3,10 +3,14 @@ package installer
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/frostyard/firn/internal/disk"
 )
 
 // focusedName is the accessible name of what a screen reader has the focus on.
@@ -305,7 +309,7 @@ func TestRefusedWithoutDisksSaysWhy(t *testing.T) {
 			"Target disk: Still looking for disks. Choose one when the scan finishes."},
 		{"none", func(a *app) { a.setDisks(nil, nil) },
 			"Target disk: No disks found. Connect a disk, then rescan."},
-		{"none usable", func(a *app) { a.setDisks([]diskInfo{{refused: "in use"}}, nil) },
+		{"none usable", func(a *app) { a.setDisks([]diskInfo{{Device: disk.Device{Path: "/dev/sda"}, refused: "in use"}}, nil) },
 			"Target disk: None of these disks can be used. Connect another disk, then rescan."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -342,7 +346,8 @@ func TestRefusedWithoutDisksSaysWhy(t *testing.T) {
 }
 
 // A failed rescan keeps the chosen disk but cannot show it: Install goes back
-// to the disk list and says that the scan failed.
+// to the disk list and says that the scan failed, and Storage does not let the
+// user go on until a scan finds the disk again.
 func TestInstallAfterFailedRescanSaysWhy(t *testing.T) {
 	a, _, tt := reviewReady(t)
 	tt.UseScreenReader()
@@ -358,9 +363,42 @@ func TestInstallAfterFailedRescanSaysWhy(t *testing.T) {
 		if a.page != pageStorage || a.confirmOpen {
 			t.Fatalf("page %d, confirmation open %v", a.page, a.confirmOpen)
 		}
-		if got := focusedName(tt); got != "Target disk" {
-			t.Errorf("focus on %q, want the disk list", got)
+		for range 2 {
+			if got := focusedName(tt); got != "Target disk" {
+				t.Errorf("focus on %q, want the disk list", got)
+			}
+			tt.Key(ui.Alt, ui.KeyRight)
+			wantAnnouncements(t, tt, "Target disk: Could not list disks: Demo failure. Rescan to try again.")
+			if a.page != pageStorage {
+				t.Fatalf("went on to page %d without a usable disk", a.page)
+			}
 		}
+		chosen := a.c.disk
+		ready(t, a)
+		a.changed()
+		tt.Key(ui.Alt, ui.KeyRight)
+		wantAnnouncements(t, tt, "Step 3 of 7: Protect your data")
+		if a.c.disk != chosen {
+			t.Errorf("disk %q, want the choice kept: %q", a.c.disk, chosen)
+		}
+	}
+}
+
+// A confirmed install that cannot write its recipe says so, every time.
+func TestInstallThatCannotStartSaysWhy(t *testing.T) {
+	a, _, tt := reviewReady(t)
+	tt.UseScreenReader()
+	if err := os.Mkdir(filepath.Join(a.session, "recipe.toml"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		typeConfirmation(t, a, tt)
+		tt.Announcements()
+		tt.Key(0, ui.KeyEnter)
+		if a.installing() || a.page != pageReview || a.installErr == "" {
+			t.Fatalf("installing %v on page %d, error %q", a.installing(), a.page, a.installErr)
+		}
+		wantAnnouncements(t, tt, "Could not start the install: "+a.installErr)
 	}
 }
 

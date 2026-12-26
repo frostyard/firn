@@ -601,7 +601,8 @@ func (a *app) setPreview(p corePreview) {
 // (its initial selection depends on it) and whether the machine is UEFI.
 func (a *app) validate() fieldErrors {
 	errs := validateChoices(a.c, a.machine.env, a.placeholder, a.refusedDisks())
-	if a.c.disk == "" {
+	// A failed rescan keeps the choice but leaves no disk to install to.
+	if _, ok := a.chosenDisk(); !ok && a.refusedDisks()[a.c.disk] == "" {
 		errs[fieldDisk] = fieldError{msg: a.noDiskReason(), required: true}
 	}
 	if a.preview.ref != a.c.entry.Ref {
@@ -735,12 +736,6 @@ func (a *app) openConfirm() {
 	// No confirmation while a scan runs: its result closes the dialog.
 	if a.disksLoading {
 		a.sayRefused(scanRunning)
-		return
-	}
-	if _, ok := a.chosenDisk(); !ok {
-		// A failed rescan keeps the choice but has no disk to show for it.
-		a.goTo(pageStorage)
-		a.refuseField(fieldDisk, "Target disk: "+a.noDiskReason())
 		return
 	}
 	a.confirmText = ""
