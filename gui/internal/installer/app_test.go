@@ -52,7 +52,7 @@ func TestKeyboardWalksTheWizard(t *testing.T) {
 	if a.page != pageImage {
 		t.Fatalf("Alt+7 jumped past the incomplete account page to %v", a.page)
 	}
-	a.c.setFullname("Ada Lovelace")
+	a.c.fullname, a.c.username = "Ada Lovelace", "ada"
 	a.c.password, a.c.passwordConfirm = "pw", "pw"
 	tt.Frame()
 	tt.Key(ui.Alt, ui.Key6)
@@ -379,5 +379,18 @@ func TestDiskIdentityShowsSerialAndWWN(t *testing.T) {
 	tt.Frame()
 	if !a.confirmOpen || !tt.HasText("serial S5GXNF0R123456  ·  wwn eui.002538b111b2c3d4") {
 		t.Errorf("confirmation lacks serial and WWN: %q", tt.Texts())
+	}
+}
+
+func TestFullNameNeverSetsUsername(t *testing.T) {
+	a, _ := newTestApp(t, Options{})
+	ready(t, a)
+	a.goTo(pageAccount)
+	a.changed()
+	tt := ui.NewTester(a.view, 1120, 1300)
+	// The account page autofocuses the full name input.
+	tt.Type("Bin Li")
+	if a.c.fullname != "Bin Li" || a.c.username != "" {
+		t.Fatalf("full name %q or login field %q did not match typed and unfilled fields", a.c.fullname, a.c.username)
 	}
 }

@@ -85,6 +85,11 @@ func validateChoices(c choices, env recipe.Env, placeholder string, refused map[
 		requireSecret(add, c.passphrase, c.passphraseConfirm, fieldPassphrase, fieldPassphraseConfirm, "an encryption passphrase", "Passphrases do not match.")
 	}
 	if env.SecureBoot && c.mok == "enroll" {
+		if strings.TrimSpace(c.mokPassword) != "" {
+			if err := recipe.ValidateMOKPassword(c.mokPassword); err != nil {
+				add(fieldMokPassword, sentence(err.Error()), false)
+			}
+		}
 		requireSecret(add, c.mokPassword, c.mokConfirm, fieldMokPassword, fieldMokConfirm, "a MOK enrollment password", "Passwords do not match.")
 	}
 	if c.createUser {

@@ -595,8 +595,6 @@ func mergeGroups(selected []string, extra string) []string {
 var (
 	hostnameLabelInputRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$`)
 	localeInputRe        = regexp.MustCompile(`^[a-z]{2,3}_[A-Z]{2}(\.[A-Za-z0-9-]+)?$`)
-	timezoneInputRe      = regexp.MustCompile(`^[A-Za-z_+-]+(/[A-Za-z0-9_+-]+)*$`)
-	keyboardInputRe      = regexp.MustCompile(`^[a-z0-9_-]+(:[a-z0-9_-]+(:[a-z0-9_-]+)?)?$`)
 	usernameInputRe      = regexp.MustCompile(`^[a-z_][a-z0-9_-]*$`)
 )
 
@@ -617,14 +615,7 @@ func validateHostnameInput(h string) error {
 }
 
 func validateUsernameInput(name string) error {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return errors.New("username is required")
-	}
-	if !usernameInputRe.MatchString(name) || len(name) > 32 {
-		return errors.New("must match [a-z_][a-z0-9_-]* and be at most 32 characters")
-	}
-	return nil
+	return recipe.ValidateUsername(strings.TrimSpace(name))
 }
 
 func validateFullnameInput(fullname string) error {
@@ -639,32 +630,14 @@ func validateLocaleInput(locale string) error {
 	return nil
 }
 
-// validateTimezoneInput checks the zone name format and, when a
-// zoneinfo dir is available, that the zone exists in it.
 func validateTimezoneInput(zoneinfoDir string) func(string) error {
 	return func(tz string) error {
-		tz = strings.TrimSpace(tz)
-		if tz == "" {
-			return nil
-		}
-		if !timezoneInputRe.MatchString(tz) || strings.HasPrefix(tz, "/") {
-			return errors.New("must be an IANA zone name, e.g. America/Chicago")
-		}
-		if zoneinfoDir != "" {
-			if _, err := os.Stat(filepath.Join(zoneinfoDir, tz)); err != nil {
-				return fmt.Errorf("%q not found in zoneinfo", tz)
-			}
-		}
-		return nil
+		return recipe.ValidateTimezone(strings.TrimSpace(tz), zoneinfoDir)
 	}
 }
 
 func validateKeyboardInput(kb string) error {
-	kb = strings.TrimSpace(kb)
-	if kb != "" && !keyboardInputRe.MatchString(kb) {
-		return errors.New("must be LAYOUT[:VARIANT[:MODEL]], e.g. us or de:nodeadkeys")
-	}
-	return nil
+	return recipe.ValidateKeyboard(strings.TrimSpace(kb))
 }
 
 func validateSSHKeyInput(key string) error {

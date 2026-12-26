@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "recipe TOML diagnostics redaction",
+  "correction": "Use a contiguous marker the raw decoder actually prints when testing redaction. Verify the guard fails when the decoder error is passed through.",
+  "evidence": "Review of 84257a8 found that a hyphenated marker was split by the decoder, so leaking the raw error passed the redaction test.",
+  "promoted_to": "internal/recipe/recipe_test.go"
+}

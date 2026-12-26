@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "MOK enrollment secret normalization",
+  "correction": "Check the exact password supplied to mokutil by the enrollment runner for a CRLF file, not just the recipe validation result.",
+  "evidence": "Review of 84257a8 found that restoring LF-only stripping in enrollment passed the test suite but staged a password with CR.",
+  "promoted_to": "internal/enroll/mok_test.go"
+}

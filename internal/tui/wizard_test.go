@@ -955,7 +955,7 @@ func TestLiveValidators(t *testing.T) {
 	if err := validateUsernameInput("bjk"); err != nil {
 		t.Errorf("valid username rejected: %v", err)
 	}
-	for _, bad := range []string{"", "1abc", "Upper", strings.Repeat("a", 33)} {
+	for _, bad := range []string{"", "1abc", "Upper", "root", "games", strings.Repeat("a", 33)} {
 		if validateUsernameInput(bad) == nil {
 			t.Errorf("username %q accepted, want rejection", bad)
 		}
@@ -976,7 +976,7 @@ func TestLiveValidators(t *testing.T) {
 	if validateLocaleInput("english") == nil {
 		t.Error("locale \"english\" accepted, want rejection")
 	}
-	if err := validateKeyboardInput("de:nodeadkeys"); err != nil {
+	if err := validateKeyboardInput("de:T3"); err != nil {
 		t.Errorf("valid keyboard rejected: %v", err)
 	}
 	if validateKeyboardInput("DE Layout") == nil {
@@ -1004,19 +1004,14 @@ func TestLiveValidators(t *testing.T) {
 	if validateTargetRefInput("ghcr.io/frostyard/snow: bad") == nil {
 		t.Error("target ref with whitespace accepted")
 	}
-	tzdir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tzdir, "America"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(tzdir, "America", "Chicago"), []byte("TZif"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	v := validateTimezoneInput(tzdir)
+	v := validateTimezoneInput("/usr/share/zoneinfo")
 	if err := v("America/Chicago"); err != nil {
 		t.Errorf("existing timezone rejected: %v", err)
 	}
-	if v("America/Nowhere") == nil {
-		t.Error("nonexistent timezone accepted with zoneinfo dir present")
+	for _, bad := range []string{"America/Nowhere", "Europe", "leapseconds"} {
+		if v(bad) == nil {
+			t.Errorf("non-zone %q accepted", bad)
+		}
 	}
 	if v("") != nil {
 		t.Error("empty timezone must be accepted (optional field)")
@@ -1264,6 +1259,32 @@ func TestSecurityFormPassphraseMismatchAllowsBack(t *testing.T) {
 	pumpKeys(t, m, keyEnter) // mismatch still blocks
 	if m.form.State != huh.StateNormal {
 		t.Fatal("mismatched passphrase confirmation was accepted")
+	}
+}
+
+func TestMOKFormRejectsNonASCIIPasswordOnField(t *testing.T) {
+	w := &wizard{
+		opts: WizardOpts{Machine: recipe.Env{SecureBoot: true}},
+		c:    wizardChoices{entry: bootcEntry(), encryption: "none"},
+	}
+	m := newPageModel(w, w.securityForm())
+	pumpKeys(t, m, seq(
+		one(keyEnter), // encryption none
+		one(keyEnter), // MOK enroll
+		typeKeys("pässwörd"), one(keyEnter),
+	)...)
+	if m.form.State != huh.StateNormal || focusedValue(m) != "pässwörd" {
+		t.Fatal("non-ASCII password did not keep focus on the MOK password field")
+	}
+	if !strings.Contains(m.View(), "printable ASCII characters only") {
+		t.Fatal("MOK password field did not show the ASCII error")
+	}
+	pumpKeys(t, m, seq(
+		one(tea.KeyMsg{Type: tea.KeyCtrlU}), typeKeys("good-mok"), one(keyEnter),
+		typeKeys("good-mok"), one(keyEnter),
+	)...)
+	if m.form.State != huh.StateCompleted || w.c.mokPassword != "good-mok" {
+		t.Fatal("corrected ASCII password did not complete the security page")
 	}
 }
 

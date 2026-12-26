@@ -5,8 +5,8 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 
+	"github.com/frostyard/firn/internal/recipe"
 	"github.com/frostyard/firn/internal/runner"
 )
 
@@ -17,11 +17,13 @@ func StageMOK(ctx context.Context, r *runner.Runner, certPath, passwordFile stri
 	if _, err := os.Stat(certPath); err != nil {
 		return fmt.Errorf("enroll: MOK certificate not found: %s: %w", certPath, err)
 	}
-	pw, err := os.ReadFile(passwordFile)
+	password, err := recipe.ReadSecretFile(passwordFile)
 	if err != nil {
 		return fmt.Errorf("enroll: read MOK password file: %w", err)
 	}
-	password := strings.TrimRight(string(pw), "\n")
+	if err := recipe.ValidateMOKPassword(password); err != nil {
+		return fmt.Errorf("enroll: MOK password: %w", err)
+	}
 	hash, err := r.Run(ctx, "mokutil", "--generate-hash="+password)
 	if err != nil {
 		return fmt.Errorf("enroll: mokutil --generate-hash: %w", err)

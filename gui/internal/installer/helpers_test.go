@@ -68,7 +68,7 @@ func ready(t *testing.T, a *app) {
 
 // completeAnswers fills in everything the pages require.
 func completeAnswers(a *app) {
-	a.c.setFullname("Ada Lovelace")
+	a.c.fullname, a.c.username = "Ada Lovelace", "ada"
 	a.c.password, a.c.passwordConfirm = "correct horse battery staple", "correct horse battery staple"
 	a.c.hostname = "frost01"
 }
