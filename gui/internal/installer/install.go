@@ -51,7 +51,8 @@ type installState struct {
 	// The reboot requirement must survive a user stop and activity log truncation.
 	storeUnmountFailed bool
 
-	// diskTouched says that a step ran that may have changed the disk.
+	// diskTouched says that a step after the checks started. Releasing the disk
+	// counts: closing its storage can write to it.
 	diskTouched bool
 }
 
@@ -70,7 +71,7 @@ func (s *installState) apply(e progress.Event) {
 		}
 	case progress.StepStart:
 		s.current = ev.Index
-		s.diskTouched = s.diskTouched || !strings.HasPrefix(ev.Name, "preflight-") && ev.Name != "release-disk"
+		s.diskTouched = s.diskTouched || !strings.HasPrefix(ev.Name, "preflight-")
 		s.stepFraction, s.stepBytes, s.stepTotal = 0, 0, 0
 	case progress.StepProgress:
 		if ev.Index == s.current {

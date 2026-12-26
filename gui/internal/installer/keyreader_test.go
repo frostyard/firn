@@ -243,8 +243,7 @@ func TestRecoveryKeyDialogFits(t *testing.T) {
 
 // The finish screen's instructions for the first start are spoken too.
 func TestAnnounceFirstStartInstructions(t *testing.T) {
-	// Conditional: mokutil also succeeds when the key is enrolled already.
-	const mok = "If MokManager opens at startup, choose Enroll MOK and enter your one-time password. It does not open if the key is already enrolled."
+	const mok = "If a MOK management screen appears at startup, press a key within a few seconds. Choose Enroll MOK, Continue and Yes, enter your one-time password, then reboot."
 	for _, tc := range []struct {
 		encryption, mok string
 		secureBoot      bool
@@ -309,11 +308,11 @@ func TestConsoleInstallerWarnsThatSpeechStops(t *testing.T) {
 }
 
 // Back in the wizard after a failed install, nothing may say that the disk is
-// untouched once partitioning started.
+// untouched once a step after the checks started.
 func TestDiskClaimAfterAFailedInstall(t *testing.T) {
 	const untouched, touched = "Nothing has been written to disk.", "An earlier install attempt may already have changed a disk."
 	for _, tc := range []struct{ step, want string }{
-		{"preflight-disk", untouched}, {"release-disk", untouched}, {"partition", touched}, {"bootc-install", touched},
+		{"preflight-disk", untouched}, {"release-disk", touched}, {"partition", touched}, {"bootc-install", touched},
 	} {
 		a := kioskApp(t)
 		completeAnswers(a)
@@ -351,5 +350,33 @@ func TestDiskClaimAfterAFailedInstall(t *testing.T) {
 		fail("preflight-disk") // a later attempt does not make it untouched
 		check("after a second failure")
 		tt.Close()
+	}
+}
+
+// Try again after a blocked release goes back to Storage. Closing storage can
+// write to the disk, so the dialog may not say that nothing was written.
+func TestDiskClaimAfterABlockedRelease(t *testing.T) {
+	a := kioskApp(t)
+	completeAnswers(a)
+	a.furthest = pageReview
+	a.page, a.inst.phase = pageInstall, phaseRunning
+	a.inst.apply(progress.Start{Steps: []progress.Step{{Name: "release-disk", Weight: 1}, {Name: "partition", Weight: 5}}})
+	a.inst.apply(progress.StepStart{Index: 0, Name: "release-disk"})
+	a.inst.apply(progress.Error{Step: "release-disk", Code: progress.CodeDiskReleaseBlocked, Message: "still in use"})
+	tt := ui.NewTester(a.view, 1120, 760)
+	t.Cleanup(tt.Close)
+	if err := tt.Click("Try again"); err != nil {
+		t.Fatal(err)
+	}
+	if a.page != pageStorage {
+		t.Fatalf("on page %d, want Storage", a.page)
+	}
+	tt.Key(ui.Ctrl|ui.Shift, ui.KeyT)
+	d, ok := tt.AccessByRole(ui.RoleAlertDialog, "Use the console installer?")
+	if want := "An earlier install attempt may already have changed a disk. Your answers will be lost."; !ok || d.Description != want {
+		t.Errorf("the dialog reads %q, want %q", d.Description, want)
+	}
+	if tt.HasText("Nothing has been written") {
+		t.Errorf("still says that nothing was written: %q", tt.Texts())
 	}
 }
