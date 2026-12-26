@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # E2E: recipe-driven bootc install under UEFI Secure Boot (ADR-0014).
 #
+# Also exercises in-use disk refusal on the install guest's scratch disk.
 # Proves firn's secure-install schema-1: firn stages the ESP chain (shim ->
 # MOK-signed systemd-boot -> MokManager) and enrolls the MOK via mokutil, and
 # the result boots under ENFORCED Secure Boot.
@@ -164,9 +165,12 @@ qemu-system-x86_64 \
   -m 6144 -smp 4 -machine q35,accel=kvm -cpu host \
   -drive if=pflash,format=raw,readonly=on,file="$sb_code" \
   -drive if=pflash,format=raw,file="$work/vars.fd" \
-  -drive file="$work/installer.qcow2",format=qcow2,if=virtio \
-  -drive file="$work/target.raw",format=raw,if=virtio \
-  -drive file="$work/seed.iso",format=raw,if=virtio,readonly=on \
+  -drive file="$work/installer.qcow2",format=qcow2,if=none,id=installer \
+  -device virtio-blk-pci,drive=installer,bootindex=1 \
+  -drive file="$work/target.raw",format=raw,if=none,id=target \
+  -device virtio-blk-pci,drive=target,serial=FIRN_E2E_TARGET \
+  -drive file="$work/seed.iso",format=raw,if=none,id=seed,readonly=on \
+  -device virtio-blk-pci,drive=seed \
   -nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$inst_port-:22" \
   -display none -serial file:"$work/installer-console.log" &
 qemu_pid=$!
@@ -187,11 +191,94 @@ gscp "$work/firn" "$work/recipe.toml" "$work/id_e2e.pub" debian@127.0.0.1:/tmp/ 
 # password is created in the guest (0600) so it never crosses scp.
 echo "e2e: installing tool deps in the guest"
 gssh "sudo DEBIAN_FRONTEND=noninteractive sh -c 'apt-get update -q && apt-get install -y -q \
-  podman skopeo sbsigntool mokutil openssl btrfs-progs dosfstools e2fsprogs cryptsetup-bin parted'" >/dev/null 2>&1 \
+  podman skopeo sbsigntool mokutil openssl btrfs-progs dosfstools e2fsprogs cryptsetup-bin parted fdisk kmod'" >/dev/null 2>&1 \
   || { echo "e2e: FAIL — could not install guest tool deps" >&2; exit 1; }
 gssh "sudo cp /tmp/id_e2e.pub /root/id_e2e.pub && \
   sudo sh -c 'LC_ALL=C tr -dc A-Za-z0-9 </dev/urandom | head -c 16 > /run/firn-mok.pass; chmod 600 /run/firn-mok.pass'" \
   || { echo "e2e: FAIL — could not seed MOK password in the guest" >&2; exit 1; }
+
+# Test the kernel-level guards against the same virtio target, not the
+# host disk or a simulated lsblk tree. This is a disposable VM disk.
+echo "e2e: checking in-use disk refusals inside the VM"
+if ! gssh 'sudo bash -s' >"$work/disk-safety.log" 2>&1 <<'GUEST_DISK_SAFETY'
+set -euo pipefail
+disk=/dev/vdb
+part=${disk}2
+if [[ $(lsblk -dn -o SERIAL "$disk") != FIRN_E2E_TARGET ]]; then
+  echo "e2e: refusing to write $disk: not the marked scratch target" >&2
+  exit 1
+fi
+modprobe loop
+sfdisk "$disk" <<'PARTITIONS'
+label: gpt
+size=1GiB, type=uefi
+size=128MiB, type=linux
+PARTITIONS
+udevadm settle
+mkfs.ext4 -q "$part"
+
+expect_refusal() {
+  local case_name=$1 step=$2 reason=$3 table digest log
+  table=$(sfdisk --dump "$disk")
+  digest=$(sha256sum <"$part")
+  log=$(mktemp)
+  if /tmp/firn install --uefi on --secure-boot on --tpm off \
+      --confirm "$disk" --json-progress /tmp/recipe.toml >"$log" 2>&1; then
+    cat "$log"
+    echo "e2e: $case_name was not refused" >&2
+    exit 1
+  fi
+  if ! grep -F "\"event\":\"error\",\"step\":\"$step\",\"code\":\"step_failed\"" "$log" | grep -F -- "$reason" >/dev/null; then
+    cat "$log"
+    echo "e2e: $case_name did not fail at $step with $reason" >&2
+    exit 1
+  fi
+  if [[ $(sfdisk --dump "$disk") != "$table" || $(sha256sum <"$part") != "$digest" ]]; then
+    echo "e2e: $case_name changed the partition table or the existing filesystem" >&2
+    exit 1
+  fi
+  rm -f "$log"
+  echo "e2e: ok $case_name refused without changing the disk"
+}
+
+# The loop becomes a separate lsblk tree; its mountpoint isn't visible
+# under /dev/vdb. Test both the partition and the whole-disk backing file.
+check_loop_mount() (
+  backing=$1
+  mnt=$(mktemp -d)
+  wrapped=
+  # Called by the EXIT trap below.
+  # shellcheck disable=SC2329
+  cleanup_loop() {
+    if mountpoint -q "$mnt"; then umount "$mnt"; fi
+    if [[ -n $wrapped ]]; then losetup -d "$wrapped"; fi
+    rmdir "$mnt"
+  }
+  trap cleanup_loop EXIT
+  if [[ $backing == "$disk" ]]; then
+    wrapped=$(losetup --find --show --partscan "$backing")
+    udevadm settle
+    mount -o ro "${wrapped}p2" "$mnt"
+  else
+    wrapped=$(losetup --find --show "$backing")
+    mount -o ro "$wrapped" "$mnt"
+  fi
+  expect_refusal "loop mount backed by $backing" preflight-disk "$backing is in use as the backing device for $wrapped"
+)
+check_loop_mount "$part"
+check_loop_mount "$disk"
+udevadm settle
+
+# Hold an ordinary fd across the real install attempt. O_EXCL alone
+# doesn't detect these openers, but the pre-write kernel reread must.
+( exec 9<"$part"; expect_refusal 'partition reader' partition 'before partitioning: device or resource busy' )
+( exec 9<>"$part"; expect_refusal 'partition read-write opener' partition 'before partitioning: device or resource busy' )
+GUEST_DISK_SAFETY
+then
+  cat "$work/disk-safety.log" >&2
+  exit 1
+fi
+cat "$work/disk-safety.log"
 
 echo "e2e: installing $image under Secure Boot inside the VM"
 set +e

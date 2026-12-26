@@ -3,11 +3,15 @@ package steps
 import (
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"testing/fstest"
 
+	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/pipeline"
 	"github.com/frostyard/firn/internal/platform"
 	"github.com/frostyard/firn/internal/progress"
@@ -118,14 +122,26 @@ func TestPreflightStepsComeFirstAndDeclareTools(t *testing.T) {
 	}
 }
 
+func fakeIdleDisk(t *testing.T) {
+	t.Helper()
+	t.Cleanup(disk.SwapLoopBackingFS(fstest.MapFS{}))
+	t.Cleanup(disk.SwapRereadPartitionTable(func(io.Closer) error { return nil }))
+	t.Cleanup(disk.SwapOpenExclusive(func(string) (io.Closer, error) {
+		return io.NopCloser(strings.NewReader("")), nil
+	}))
+}
+
 // End-to-end dry run against fakes: BIOS refused; busy disk refused;
 // clean disk passes.
 func TestDryRunVerdicts(t *testing.T) {
+	fakeIdleDisk(t)
 	const lsblkJSON = `{"blockdevices": [
 	  {"path": "/dev/vda", "type": "disk", "size": 64000000000, "fstype": null, "label": null, "mountpoints": [null]},
 	  {"path": "/dev/vdb", "type": "disk", "size": 64000000000, "fstype": null, "label": null,
 	   "mountpoints": [null], "children": [
-	     {"path": "/dev/vdb1", "type": "part", "size": 100, "fstype": "ext4", "label": null, "mountpoints": ["/mnt"]}]}
+	     {"path": "/dev/vdb1", "type": "part", "size": 100, "fstype": "ext4", "label": null, "mountpoints": ["/mnt"]}]},
+	  {"path": "/dev/vdc", "type": "disk", "size": 64000000000, "children": [
+	     {"path": "/dev/vdc1", "type": "part", "fstype": "crypto_LUKS", "mountpoints": [null]}]}
 	]}`
 	fake := runner.NewFake(
 		func(_ context.Context, name string, _ ...string) ([]byte, error) {
@@ -160,6 +176,15 @@ func TestDryRunVerdicts(t *testing.T) {
 	}
 	if err := run("/dev/vdb", true); err == nil || !strings.Contains(err.Error(), "mounted") {
 		t.Errorf("busy disk must be refused, got %v", err)
+	}
+	t.Cleanup(disk.SwapOpenExclusive(func(path string) (io.Closer, error) {
+		if path != "/dev/vdc1" {
+			t.Fatalf("expected to check %s first, got %s", "/dev/vdc1", path)
+		}
+		return nil, syscall.EBUSY
+	}))
+	if err := run("/dev/vdc", true); err == nil || !strings.Contains(err.Error(), "/dev/vdc1 is in use") {
+		t.Errorf("unmounted busy partition must be refused, got %v", err)
 	}
 	if err := run("/dev/vdz", true); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("absent disk must be refused, got %v", err)

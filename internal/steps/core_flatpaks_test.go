@@ -68,6 +68,7 @@ func coreRecipe(t *testing.T, coreFlatpaks bool) *recipe.Loaded {
 
 func runCore(t *testing.T, l *recipe.Loaded, r *runner.Runner, dryRun bool) (*pipeline.Env, []progress.Event, error) {
 	t.Helper()
+	fakeIdleDisk(t)
 	var events []progress.Event
 	env := &pipeline.Env{
 		Recipe: &l.Recipe, Runner: r, UEFI: true, Version: "test",

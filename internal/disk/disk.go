@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/frostyard/firn/internal/runner"
@@ -85,7 +86,9 @@ type lsblkOutput struct {
 
 // List enumerates whole disks via lsblk.
 func List(ctx context.Context, r *runner.Runner) ([]Device, error) {
-	out, err := r.Run(ctx, "lsblk", "-b", "-J", "-o", "PATH,TYPE,SIZE,VENDOR,MODEL,SERIAL,WWN,TRAN,FSTYPE,LABEL,MOUNTPOINTS")
+	// Without NAME or --tree, lsblk JSON is flat and the filter below
+	// would silently throw away every partition and its holders.
+	out, err := r.Run(ctx, "lsblk", "-b", "-J", "--tree", "-o", "PATH,TYPE,SIZE,VENDOR,MODEL,SERIAL,WWN,TRAN,FSTYPE,LABEL,MOUNTPOINTS")
 	if err != nil {
 		return nil, fmt.Errorf("disk: %w", err)
 	}
@@ -205,14 +208,15 @@ func Find(devices []Device, path string) (Device, bool) {
 // it is acceptable. rootDev is the device backing the running system
 // ("" when the system runs from RAM, e.g. the installer ISO).
 func RefusalReason(dev Device, rootDev string) string {
-	if rootDev != "" && strings.HasPrefix(rootDev, dev.Path) {
+	if backsRoot(dev, rootDev) {
 		return "it is the disk this system is running from"
 	}
-	if mp := mountedAnywhere(dev); mp != "" {
+	switch mp := mountedAnywhere(dev); mp {
+	case "[SWAP]":
+		return "it is used as swap; turn off swap on this disk first"
+	case "":
+	default:
 		return fmt.Sprintf("it has a filesystem mounted at %s; unmount everything on it first", mp)
-	}
-	if r := memberReason(dev); r != "" {
-		return r
 	}
 	// Installer-medium label guard, ported from snosi-install's
 	// disk_is_installer_medium(): a relabeled/odd boot stick may not be
@@ -228,7 +232,37 @@ func RefusalReason(dev Device, rootDev string) string {
 	if label != "" {
 		return "it looks like the installer medium (label " + label + ")"
 	}
+	if reason := memberReason(dev); reason != "" {
+		return reason
+	}
+	claim, err := claimIdle(dev)
+	if err == nil {
+		err = releaseClaim(claim, dev.Path)
+	}
+	if err != nil {
+		return err.Error()
+	}
 	return ""
+}
+
+func backsRoot(dev Device, rootDev string) bool {
+	// findmnt and lsblk can report different aliases for the same
+	// mapper. lsblk's mount at / also identifies the running root when
+	// its device path is not known or doesn't match any lsblk entry.
+	rootPath := ""
+	if rootDev != "" {
+		rootPath, _ = CanonicalPath(rootDev)
+	}
+	return !walk(dev, func(d Device) bool {
+		if slices.Contains(d.Mountpoints, "/") || (rootDev != "" && d.Path == rootDev) {
+			return false
+		}
+		if rootPath != "" {
+			path, _ := CanonicalPath(d.Path)
+			return path != rootPath
+		}
+		return true
+	})
 }
 
 // walk visits dev and every descendant in depth-first pre-order, so the
@@ -266,13 +300,13 @@ func memberReason(dev Device) string {
 	walk(dev, func(d Device) bool {
 		switch d.Fstype {
 		case "linux_raid_member":
-			reason = "it is part of a RAID array (" + d.Path + ")"
-			return false
+			reason = "it has a Linux RAID member signature (" + d.Path + ")"
 		case "LVM2_member":
 			reason = "it is an LVM physical volume (" + d.Path + ")"
-			return false
+		default:
+			return true
 		}
-		return true
+		return false
 	})
 	return reason
 }
@@ -281,7 +315,7 @@ func memberReason(dev Device) string {
 // is not block-backed (tmpfs/overlay live environments). Ported from
 // snosi-install's self_boot_device().
 func RootDevice(ctx context.Context, r *runner.Runner) string {
-	out, err := r.Run(ctx, "findmnt", "-n", "-o", "SOURCE", "/")
+	out, err := r.Run(ctx, "findmnt", "-n", "--nofsroot", "-o", "SOURCE", "/")
 	if err != nil {
 		return ""
 	}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "partitioning loop backing devices",
+  "correction": "Check loop backing devices separately from the lsblk tree and exclusive-open probe. An attached loop can keep a whole target disk or one of its partitions in use without an exclusive claim.",
+  "evidence": "Review of 5be91eda found that a mounted loop backed by the target was listed as a separate device and did not prevent a plain sfdisk write. Tests cover whole-disk and partition backing and attachment after preflight.",
+  "promoted_to": "internal/disk/loop_backing_linux_test.go"
+}

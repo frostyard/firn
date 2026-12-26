@@ -3,8 +3,11 @@ package disk
 import (
 	"context"
 	"errors"
+	"os"
+	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/frostyard/firn/internal/runner"
 )
@@ -27,7 +30,8 @@ const lsblkFixture = `{
        {"path": "/dev/sdb1", "type": "part", "size": 1000203000000, "fstype": "linux_raid_member", "label": "backups", "mountpoints": [null]}
      ]},
     {"path": "/dev/sdc", "type": "disk", "size": 256060514304, "fstype": null, "label": null, "mountpoints": [null]},
-    {"path": "/dev/sdd", "type": "disk", "size": 16008609792, "fstype": "iso9660", "label": "SNOSI_INSTALLER_20260801120000", "mountpoints": [null]},
+    {"path": "/dev/sdd", "type": "disk", "size": 16008609792, "fstype": null, "label": null, "mountpoints": [null],
+     "children": [{"path": "/dev/sdd1", "type": "part", "fstype": "iso9660", "label": "SNOSI_INSTALLER_20260801120000", "mountpoints": [null]}]},
     {"path": "/dev/loop0", "type": "loop", "size": 4096, "fstype": null, "label": null, "mountpoints": [null]}
   ]
 }`
@@ -109,6 +113,8 @@ func TestListReturnsWholeDisksAndLoops(t *testing.T) {
 }
 
 func TestRefusalReasons(t *testing.T) {
+	t.Cleanup(SwapLoopBackingFS(fstest.MapFS{}))
+	t.Cleanup(SwapOpenExclusive(idleOpen))
 	devices, err := List(context.Background(), fakeRunner(t, lsblkFixture, "/dev/sda2"))
 	if err != nil {
 		t.Fatal(err)
@@ -139,18 +145,34 @@ func TestRefusalReasons(t *testing.T) {
 	}
 }
 
-func TestMountedDiskRefusedEvenWhenNotRoot(t *testing.T) {
-	devices, _ := List(context.Background(), fakeRunner(t, lsblkFixture, ""))
-	dev, _ := Find(devices, "/dev/sda")
-	if reason := RefusalReason(dev, ""); reason == "" {
-		t.Error("mounted disk must be refused even with no root device (RAM-booted installer)")
+func TestRefusalReasonReportsSwapNotMount(t *testing.T) {
+	dev := Device{Path: "/dev/vdb", Type: "disk", Children: []Device{{
+		Path: "/dev/vdb2", Type: "part", Fstype: "swap", Mountpoints: []string{"[SWAP]"},
+	}}}
+	reason := RefusalReason(dev, "")
+	if !strings.Contains(reason, "used as swap") || strings.Contains(reason, "unmount") {
+		t.Fatalf("RefusalReason = %q; want swap-specific refusal", reason)
 	}
 }
 
-// A mounted grandchild must refuse its disk. This is the encrypted
-// running root: findmnt reports /dev/mapper/cryptroot, which shares no
-// prefix with /dev/sde, so only the mount on the crypt descendant can
-// catch it.
+func TestRefusalReasonIdentifiesEncryptedRootFromMountpoint(t *testing.T) {
+	// findmnt's name may not resolve; in that case prefer the mapper's
+	// mount at / to the first mounted partition (the ESP).
+	dev := Device{Path: "/dev/sda", Type: "disk", Children: []Device{
+		{Path: "/dev/sda1", Type: "part", Mountpoints: []string{"/boot/efi"}},
+		{Path: "/dev/sda2", Type: "part", Children: []Device{{
+			Path: "/dev/mapper/cryptroot", Type: "crypt", Mountpoints: []string{"/sysroot", "/"},
+		}}},
+	}}
+	for _, rootDev := range []string{"", "/dev/root"} {
+		if reason := RefusalReason(dev, rootDev); !strings.Contains(reason, "this system is running from") {
+			t.Errorf("root source %q: got %q, want running system refusal", rootDev, reason)
+		}
+	}
+}
+
+// The encrypted running root shares no path prefix with its backing
+// disk. Identify it by traversing the device tree.
 func TestRefusalReasonRefusesMountedGrandchild(t *testing.T) {
 	devices, err := List(context.Background(), fakeRunner(t, lsblkDeepFixture, "/dev/mapper/cryptroot"))
 	if err != nil {
@@ -164,8 +186,8 @@ func TestRefusalReasonRefusesMountedGrandchild(t *testing.T) {
 	if reason == "" {
 		t.Fatal("disk with an encrypted root mounted on a crypt child must be refused")
 	}
-	if !strings.Contains(reason, "mounted at /") {
-		t.Errorf("refusal reason %q does not report the grandchild's mountpoint %q", reason, "/")
+	if !strings.Contains(reason, "this system is running from") {
+		t.Errorf("refusal reason %q does not identify the backing disk", reason)
 	}
 }
 
@@ -193,6 +215,8 @@ func TestRefusalReasonRefusesMountedGreatGrandchild(t *testing.T) {
 // No regression: a locked, unmounted LUKS partition is not a refusal.
 // Reinstalling over a previously encrypted disk stays permitted.
 func TestRefusalReasonAllowsUnmountedLUKSDisk(t *testing.T) {
+	t.Cleanup(SwapLoopBackingFS(fstest.MapFS{}))
+	t.Cleanup(SwapOpenExclusive(idleOpen))
 	devices, err := List(context.Background(), fakeRunner(t, lsblkDeepFixture, ""))
 	if err != nil {
 		t.Fatal(err)
@@ -213,5 +237,66 @@ func TestRootDevice(t *testing.T) {
 	// Live environments: rootfs/overlay sources are not block devices.
 	if got := RootDevice(context.Background(), fakeRunner(t, lsblkFixture, "overlay")); got != "" {
 		t.Errorf("RootDevice for overlay = %q, want empty", got)
+	}
+}
+
+// Captured on dev with util-linux 2.41.5; serial values redacted.
+// -I 259 restricted capture to the host's NVMe disks. The production
+// command does not filter by major, so it still lists loop devices.
+func TestListRequiresTreeAndParsesCapturedLSBLK(t *testing.T) {
+	out, err := os.ReadFile("testdata/lsblk-tree.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := runner.NewFake(func(_ context.Context, name string, args ...string) ([]byte, error) {
+		want := []string{"-b", "-J", "--tree", "-o", "PATH,TYPE,SIZE,VENDOR,MODEL,SERIAL,WWN,TRAN,FSTYPE,LABEL,MOUNTPOINTS"}
+		if name != "lsblk" || !slices.Equal(args, want) {
+			t.Fatalf("command = %s %v, want lsblk %v", name, args, want)
+		}
+		return out, nil
+	}, nil)
+	devices, err := List(t.Context(), r)
+	if err != nil || len(devices) != 2 {
+		t.Fatalf("List = %+v, %v; want two disks", devices, err)
+	}
+	dev := devices[0]
+	if dev.Path != "/dev/nvme1n1" || len(dev.Children) != 2 || dev.Children[1].Path != "/dev/nvme1n1p2" {
+		t.Fatalf("lost partitions in recorded lsblk tree: %+v", dev)
+	}
+}
+
+func TestRefusalReasonInstallerLabelOnUSBPartition(t *testing.T) {
+	t.Cleanup(SwapLoopBackingFS(fstest.MapFS{}))
+	t.Cleanup(SwapOpenExclusive(idleOpen))
+	devices, err := List(t.Context(), fakeRunner(t, lsblkFixture, "overlay"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev, _ := Find(devices, "/dev/sdd")
+	const label = "SNOSI_INSTALLER_20260801120000"
+	if dev.Label != "" || !slices.Equal(Labels(dev), []string{label}) {
+		t.Fatalf("expected installer label only on the partition: %+v", dev)
+	}
+	if reason := RefusalReason(dev, ""); !strings.Contains(reason, "installer medium (label "+label+")") {
+		t.Fatalf("USB stick offered in a RAM-booted installer: %q", reason)
+	}
+}
+
+func TestRefusalReasonRootThroughMapperAlias(t *testing.T) {
+	t.Cleanup(SwapLoopBackingFS(fstest.MapFS{}))
+	t.Cleanup(SwapOpenExclusive(idleOpen))
+	t.Cleanup(SwapEvalSymlinks(func(path string) (string, error) {
+		if path == "/dev/mapper/system-root" {
+			return "/dev/dm-0", nil
+		}
+		return path, nil
+	}))
+	// Even without mountpoints, the LVM root's alias identifies the
+	// whole disk through the logical volume and partition ancestors.
+	dev := Device{Path: "/dev/sda", Type: "disk", Children: []Device{{
+		Path: "/dev/sda2", Type: "part", Fstype: "LVM2_member", Children: []Device{{Path: "/dev/dm-0", Type: "lvm"}},
+	}}}
+	if reason := RefusalReason(dev, "/dev/mapper/system-root"); !strings.Contains(reason, "this system is running from") {
+		t.Fatalf("LVM root not identified: %q", reason)
 	}
 }
