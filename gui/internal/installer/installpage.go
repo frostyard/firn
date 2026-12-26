@@ -178,9 +178,9 @@ func (a *app) startupNotes() []string {
 		notes = append(notes, "The TPM unlocks the disk automatically at startup.")
 	}
 	if a.machine.env.SecureBoot && a.c.mok == "enroll" {
-		// Conditional: firn cannot tell whether the screen will appear. The
-		// steps are those of the Secure Boot guide.
-		notes = append(notes, "If a MOK management screen appears at startup, press a key within a few seconds. Choose Enroll MOK, Continue and Yes, enter your one-time password, then reboot.")
+		// Conditional: firn cannot tell whether the screen will appear, or what
+		// it offers. The steps are those of the Secure Boot guide.
+		notes = append(notes, "If a MOK management screen appears at startup, press a key within a few seconds. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot.")
 	}
 	return notes
 }
