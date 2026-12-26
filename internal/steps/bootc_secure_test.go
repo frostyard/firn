@@ -27,7 +27,7 @@ func TestBootcSecureBootPipeline(t *testing.T) {
 		mokManager  = "test signed MokManager"
 		certificate = "test image certificate (PEM)"
 		der         = "test image certificate (DER)"
-		password    = "test mok password"
+		password    = " test mok password "
 		hash        = "test mok password hash\n"
 	)
 	// Schema-1 contract from frostyard/snosi@07fcb0525f11812ff27ca4089ee098ae1d549288,

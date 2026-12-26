@@ -172,10 +172,17 @@ jobs:
       - name: Download dependencies
         run: go mod download
 
+      - name: Install cryptsetup for file-backed LUKS tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cryptsetup-bin
+
       - name: Run unit tests with coverage
         # Cover ./internal/... and ./cmd/... so the uploaded profile matches
         # Codecov's measurement scope (codecov.yml does not ignore cmd/).
         run: go test -v ./internal/... ./cmd/... -coverprofile=coverage.out -covermode=atomic
+        env:
+          FIRN_REQUIRE_CRYPTSETUP: "1"
 
       # The coverage upload is a required signal, not a courtesy: codecov.yml
       # gates pull requests on project and patch statuses that only exist once
