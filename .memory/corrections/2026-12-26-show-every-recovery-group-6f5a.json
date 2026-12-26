@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "graphical installer recovery key disclosure",
+  "correction": "Render the recovery key dialog from a recovery-key event and check each exact group independently of the grouping helper, including the final group.",
+  "evidence": "Review of 92b09002 found that showing no key or dropping its last character passed the GUI suite.",
+  "promoted_to": "gui/internal/installer/app_test.go"
+}

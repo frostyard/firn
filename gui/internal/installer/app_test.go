@@ -3,6 +3,7 @@ package installer
 import (
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -245,6 +246,34 @@ func TestKeyGroups(t *testing.T) {
 	got := keyGroups(strings.Repeat("ab", 32), 8)
 	if len(got) != 8 || strings.Join(got, "") != strings.Repeat("ab", 32) {
 		t.Errorf("keyGroups = %v", got)
+	}
+}
+
+func TestRecoveryKeyDialogShowsEveryGroup(t *testing.T) {
+	// Independent of keyGroups: every group is distinct and the last must
+	// be shown in full, so the key can be typed back exactly as delivered.
+	groups := strings.Fields("01234567 89abcdef fedcba98 76543210 2468ace0 13579bdf 0f1e2d3c 4b5a6978")
+	a, _ := newTestApp(t, Options{})
+	a.page = pageInstall
+	a.inst.phase = phaseRunning
+	tt := ui.NewTester(a.view, 1120, 760)
+	t.Cleanup(tt.Close)
+	a.inst.apply(progress.RecoveryKey{Key: strings.Join(groups, "")})
+	a.changed()
+	tt.Frame()
+
+	texts := tt.Texts()
+	pos := slices.Index(texts, "Save your recovery key")
+	if pos < 0 {
+		t.Fatal("the recovery key dialog did not open")
+	}
+	texts = texts[pos+1:]
+	for i, group := range groups {
+		pos := slices.Index(texts, group)
+		if pos < 0 {
+			t.Fatalf("the recovery key dialog is missing group %d (%q) in order", i+1, group)
+		}
+		texts = texts[pos+1:]
 	}
 }
 

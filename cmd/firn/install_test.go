@@ -367,3 +367,14 @@ func TestREADMEHeadlessInstallConfirmationExample(t *testing.T) {
 		t.Fatalf("documented command did not parse --confirm value and reach recipe loading: %v", err)
 	}
 }
+
+func TestPrintEventDisclosesLiteralRecoveryKey(t *testing.T) {
+	// The progress protocol makes headless human stderr an intentional
+	// disclosure surface. The user must be able to copy the complete key.
+	const key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	var out bytes.Buffer
+	printEventTo(&out, progress.RecoveryKey{Key: key})
+	if !strings.Contains(out.String(), key) {
+		t.Fatal("human progress output did not disclose the literal recovery key")
+	}
+}

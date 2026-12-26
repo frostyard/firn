@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,94 +21,109 @@ import (
 
 const verifiedBootcDigest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
+// bootcFixtureTarget supplies the small part of the installed disk tree that
+// the real steps read/write. Device operations go through a fake runner.
+func bootcFixtureTarget(t *testing.T) string {
+	t.Helper()
+	fakeIdleDisk(t)
+	// retag-root waits for /dev/vda2 after changing its partition type.
+	t.Cleanup(disk.SwapStat(func(string) (os.FileInfo, error) { return nil, nil }))
+	fakeStableDiskSequence(t, "/dev/vda")
+	// RAM-store redirects have separate tests. Don't let host filesystem
+	// detection create real directories such as /var/lib/containers.
+	ramPaths := bootcRAMPaths
+	bootcRAMPaths = nil
+	t.Cleanup(func() { bootcRAMPaths = ramPaths })
+	target := filepath.Join(t.TempDir(), "target")
+	for _, dir := range []string{"state/deploy/abc123/etc", "state/os/default/var", "boot/efi/EFI/Linux"} {
+		if err := os.MkdirAll(filepath.Join(target, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A UKI for the TPM enrollment step to find on the installed ESP.
+	if err := os.WriteFile(filepath.Join(target, "boot/efi/EFI/Linux/7.1.3-amd64.efi"), []byte("fake-uki"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return target
+}
+
+func bootcFixtureExec(_ context.Context, name string, args ...string) ([]byte, error) {
+	const lsblkJSON = `{"blockdevices": [
+	  {"path": "/dev/vda", "type": "disk", "size": 64000000000, "fstype": null, "label": null, "mountpoints": [null]}]}`
+	switch name {
+	case "lsblk":
+		return []byte(lsblkJSON), nil
+	case "findmnt":
+		return []byte("overlay\n"), nil
+	case "skopeo":
+		return []byte(`{"Digest":"` + verifiedBootcDigest + `"}`), nil
+	case "objcopy":
+		// Fake extraction of the installed UKI's .pcrpkey section.
+		for _, a := range args {
+			if p, ok := strings.CutPrefix(a, ".pcrpkey="); ok {
+				return nil, os.WriteFile(p, []byte("PCRPKEY"), 0o600)
+			}
+		}
+	case "ls":
+		// Composefs marker probes resolve against the fixture tree.
+		if _, err := os.Stat(args[len(args)-1]); err != nil {
+			return nil, errors.New("no such file")
+		}
+	}
+	return nil, nil
+}
+
+func bootcFixtureLookPath(name string) (string, error) {
+	if name == "bootc" {
+		return "", errors.New("not on PATH") // force the podman path
+	}
+	return "/usr/bin/" + name, nil
+}
+
 // TestBootcPipelineEndToEnd drives the fully wired bootc pipeline
 // against a fake runner and a fixture composefs target tree: no real
 // commands, no real disks — but every step's Run executes.
 func TestBootcPipelineEndToEnd(t *testing.T) {
-	fakeIdleDisk(t)
-	target := filepath.Join(t.TempDir(), "target")
-	// Composefs fixture: state/deploy/<id>/etc is the writable etc the
-	// sysconfig writer and TPM staging resolve to.
+	target := bootcFixtureTarget(t)
 	etcDir := filepath.Join(target, "state", "deploy", "abc123", "etc")
-	if err := os.MkdirAll(etcDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(target, "state", "os", "default", "var"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// The bootc UKI the tpm-enroll step globs for its signed PCR 11 key,
-	// on the ESP mounted at boot/efi.
-	ukiDir := filepath.Join(target, "boot", "efi", "EFI", "Linux")
-	if err := os.MkdirAll(ukiDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(ukiDir, "7.1.3-amd64.efi"), []byte("fake-uki"), 0o644); err != nil {
-		t.Fatal(err)
+	// The fake useradd does not edit /etc/passwd. Supply its result so the
+	// SSH writer can find the new user's uid/gid in the deployment's etc.
+	for name, data := range map[string]string{
+		"passwd": "bjk:x:1000:1000::/home/bjk:/bin/bash\n",
+		"group":  "root:x:0:\nsudo:x:27:\n",
+	} {
+		if err := os.WriteFile(filepath.Join(etcDir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	cosignKey := filepath.Join(t.TempDir(), "cosign.pub")
 	if err := os.WriteFile(cosignKey, []byte("public key"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// retag-root's WaitForPartition stats /dev/vda2, absent in this
-	// fixture; make it appear immediately.
-	defer disk.SwapStat(func(string) (os.FileInfo, error) { return nil, nil })()
-	fakeStableDiskSequence(t, "/dev/vda")
-
-	const lsblkJSON = `{"blockdevices": [
-	  {"path": "/dev/vda", "type": "disk", "size": 64000000000, "fstype": null, "label": null, "mountpoints": [null]}]}`
 
 	var argvs [][]string
-	fake := runner.NewFake(
-		func(ctx context.Context, name string, args ...string) ([]byte, error) {
-			argvs = append(argvs, append([]string{name}, args...))
-			switch name {
-			case "lsblk":
-				return []byte(lsblkJSON), nil
-			case "findmnt":
-				return []byte("overlay\n"), nil
-			case "cryptsetup":
-				if len(args) > 0 && args[0] == "luksUUID" {
-					return []byte("dead-beef-uuid\n"), nil
-				}
+	fake := runner.NewFake(func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		argvs = append(argvs, append([]string{name}, args...))
+		switch name {
+		case "du":
+			return []byte("0\t/x\n"), nil
+		case "flatpak":
+			if len(args) > 0 && args[0] == "list" {
 				return nil, nil
-			case "du":
-				return []byte("0\t/x\n"), nil
-			case "flatpak":
-				if len(args) > 0 && args[0] == "list" {
-					return []byte(""), nil
-				}
-				return nil, errors.New("network unreachable")
-			case "env": // FLATPAK_SYSTEM_DIR download path
-				return nil, errors.New("network unreachable")
-			case "skopeo":
-				return []byte(`{"Digest":"` + verifiedBootcDigest + `"}`), nil
-			case "cosign":
-				return nil, nil
-			case "objcopy":
-				// enroll.EnrollTPMFromUKI dumps the UKI's .pcrpkey; write a
-				// non-empty file so its extraction check passes.
-				for _, a := range args {
-					if p, ok := strings.CutPrefix(a, ".pcrpkey="); ok {
-						_ = os.WriteFile(p, []byte("PCRPKEY"), 0o600)
-					}
-				}
-				return nil, nil
-			case "ls":
-				// composefs marker probes resolve against the real fixture.
-				if _, err := os.Stat(args[len(args)-1]); err != nil {
-					return nil, errors.New("no such file")
-				}
-				return []byte(""), nil
 			}
-			return []byte(""), nil
-		},
-		func(name string) (string, error) {
-			if name == "bootc" {
-				return "", errors.New("not on PATH") // force the podman path
-			}
-			return "/usr/bin/" + name, nil
-		},
-	)
+			return nil, errors.New("network unreachable")
+		case "env": // FLATPAK_SYSTEM_DIR download path
+			return nil, errors.New("network unreachable")
+		}
+		return bootcFixtureExec(ctx, name, args...)
+	}, bootcFixtureLookPath)
+
+	const rootKeys = "ssh-ed25519 AAAA root-1\nssh-ed25519 AQID root-2"
+	const userKeys = "ssh-ed25519 BAUG user-1\nssh-ed25519 BwgJ user-2"
+	rootKeyFile := filepath.Join(t.TempDir(), "root.pub")
+	if err := os.WriteFile(rootKeyFile, []byte(rootKeys+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	src := fmt.Sprintf(`
 version = 2
@@ -127,11 +143,13 @@ locale = "en_US.UTF-8"
 timezone = "America/Chicago"
 keyboard = "us"
 flatpaks = ["org.mozilla.firefox"]
+root_ssh_authorized_key_file = %q
 [system.user]
 name = "bjk"
 password_hash = "$6$salt$hash"
-groups = ["wheel"]
-`, cosignKey)
+groups = ["sudo", "wheel"]
+ssh_authorized_key = %q
+`, cosignKey, rootKeyFile, userKeys)
 	l := load(t, src)
 	var events []progress.Event
 	env := &pipeline.Env{
@@ -155,12 +173,16 @@ groups = ["wheel"]
 	if last.Kind() != "done" {
 		t.Fatalf("last event %s, want done", last.Kind())
 	}
-	var sawRecoveryKey bool
+	var sawRecoveryKey, sawMissingGroupWarning bool
 	var summary *progress.Summary
 	for _, e := range events {
 		switch ev := e.(type) {
 		case progress.RecoveryKey:
 			sawRecoveryKey = ev.Key != ""
+		case progress.Warning:
+			if ev.Code == progress.CodeGroupMissing && strings.Contains(ev.Message, "wheel") {
+				sawMissingGroupWarning = true
+			}
 		case progress.Summary:
 			summary = &ev
 		}
@@ -168,10 +190,20 @@ groups = ["wheel"]
 	if !sawRecoveryKey {
 		t.Error("tpm2-luks must disclose a recovery key event")
 	}
-	if summary == nil || len(summary.Items) == 0 {
+	if summary == nil || !slices.ContainsFunc(summary.Items, func(item progress.SummaryItem) bool {
+		return item.Code == progress.CodeFlatpakUnreachable
+	}) {
 		t.Error("unreachable flatpak must appear in the summary")
-	} else if summary.Items[0].Code != progress.CodeFlatpakUnreachable {
-		t.Errorf("summary code %q", summary.Items[0].Code)
+	}
+	// The progress protocol requires both a warning and a summary item
+	// for a supplementary group that does not exist in the image.
+	if !sawMissingGroupWarning {
+		t.Error("missing wheel group must be reported in a warning")
+	}
+	if summary == nil || !slices.ContainsFunc(summary.Items, func(item progress.SummaryItem) bool {
+		return item.Code == progress.CodeGroupMissing && strings.Contains(item.Detail, "wheel")
+	}) {
+		t.Error("missing wheel group must appear in the summary")
 	}
 
 	// Filesystem effects on the fixture tree.
@@ -187,6 +219,15 @@ groups = ["wheel"]
 	}
 	if data, err := os.ReadFile(filepath.Join(etcDir, "default", "keyboard")); err != nil || !strings.Contains(string(data), `XKBLAYOUT="us"`) {
 		t.Errorf("keyboard = %q, %v", data, err)
+	}
+
+	// Both recipe fields promise one or more complete newline-separated keys.
+	varDir := filepath.Join(target, "state/os/default/var")
+	for home, want := range map[string]string{"roothome": rootKeys, "home/bjk": userKeys} {
+		data, err := os.ReadFile(filepath.Join(varDir, home, ".ssh/authorized_keys"))
+		if err != nil || string(data) != want+"\n" {
+			t.Errorf("%s authorized_keys = %q, %v; want both configured keys", home, data, err)
+		}
 	}
 
 	// Command-sequence spot checks.
