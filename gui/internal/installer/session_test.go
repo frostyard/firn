@@ -5,17 +5,13 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/frostyard/firn/internal/recipe"
 )
 
 func TestDetectSession(t *testing.T) {
 	dir := t.TempDir()
-	zoneinfo := filepath.Join(dir, "zoneinfo")
-	if err := os.MkdirAll(filepath.Join(zoneinfo, "Europe"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(zoneinfo, "Europe", "Berlin"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	zoneinfo := "/usr/share/zoneinfo"
 	localtime := filepath.Join(dir, "localtime")
 	if err := os.Symlink("/usr/share/zoneinfo/Europe/Berlin", localtime); err != nil {
 		t.Fatal(err)
@@ -62,5 +58,25 @@ func TestReadLocales(t *testing.T) {
 	}
 	if got := readLocales(path); !slices.Equal(got, []string{"de_DE.UTF-8", "en_US.UTF-8"}) {
 		t.Errorf("readLocales = %v", got)
+	}
+}
+
+// Debian's xkb-data 2.42-1: /usr/share/X11/xkb/rules/base.lst has 590
+// layout and variant rows (dpkg-query -W xkb-data). Check the live list,
+// not a handwritten subset or an exact count that would pin the package.
+func TestActualXKBChoicesPassRecipeValidation(t *testing.T) {
+	const rules = "/usr/share/X11/xkb/rules/base.lst"
+	if _, err := os.Stat(rules); os.IsNotExist(err) {
+		t.Skip("install xkb-data to check the real keyboard list")
+	}
+	codes, _ := readKeyboards(rules)
+	if len(codes) <= len(commonKeyboards) {
+		t.Fatal("did not load the installed XKB rules list")
+	}
+	t.Logf("checking %d layouts and variants from %s", len(codes), rules)
+	for _, code := range codes {
+		if !schemaAccepts("system.keyboard", "", func(s *recipe.System) { s.Keyboard = code }) {
+			t.Errorf("xkeyboard-config choice rejected: %s", code)
+		}
 	}
 }

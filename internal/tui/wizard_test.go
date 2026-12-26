@@ -955,7 +955,7 @@ func TestLiveValidators(t *testing.T) {
 	if err := validateUsernameInput("bjk"); err != nil {
 		t.Errorf("valid username rejected: %v", err)
 	}
-	for _, bad := range []string{"", "1abc", "Upper", strings.Repeat("a", 33)} {
+	for _, bad := range []string{"", "1abc", "Upper", "root", "games", strings.Repeat("a", 33)} {
 		if validateUsernameInput(bad) == nil {
 			t.Errorf("username %q accepted, want rejection", bad)
 		}
@@ -976,7 +976,7 @@ func TestLiveValidators(t *testing.T) {
 	if validateLocaleInput("english") == nil {
 		t.Error("locale \"english\" accepted, want rejection")
 	}
-	if err := validateKeyboardInput("de:nodeadkeys"); err != nil {
+	if err := validateKeyboardInput("de:T3"); err != nil {
 		t.Errorf("valid keyboard rejected: %v", err)
 	}
 	if validateKeyboardInput("DE Layout") == nil {
@@ -1004,19 +1004,14 @@ func TestLiveValidators(t *testing.T) {
 	if validateTargetRefInput("ghcr.io/frostyard/snow: bad") == nil {
 		t.Error("target ref with whitespace accepted")
 	}
-	tzdir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tzdir, "America"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(tzdir, "America", "Chicago"), []byte("TZif"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	v := validateTimezoneInput(tzdir)
+	v := validateTimezoneInput("/usr/share/zoneinfo")
 	if err := v("America/Chicago"); err != nil {
 		t.Errorf("existing timezone rejected: %v", err)
 	}
-	if v("America/Nowhere") == nil {
-		t.Error("nonexistent timezone accepted with zoneinfo dir present")
+	for _, bad := range []string{"America/Nowhere", "Europe", "leapseconds"} {
+		if v(bad) == nil {
+			t.Errorf("non-zone %q accepted", bad)
+		}
 	}
 	if v("") != nil {
 		t.Error("empty timezone must be accepted (optional field)")

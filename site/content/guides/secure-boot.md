@@ -22,7 +22,7 @@ See [the secure-install decision](https://github.com/frostyard/firn/blob/main/do
 
 ## Choose enrollment
 
-Under active Secure Boot, the wizards initially select **enroll**. Enter and confirm a one-time MokManager password. This is not your account password or disk passphrase.
+Under active Secure Boot, the wizards initially select **enroll**. Enter and confirm a one-time MokManager password using printable ASCII characters only. This is not your account password or disk passphrase.
 
 For a headless recipe, use this security section with the rest of your recipe:
 

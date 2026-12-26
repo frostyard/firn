@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -24,12 +23,12 @@ var bootcV1End = time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
 func BootcV1Expired(now time.Time) bool { return !now.UTC().Before(bootcV1End) }
 
 // Env carries the install-machine facts validation depends on (spec
-// rule 3). Callers probe or override these; validation never probes.
+// rule 3). Callers supply these without hardware probing in validation.
 type Env struct {
 	SecureBoot bool
 	TPM        bool
-	// ZoneinfoDir is consulted for timezone existence when non-empty
-	// and present; "" skips the existence check (format still applies).
+	// ZoneinfoDir is the install machine's TZif directory. An empty path
+	// uses /usr/share/zoneinfo.
 	ZoneinfoDir string
 	// Now reports the current time for the bootc-v1 end-date check. Nil
 	// means time.Now; tests inject a fixed clock.
@@ -85,8 +84,6 @@ const (
 var (
 	hostnameLabelRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$`)
 	localeRe        = regexp.MustCompile(`^[a-z]{2,3}_[A-Z]{2}(\.[A-Za-z0-9-]+)?$`)
-	timezoneRe      = regexp.MustCompile(`^[A-Za-z_+-]+(/[A-Za-z0-9_+-]+)*$`)
-	keyboardRe      = regexp.MustCompile(`^[a-z0-9_-]+(:[a-z0-9_-]+(:[a-z0-9_-]+)?)?$`)
 	usernameRe      = regexp.MustCompile(`^[a-z_][a-z0-9_-]*$`)
 	sshKeyRe        = regexp.MustCompile(`^(ssh-ed25519|ssh-rsa|ecdsa-sha2-[a-z0-9-]+|sk-[a-z0-9-]+@openssh\.com|sk-ssh-ed25519@openssh\.com)[ \t]+[A-Za-z0-9+/]+={0,3}(?:[ \t]+[^\r\n]*)?$`)
 )
@@ -233,7 +230,7 @@ func validateSecurity(l *Loaded, env Env, add func(code, field, format string, a
 		add(CodePassphrase, "security.passphrase", "passphrase fields do not apply to encryption %q", s.Encryption)
 	}
 	if hasFile {
-		checkFile(s.PassphraseFile, "security.passphrase_file", true, add)
+		checkSecretFile(s.PassphraseFile, "security.passphrase_file", nil, add)
 	}
 	// Secure Boot MOK enrollment is explicit (ADR-0014).
 	if env.SecureBoot {
@@ -242,7 +239,7 @@ func validateSecurity(l *Loaded, env Env, add func(code, field, format string, a
 			if s.MokPasswordFile == "" {
 				add(CodeRequired, "security.mok_password_file", "required when mok = %q", "enroll")
 			} else {
-				checkFile(s.MokPasswordFile, "security.mok_password_file", true, add)
+				checkSecretFile(s.MokPasswordFile, "security.mok_password_file", ValidateMOKPassword, add)
 			}
 		case "skip":
 			if s.MokPasswordFile != "" {
@@ -269,17 +266,11 @@ func validateSystem(l *Loaded, env Env, add func(code, field, format string, arg
 	if sys.Locale != "" && !localeRe.MatchString(sys.Locale) {
 		add(CodeLocale, "system.locale", "must look like ll_CC or ll_CC.ENC (e.g. en_US.UTF-8)")
 	}
-	if sys.Timezone != "" {
-		if !timezoneRe.MatchString(sys.Timezone) || strings.HasPrefix(sys.Timezone, "/") {
-			add(CodeTimezone, "system.timezone", "must be an IANA zone name (e.g. America/Chicago)")
-		} else if env.ZoneinfoDir != "" {
-			if _, err := os.Stat(filepath.Join(env.ZoneinfoDir, sys.Timezone)); err != nil {
-				add(CodeTimezone, "system.timezone", "%q not found in zoneinfo", sys.Timezone)
-			}
-		}
+	if err := ValidateTimezone(sys.Timezone, env.ZoneinfoDir); err != nil {
+		add(CodeTimezone, "system.timezone", "%v", err)
 	}
-	if sys.Keyboard != "" && !keyboardRe.MatchString(sys.Keyboard) {
-		add(CodeKeyboard, "system.keyboard", "must be LAYOUT[:VARIANT[:MODEL]]")
+	if err := ValidateKeyboard(sys.Keyboard); err != nil {
+		add(CodeKeyboard, "system.keyboard", "%v", err)
 	}
 
 	checkSSHKey(sys.RootSSHAuthorizedKey, sys.RootSSHAuthorizedKeyFile, "system.root_ssh_authorized_key", add)
@@ -288,8 +279,8 @@ func validateSystem(l *Loaded, env Env, add func(code, field, format string, arg
 		u := sys.User
 		if u == nil || u.Name == "" {
 			add(CodeRequired, "system.user.name", "user table requires a name")
-		} else if !usernameRe.MatchString(u.Name) || len(u.Name) > 32 {
-			add(CodeUsername, "system.user.name", "must match [a-z_][a-z0-9_-]* and be at most 32 chars")
+		} else if err := ValidateUsername(u.Name); err != nil {
+			add(CodeUsername, "system.user.name", "%v", err)
 		}
 		if u != nil {
 			if err := ValidateFullname(u.Fullname); err != nil {
@@ -300,7 +291,7 @@ func validateSystem(l *Loaded, env Env, add func(code, field, format string, arg
 				add(CodeMutex, "system.user.password_file", "exactly one of password_file or password_hash is required")
 			}
 			if hasFile {
-				checkFile(u.PasswordFile, "system.user.password_file", true, add)
+				checkSecretFile(u.PasswordFile, "system.user.password_file", nil, add)
 			}
 			if hasHash && !strings.HasPrefix(u.PasswordHash, "$") {
 				add(CodeHash, "system.user.password_hash", "must be a crypt(5) hash beginning with $")
@@ -367,7 +358,7 @@ func ValidateSSHAuthorizedKeys(keys string) error {
 // checkFile enforces spec rule 2: *_file fields reference existing
 // regular files; secret-valued ones must additionally not be
 // world-readable.
-func checkFile(path, field string, secret bool, add func(code, field, format string, args ...any)) {
+func checkFile(path, field string, secret bool, add func(code, field, format string, args ...any)) bool {
 	code := CodeFile
 	if secret {
 		code = CodeSecretFile
@@ -375,15 +366,17 @@ func checkFile(path, field string, secret bool, add func(code, field, format str
 	fi, err := os.Stat(path)
 	if err != nil {
 		add(code, field, "cannot read %q: file must exist at validation time", path)
-		return
+		return false
 	}
 	if !fi.Mode().IsRegular() {
 		add(code, field, "%q is not a regular file", path)
-		return
+		return false
 	}
 	if secret && fi.Mode().Perm()&0o004 != 0 {
 		add(code, field, "%q is world-readable; secret files must not be", path)
+		return false
 	}
+	return true
 }
 
 func validHostname(h string) bool {

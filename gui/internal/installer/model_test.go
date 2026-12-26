@@ -22,7 +22,7 @@ func completeChoices(t *testing.T) choices {
 	c := defaultChoices(testEntry(), sessionDefaults{})
 	c.disk = "/dev/vda"
 	c.password, c.passwordConfirm = "pw", "pw"
-	c.setFullname("Zoë Ångström")
+	c.fullname, c.username = "Zoë Ångström", "zoe"
 	return c
 }
 
@@ -70,28 +70,6 @@ func TestGroupChoicesOfferOverrideGroups(t *testing.T) {
 	}
 	if !slices.Equal(names, []string{"sudo", "wheel"}) {
 		t.Errorf("chosen = %v, want sudo and the override's wheel", names)
-	}
-}
-
-func TestDeriveUsername(t *testing.T) {
-	for in, want := range map[string]string{
-		"Zoë Ångström":    "zoe",
-		"Ada Lovelace":    "ada",
-		"  Grace  Hopper": "grace",
-		"42 Douglas":      "",
-		"O'Brien":         "obrien",
-		"":                "",
-	} {
-		if got := deriveUsername(in); got != want {
-			t.Errorf("deriveUsername(%q) = %q, want %q", in, got, want)
-		}
-	}
-	c := choices{}
-	c.setFullname("Ada Lovelace")
-	c.username, c.usernameAuto = "countess", false
-	c.setFullname("Ada King")
-	if c.username != "countess" {
-		t.Errorf("an edited username was replaced: %q", c.username)
 	}
 }
 

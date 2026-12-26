@@ -4,6 +4,7 @@
 package recipe
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -122,7 +123,7 @@ func Parse(data []byte) (*Loaded, error) {
 		Image   struct{ Family string }
 	}
 	if _, err := toml.Decode(string(data), &discriminator); err != nil {
-		return nil, fmt.Errorf("recipe: %w", err)
+		return nil, safeDecodeError(err)
 	}
 	if discriminator.Version == SchemaVersionV1Bootc && discriminator.Image.Family == "ab" {
 		return &Loaded{Recipe: Recipe{Version: discriminator.Version, Image: Image{Family: discriminator.Image.Family}}, legacyAB: true}, nil
@@ -130,10 +131,22 @@ func Parse(data []byte) (*Loaded, error) {
 	var r Recipe
 	meta, err := toml.Decode(string(data), &r)
 	if err != nil {
-		return nil, fmt.Errorf("recipe: %w", err)
+		return nil, safeDecodeError(err)
 	}
 	if undec := meta.Undecoded(); len(undec) > 0 {
 		return nil, fmt.Errorf("recipe: unknown field %q (fail-closed: unknown fields are errors)", undec[0].String())
 	}
 	return &Loaded{Recipe: r, meta: meta}, nil
+}
+
+// The decoder's messages and wrapped errors can include the input value or
+// the entire recipe. Keep only structured location metadata, never the error.
+func safeDecodeError(err error) error {
+	if pe, ok := errors.AsType[toml.ParseError](err); ok {
+		if pe.LastKey != "" {
+			return fmt.Errorf("recipe: invalid TOML at line %d (last key %q)", pe.Position.Line, pe.LastKey)
+		}
+		return fmt.Errorf("recipe: invalid TOML at line %d", pe.Position.Line)
+	}
+	return errors.New("recipe: TOML does not match the recipe schema")
 }

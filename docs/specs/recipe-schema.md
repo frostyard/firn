@@ -51,9 +51,9 @@ advance past each prompt; the recipe always serializes the accepted values.
 | Field | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `encryption` | string | yes | `"none"`, `"luks-passphrase"`, `"tpm2-luks"`, `"tpm2-luks-passphrase"`. |
-| `passphrase` / `passphrase_file` | string / path | conditional | Exactly one MUST be set when `encryption` includes `passphrase`; MUST NOT be set otherwise. |
+| `passphrase` / `passphrase_file` | string / path | conditional | Exactly one MUST be set when `encryption` includes `passphrase`; MUST NOT be set otherwise. A file must contain a nonempty passphrase after removing one final LF or CRLF. |
 | `mok` | string | yes when Secure Boot is active | `"enroll"` or `"skip"`. With `"enroll"`, `mok_password_file` MUST be set. Used for the secure-install schema-1 path ([ADR-0014](../adr/0014-port-secure-install-schema-1-for-bootc.md)). |
-| `mok_password_file` | string (path) | conditional | Existing regular file that is not world-readable (rule 2); content is the one-time MokManager password. |
+| `mok_password_file` | string (path) | conditional | Existing regular file that is not world-readable (rule 2); content is the one-time MokManager password (printable ASCII only after removing one final LF or CRLF). |
 
 ### `[system]`
 
@@ -61,8 +61,8 @@ advance past each prompt; the recipe always serializes the accepted values.
 | --- | --- | --- | --- |
 | `hostname` | string | yes | RFC 1123 host label(s), max 253 chars. |
 | `locale` | string | no | `ll_CC[.ENC]` form, e.g. `en_US.UTF-8`. Empty or omitted preserves the image default. |
-| `timezone` | string | no | IANA zone name, e.g. `America/Chicago`; MUST exist in the target's zoneinfo. Empty or omitted preserves the image default. |
-| `keyboard` | string | no | `LAYOUT[:VARIANT[:MODEL]]` XKB triplet. Empty or omitted preserves the image default. |
+| `timezone` | string | no | IANA zone name, e.g. `America/Chicago`; MUST refer to a TZif file in the target's zoneinfo. Validation checks the installer’s zoneinfo and rejects directories and metadata files. Empty or omitted preserves the image default. |
+| `keyboard` | string | no | `LAYOUT[:VARIANT[:MODEL]]` XKB triplet; identifiers are case-sensitive and allow ASCII letters, digits, `_` and `-`. Use `LAYOUT::MODEL` to specify a model without a variant. Empty or omitted preserves the image default. |
 | `flatpaks` | array of string | no | Flatpak application IDs. |
 | `core_flatpaks` | bool | no | Install the core set the selected image publishes in its `org.frostyard.core-flatpaks` label ([core Flatpaks label](core-flatpaks-label.md)), after `flatpaks`. A malformed label fails preflight; an image with no set installs none and reports `no_core_set`. Default `false`. |
 | `root_ssh_authorized_key` / `_file` | string / path | no | At most one. The inline value or referenced file contains one or more newline-separated OpenSSH public-key records; every line MUST be non-empty and match a supported key type, base64 key body, and optional comment. |
@@ -82,9 +82,9 @@ The recipe default stays `false`.
 
 | Field | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `name` | string | yes | POSIX username, `[a-z_][a-z0-9_-]*`, ≤ 32 chars. |
+| `name` | string | yes | POSIX username, `[a-z_][a-z0-9_-]*`, ≤ 32 chars. Not `root` or a Debian fixed user or group name. Before writing to disk, preflight also refuses names in the selected image's passwd or group database when the image is locally readable. |
 | `fullname` | string | no | GECOS comment. Empty and Unicode values are valid; `:`, CR, and LF are rejected before writing the passwd field. |
-| `password_file` | string (path) | one of these two | Existing regular file that is not world-readable (rule 2), containing the plaintext password (hashed by firn, SHA-512 crypt). |
+| `password_file` | string (path) | one of these two | Existing regular file that is not world-readable (rule 2), containing a nonempty plaintext password after removing one final LF or CRLF (hashed by firn, SHA-512 crypt). |
 | `password_hash` | string | one of these two | Pre-computed `$…` crypt hash, passed through verbatim. |
 | `groups` | array of string | no | Supplementary groups; validated only for name syntax (`internal/recipe/validate.go`'s `usernameRe`), not existence in the image. At install time only groups present in the deployment's `etc/group` are joined (`internal/sysconfig/user.go`'s `filterGroups`); a group missing from the image is silently skipped, not rejected, and reported via a `progress.CodeGroupMissing` warning. |
 | `ssh_authorized_key` / `_file` | string / path | no | At most one. Content follows the same per-line public-key rules as `root_ssh_authorized_key`; every configured line is installed in the user's `authorized_keys`. |
@@ -205,7 +205,8 @@ fail closed with `bad-version`; no downgrade or conversion is attempted.
    artifact used by the in-process install and printed reproduce-headless
    command; the command layer MUST NOT reserialize it.
 6. Secrets (`passphrase`, `password_hash`, file contents) MUST never be
-   echoed in logs, progress events, or error messages.
+   echoed in logs, progress events, or error messages. Recipe parse
+   errors omit values and report the line and key when available.
 7. `version` gates the whole schema: any breaking change to this spec
     increments it; only the explicit bootc-v1 compatibility exception above
     is accepted in addition to v2.

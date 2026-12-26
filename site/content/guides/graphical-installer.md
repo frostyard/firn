@@ -46,7 +46,7 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 | Review | The exact TOML recipe, disk identity and validation issues. |
 | Install | Progress, warnings, recovery-key acknowledgement and outcome. |
 
-Optional locale, timezone and keyboard fields can start with valid values from the running session. The hostname can start from the image name. Change or clear these values as needed; empty optional fields keep the image default.
+Optional locale, timezone and keyboard fields can start with valid values from the running session. The hostname can start from the image name. If creating a user, choose a username yourself; Firn does not derive it from the full name. Change or clear these values as needed; empty optional fields keep the image default.
 
 An unavailable disk shows a “Can’t use” explanation on its card, including when it holds the running installer.
 

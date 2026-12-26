@@ -301,10 +301,10 @@ func (w *wizard) appendMOKGroups(groups []*huh.Group) []*huh.Group {
 		huh.NewGroup(
 			huh.NewInput().
 				Title("MOK enrollment password").
-				Description("MokManager asks for this once at the next boot.").
+				Description("Use printable ASCII only. MokManager asks for this once at the next boot.").
 				EchoMode(huh.EchoModePassword).
 				Value(&w.c.mokPassword).
-				Validate(w.skipWhenBacking(requireNonEmpty("a MOK password"))),
+				Validate(w.skipWhenBacking(recipe.ValidateMOKPassword)),
 			huh.NewInput().
 				Title("Confirm MOK password").
 				EchoMode(huh.EchoModePassword).

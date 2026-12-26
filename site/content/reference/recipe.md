@@ -41,7 +41,7 @@ ZFS is unsupported. See [disk layouts](../guides/disks-and-encryption.md).
 | `encryption` | Required: `"none"`, `"luks-passphrase"`, `"tpm2-luks"` or `"tpm2-luks-passphrase"`. |
 | `passphrase` / `passphrase_file` | Exactly 1 when the mode includes `passphrase`; neither for other modes. Prefer a private file. |
 | `mok` | Required when Secure Boot is active: `"enroll"` or `"skip"`. Must not be set when Secure Boot is inactive. |
-| `mok_password_file` | Required for `mok = "enroll"`; contains the one-time MokManager password. Must not be set with `mok = "skip"` or when Secure Boot is inactive. |
+| `mok_password_file` | Required for `mok = "enroll"`; contains the one-time MokManager password (printable ASCII only). Must not be set with `mok = "skip"` or when Secure Boot is inactive. |
 
 TPM modes require a detected TPM. Enrollment needs a person to complete MokManager at first boot. See [encryption](../guides/disks-and-encryption.md) and [Secure Boot](../guides/secure-boot.md).
 
@@ -51,8 +51,8 @@ TPM modes require a detected TPM. Enrollment needs a person to complete MokManag
 | --- | --- |
 | `hostname` | Required valid host name, up to 253 characters. |
 | `locale` | Optional `ll_CC[.ENC]`, for example `en_US.UTF-8`. |
-| `timezone` | Optional IANA zone name, for example `America/Chicago`; must exist in zoneinfo. |
-| `keyboard` | Optional XKB `LAYOUT[:VARIANT[:MODEL]]`. |
+| `timezone` | Optional IANA zone name, for example `America/Chicago`; must resolve to a TZif file in the installer's zoneinfo. |
+| `keyboard` | Optional case-sensitive XKB `LAYOUT[:VARIANT[:MODEL]]`, for example `de:T3`. |
 | `flatpaks` | Optional array of Flatpak application IDs. |
 | `core_flatpaks` | Optional bool, default false; install the selected image's published core set. |
 | `root_ssh_authorized_key` / `root_ssh_authorized_key_file` | Optional inline or file-based root SSH public-key records; at most 1 variant. |
@@ -63,7 +63,7 @@ Omit `[system.user]` to create no user. When present:
 
 | Field | Meaning |
 | --- | --- |
-| `name` | Required POSIX username, up to 32 characters. |
+| `name` | Required POSIX username, up to 32 characters. `root` and Debian fixed user or group names are reserved. If the selected image is locally readable, install preflight also rejects a name already in its `/etc/passwd` or `/etc/group`. |
 | `fullname` | Optional full name; Unicode is allowed, but colon and line breaks are rejected. |
 | `password_file` / `password_hash` | Exactly 1: a private plaintext-password file or a precomputed crypt hash. |
 | `groups` | Optional supplementary groups. Names are validated; absent image groups are skipped with `group_missing`. |
@@ -74,6 +74,8 @@ SSH values accept newline-separated OpenSSH public-key records. Supported types 
 ## File and secret rules
 
 Every `*_file` value must name an existing regular file at validation time. Secret-valued files (`passphrase_file`, `mok_password_file`, `password_file`) must not be world-readable; use 0600. Inline and file variants of the same value are mutually exclusive.
+
+Firn removes one final line ending (LF or Windows CRLF) from a secret file and otherwise preserves its contents, including spaces. The secret must not be empty after that removal.
 
 The wizards write session-owned secret files instead of inline passwords. Precomputed user password hashes and installer-environment SSH key file paths are headless-only representations. Protect recipes and referenced files; do not paste their secrets into logs or issue reports.
 

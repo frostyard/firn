@@ -193,11 +193,10 @@ func passwordHash(u recipe.User) (string, error) {
 	if u.PasswordFile == "" {
 		return "", nil
 	}
-	data, err := os.ReadFile(u.PasswordFile)
+	plain, err := recipe.ReadSecretFile(u.PasswordFile)
 	if err != nil {
 		return "", fmt.Errorf("reading password file: %w", err)
 	}
-	plain := strings.TrimRight(string(data), "\r\n")
 	salt, err := newCryptSalt()
 	if err != nil {
 		return "", err

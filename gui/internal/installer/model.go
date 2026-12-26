@@ -51,11 +51,9 @@ type choices struct {
 	keyboard     string
 	rootSSHKey   string
 
-	createUser bool
-	fullname   string
-	username   string
-	// usernameAuto marks a username derived from the full name.
-	usernameAuto    bool
+	createUser      bool
+	fullname        string
+	username        string
 	password        string // secret
 	passwordConfirm string
 	groups          []groupChoice
@@ -156,16 +154,6 @@ func (c *choices) selectedGroups() []string {
 		}
 	}
 	return splitList(strings.Join(names, ",") + "," + c.extraGroups)
-}
-
-// setFullname updates the full name and, until the user edits the username,
-// derives the username from it.
-func (c *choices) setFullname(name string) {
-	c.fullname = name
-	if c.username == "" || c.usernameAuto {
-		c.username = deriveUsername(name)
-		c.usernameAuto = c.username != ""
-	}
 }
 
 // secretWriter turns a secret into the path the recipe references. The
@@ -370,27 +358,6 @@ func splitList(raw string) []string {
 	return out
 }
 
-// deriveUsername suggests a POSIX username from a full name: the first word,
-// lowercased, keeping only [a-z0-9_-] and starting with a letter or _.
-func deriveUsername(fullname string) string {
-	first, _, _ := strings.Cut(strings.TrimSpace(fullname), " ")
-	var b strings.Builder
-	for _, r := range strings.ToLower(foldASCII(first)) {
-		switch {
-		case r >= 'a' && r <= 'z', r == '_':
-			b.WriteRune(r)
-		case (r >= '0' && r <= '9') || r == '-':
-			if b.Len() > 0 {
-				b.WriteRune(r)
-			}
-		}
-		if b.Len() == 32 {
-			break
-		}
-	}
-	return b.String()
-}
-
 // sanitizeHostname turns an image name into an RFC 1123 host label.
 func sanitizeHostname(name string) string {
 	var b strings.Builder
@@ -413,22 +380,3 @@ func sanitizeHostname(name string) string {
 	}
 	return h
 }
-
-// foldASCII maps common Latin letters with diacritics to their base letter,
-// so "Zoë" suggests "zoe".
-func foldASCII(s string) string {
-	return asciiFolder.Replace(s)
-}
-
-var asciiFolder = strings.NewReplacer(
-	"á", "a", "à", "a", "â", "a", "ä", "a", "ã", "a", "å", "a", "æ", "ae",
-	"ç", "c", "é", "e", "è", "e", "ê", "e", "ë", "e",
-	"í", "i", "ì", "i", "î", "i", "ï", "i", "ñ", "n",
-	"ó", "o", "ò", "o", "ô", "o", "ö", "o", "õ", "o", "ø", "o", "œ", "oe",
-	"ß", "ss", "ú", "u", "ù", "u", "û", "u", "ü", "u", "ý", "y", "ÿ", "y",
-	"Á", "a", "À", "a", "Â", "a", "Ä", "a", "Ã", "a", "Å", "a", "Æ", "ae",
-	"Ç", "c", "É", "e", "È", "e", "Ê", "e", "Ë", "e",
-	"Í", "i", "Ì", "i", "Î", "i", "Ï", "i", "Ñ", "n",
-	"Ó", "o", "Ò", "o", "Ô", "o", "Ö", "o", "Õ", "o", "Ø", "o", "Œ", "oe",
-	"Ú", "u", "Ù", "u", "Û", "u", "Ü", "u", "Ý", "y",
-)

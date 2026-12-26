@@ -14,6 +14,7 @@ import (
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/pipeline"
 	"github.com/frostyard/firn/internal/progress"
+	"github.com/frostyard/firn/internal/recipe"
 	"github.com/frostyard/firn/internal/runner"
 )
 
@@ -492,5 +493,36 @@ func TestUnsignedRegistryInstallPinsPreflightDigest(t *testing.T) {
 	}
 	if !strings.Contains(joined, "--target-imgref ghcr.io/frostyard/snow:latest") {
 		t.Errorf("bootc install lost the day-two tag:\n%s", joined)
+	}
+}
+
+func TestLUKSPassphraseFileRemovesExactlyOneLineEnding(t *testing.T) {
+	for _, tc := range []struct{ input, key string }{
+		{" spaced secret \r\n", " spaced secret "},
+		{"kept second newline\n\n", "kept second newline\n"},
+	} {
+		path := filepath.Join(t.TempDir(), "passphrase")
+		if err := os.WriteFile(path, []byte(tc.input), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var checked bool
+		fake := runner.NewFake(func(ctx context.Context, cmd string, argv ...string) ([]byte, error) {
+			if cmd == "cryptsetup" && argv[0] == "luksFormat" {
+				checked = true
+				if key, ok := runner.Stdin(ctx); !ok || key != tc.key {
+					t.Fatal("cryptsetup did not receive the exact passphrase after removing one line ending")
+				}
+			}
+			return nil, nil
+		}, nil)
+		env := &pipeline.Env{Runner: fake, Recipe: &recipe.Recipe{Security: recipe.Security{
+			Encryption: "luks-passphrase", PassphraseFile: path,
+		}}}
+		if err := runLuksFormat(t.Context(), env); err != nil {
+			t.Fatal(err)
+		}
+		if !checked {
+			t.Fatal("luksFormat was not called")
+		}
 	}
 }
