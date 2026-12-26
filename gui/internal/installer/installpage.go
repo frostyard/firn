@@ -293,7 +293,8 @@ func (a *app) retryButton() {
 
 // confirmMatches reports whether the typed path confirms the current disk.
 func (a *app) confirmMatches(text string) bool {
-	return a.confirmOpen && !a.disksLoading && a.c.disk != "" && text == a.c.disk
+	d, ok := a.chosenDisk()
+	return ok && a.confirmOpen && text == d.Path
 }
 
 // confirmDialog is the typed confirmation: the user must type the exact
@@ -310,16 +311,16 @@ func (a *app) confirmDialog() {
 		return a.confirmMatches(a.confirmText)
 	}
 	install := a.act(func() {
-		if confirmed() {
+		ok := confirmed()
+		if a.refuseThrough(pageReview) {
+			return
+		}
+		if ok {
 			a.startInstall()
 			return
 		}
 		// Never repeat what was typed: it can be anything.
-		why := "Type " + a.c.disk + " to confirm: The path does not match."
-		if a.disksLoading {
-			why = scanRunning
-		}
-		a.refuseField(fieldConfirm, why)
+		a.refuseField(fieldConfirm, "Type "+a.c.disk+" to confirm: The path does not match.")
 	})
 	ui.DialogBase(a.flag(&a.confirmOpen), func(backdrop, panel ui.Element) {
 		target := a.c.disk

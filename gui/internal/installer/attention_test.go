@@ -1,10 +1,12 @@
 package installer
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -238,13 +240,10 @@ func TestRefusedNextWithoutField(t *testing.T) {
 	a.preview.ref = a.c.entry.Ref
 
 	a.goTo(pageReview)
-	a.disksLoading = true
+	a.reviewed, a.installErr = nil, "demo failure"
 	a.changed()
 	tt.Frame()
 	tt.Announcements()
-	refused(scanRunning)
-	a.disksLoading, a.reviewed, a.installErr = false, nil, "demo failure"
-	a.changed()
 	refused("Could not start the install: demo failure")
 	if a.confirmOpen {
 		t.Error("the confirmation opened")
@@ -302,11 +301,11 @@ func TestRefusedWithoutDisksSaysWhy(t *testing.T) {
 		say  string
 	}{
 		{"scanning", func(a *app) { a.disksLoading = true },
-			"Target disk: Still looking for disks. Choose one when the scan finishes."},
+			"Target disk: Still looking for disks. Wait for the scan to finish."},
 		{"scan failed", func(a *app) { a.setDisks(nil, errors.New("lsblk: demo failure")) },
 			"Target disk: Could not list disks: Lsblk: demo failure. Rescan to try again."},
 		{"scanning after a failure", func(a *app) { a.setDisks(nil, errors.New("demo")); a.disksLoading = true },
-			"Target disk: Still looking for disks. Choose one when the scan finishes."},
+			"Target disk: Still looking for disks. Wait for the scan to finish."},
 		{"none", func(a *app) { a.setDisks(nil, nil) },
 			"Target disk: No disks found. Connect a disk, then rescan."},
 		{"none usable", func(a *app) { a.setDisks([]diskInfo{{Device: disk.Device{Path: "/dev/sda"}, refused: "in use"}}, nil) },
@@ -402,7 +401,7 @@ func TestInstallThatCannotStartSaysWhy(t *testing.T) {
 	}
 }
 
-// The confirmation of the disk path refuses while a scan runs, and says so.
+// The confirmation goes away and says why when a scan runs behind it.
 func TestConfirmationDuringScanSaysWhy(t *testing.T) {
 	a, _, tt := reviewReady(t)
 	tt.UseScreenReader()
@@ -411,12 +410,74 @@ func TestConfirmationDuringScanSaysWhy(t *testing.T) {
 	a.changed()
 	tt.Frame()
 	tt.Announcements()
-	for range 2 {
-		tt.Key(0, ui.KeyEnter)
-		wantAnnouncements(t, tt, scanRunning)
+	tt.Key(0, ui.KeyEnter)
+	wantAnnouncements(t, tt, "Step 2 of 7: Where should it go?",
+		"Target disk: Still looking for disks. Wait for the scan to finish.")
+	if a.installing() || a.confirmOpen || a.page != pageStorage {
+		t.Fatalf("installing %v, confirmation open %v, page %d", a.installing(), a.confirmOpen, a.page)
 	}
-	if a.installing() {
-		t.Fatal("the install started")
+	if n, ok := tt.AccessNamed(focusedName(tt)); !ok || n.Role != ui.RoleRadio {
+		t.Errorf("focus on %q, want a disk", focusedName(tt))
+	}
+}
+
+// failingScan is a machine whose disks cannot be listed.
+type failingScan struct{ backend }
+
+func (failingScan) Disks(context.Context) ([]diskInfo, error) {
+	return nil, errors.New("demo failure")
+}
+
+// A rescan can still run, fail or lose the disk after the user left Storage.
+// Every later Continue, and Install, then goes back there and says why.
+func TestLaterPagesNeedAUsableDisk(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		scan func(t *testing.T, a *app, q *testQueue, tt *ui.Tester)
+		say  string
+	}{
+		{"running", func(*testing.T, *app, *testQueue, *ui.Tester) {},
+			"Target disk: Still looking for disks. Wait for the scan to finish."},
+		{"failed", waitForScan,
+			"Target disk: Could not list disks: Demo failure. Rescan to try again."},
+		{"disk gone", func(_ *testing.T, a *app, _ *testQueue, _ *ui.Tester) {
+			a.setDisks(slices.DeleteFunc(slices.Clone(a.disks), func(d diskInfo) bool { return d.Path == a.c.disk }), nil)
+			a.changed()
+		}, "Target disk: "},
+	} {
+		for p := pageSecurity; p <= pageReview; p++ {
+			t.Run(fmt.Sprintf("%s/%s", tc.name, pageMeta[p].nav), func(t *testing.T) {
+				a, q, tt := reviewReady(t)
+				tt.UseScreenReader()
+				a.be = failingScan{a.be}
+				a.goTo(pageStorage)
+				a.changed()
+				tt.Frame()
+				tt.Key(ui.Ctrl, ui.KeyR)
+				if !a.disksLoading {
+					t.Fatal("Ctrl+R did not start a scan")
+				}
+				a.goTo(p) // left while the scan runs
+				a.changed()
+				tt.Frame()
+				tc.scan(t, a, q, tt)
+				tt.Frame()
+				tt.Announcements()
+
+				tt.Key(ui.Alt, ui.KeyRight)
+				tt.Frame()
+				if a.page != pageStorage || a.confirmOpen {
+					t.Fatalf("on page %d, confirmation open %v, want Storage", a.page, a.confirmOpen)
+				}
+				said := tt.Announcements()
+				if len(said) != 2 || said[0] != "Step 2 of 7: Where should it go?" || !strings.HasPrefix(said[1], tc.say) {
+					t.Errorf("announcements = %q, want the page and %q", said, tc.say)
+				}
+				if focusedName(tt) == "" {
+					t.Error("nothing has the focus")
+				}
+			})
+		}
 	}
 }
 

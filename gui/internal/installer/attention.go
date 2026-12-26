@@ -94,6 +94,25 @@ func (a *app) refuse(p page) {
 	a.refuseField(id, text)
 }
 
+// refuseThrough is the check behind every Continue and Install: when p or a
+// page before it has a problem, it goes to the first such page, refuses there
+// and reports true. An earlier page can get a problem after the user left it:
+// a disk scan can still run, fail or lose the disk.
+func (a *app) refuseThrough(p page) bool {
+	for q := pageWelcome; q <= p; q++ {
+		if a.pageValid(q) {
+			continue
+		}
+		a.confirmOpen = false
+		if q != a.page {
+			a.goTo(q)
+		}
+		a.refuse(q)
+		return true
+	}
+	return false
+}
+
 // refuseField says text and moves the focus to the field id.
 func (a *app) refuseField(id, text string) {
 	a.sayRefused(text)

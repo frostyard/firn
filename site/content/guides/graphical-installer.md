@@ -50,7 +50,7 @@ Optional locale, timezone and keyboard fields can start with valid values from t
 
 An unavailable disk shows a “Can’t use” explanation on its card, including when it holds the running installer.
 
-Rescanning disks never switches the chosen disk automatically. If the chosen disk disappears or becomes refused, the selection clears and a notice explains why.
+Rescanning disks never switches the chosen disk automatically. If the chosen disk disappears or becomes refused, the selection clears and a notice explains why. While a rescan runs, or after it fails, no page after Storage continues: the installer returns to Storage and says why.
 
 ## Screen reader
 

@@ -331,7 +331,12 @@ func diskIdentity(d diskInfo) string {
 	return strings.Join(parts, "  ·  ")
 }
 
+// chosenDisk is the disk to install to. There is none while a scan runs or
+// after it failed: a.c.disk only remembers the choice for the next good scan.
 func (a *app) chosenDisk() (diskInfo, bool) {
+	if a.disksLoading || a.disksErr != "" {
+		return diskInfo{}, false
+	}
 	for _, d := range a.disks {
 		if d.Path == a.c.disk && d.Selection() == a.diskChoice && d.refused == "" {
 			return d, true

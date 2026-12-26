@@ -601,7 +601,7 @@ func (a *app) setPreview(p corePreview) {
 // (its initial selection depends on it) and whether the machine is UEFI.
 func (a *app) validate() fieldErrors {
 	errs := validateChoices(a.c, a.machine.env, a.placeholder, a.refusedDisks())
-	// A failed rescan keeps the choice but leaves no disk to install to.
+	// A running or failed scan leaves no disk to install to (chosenDisk).
 	if _, ok := a.chosenDisk(); !ok && a.refusedDisks()[a.c.disk] == "" {
 		errs[fieldDisk] = fieldError{msg: a.noDiskReason(), required: true}
 	}
@@ -618,7 +618,7 @@ func (a *app) validate() fieldErrors {
 func (a *app) noDiskReason() string {
 	switch {
 	case a.disksLoading:
-		return "Still looking for disks. Choose one when the scan finishes."
+		return "Still looking for disks. Wait for the scan to finish."
 	case a.disksErr != "":
 		return "Could not list disks: " + sentence(a.disksErr) + " Rescan to try again."
 	case len(a.disks) == 0:
@@ -684,8 +684,7 @@ func (a *app) next() {
 		a.openConfirm()
 		return
 	}
-	if !a.pageValid(a.page) {
-		a.refuse(a.page)
+	if a.refuseThrough(a.page) {
 		return
 	}
 	a.goTo(a.page + 1)
@@ -718,24 +717,11 @@ func (a *app) prepareReview() {
 const cannotStart = "Could not start the install: "
 
 func (a *app) openConfirm() {
-	for p := pageImage; p < pageReview; p++ {
-		if !a.pageValid(p) {
-			a.goTo(p)
-			a.refuse(p)
-			return
-		}
-	}
-	if !a.pageValid(pageReview) {
-		a.refuse(pageReview)
+	if a.refuseThrough(pageReview) {
 		return
 	}
 	if a.reviewed == nil {
 		a.sayRefused(cannotStart + a.installErr)
-		return
-	}
-	// No confirmation while a scan runs: its result closes the dialog.
-	if a.disksLoading {
-		a.sayRefused(scanRunning)
 		return
 	}
 	a.confirmText = ""
@@ -751,7 +737,7 @@ func (a *app) startInstall() {
 		return // one install at a time: Enter and a click can land together
 	}
 	d, ok := a.chosenDisk()
-	if !ok || a.disksLoading {
+	if !ok {
 		return
 	}
 	selected := a.diskChoice
