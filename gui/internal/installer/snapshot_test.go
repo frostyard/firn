@@ -72,6 +72,7 @@ func snapshotPages(t *testing.T, dir string, dark bool) {
 
 		a.c.passphraseConfirm = a.c.passphrase
 		a.c.mokPassword, a.c.mokConfirm = "snosi", "snosi"
+		snapshotSized(t, a, dir, "04c-security-matched", dark, 1120, 1300, nil)
 		completeAnswers(a)
 		a.c.flatpaksRaw = "org.mozilla.firefox"
 		a.goTo(pageReview)

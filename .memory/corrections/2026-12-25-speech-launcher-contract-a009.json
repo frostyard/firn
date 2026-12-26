@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "graphical installer speech launcher documentation",
+  "correction": "Document disabling Orca typing echo and passing FIRN_SCREEN_READER as launcher requirements, not as behaviour already shipped by another repository.",
+  "evidence": "Review of febe1266 checked snosi main's firn-gui-speech launcher: it starts Orca without setting its echo preference or passing FIRN_SCREEN_READER.",
+  "promoted_to": "site/content/guides/graphical-installer.md"
+}

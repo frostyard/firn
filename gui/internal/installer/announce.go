@@ -1,0 +1,118 @@
+package installer
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// watchChange takes the value at mount as the baseline, not news to announce.
+func watchChange[T comparable](get func() T, changed func(now, prev T)) {
+	mounted := false
+	ui.Watch(get, func(now, prev T) {
+		if mounted {
+			changed(now, prev)
+		}
+		mounted = true
+	})
+}
+
+// announceChanges follows what changes, not every redraw or elapsed-time tick.
+// MyGo only delivers these announcements while assistive technology reads the window.
+func (a *app) announceChanges(c *ui.Context) {
+	watchChange(func() page {
+		a.rev.Get()
+		return a.page
+	}, func(p, _ page) {
+		switch p {
+		case pageWelcome:
+			c.Announce(pageMeta[p].title)
+		case pageInstall:
+			// The progress and outcome watches speak for this page.
+		default:
+			c.Announce(fmt.Sprintf("Step %d of %d: %s", p, pageReview, pageMeta[p].title))
+		}
+	})
+
+	watchChange(a.shows(func() bool { return a.confirmMatches(a.confirmText) }), func(ready, _ bool) {
+		if ready {
+			c.Announce("Erase and install is now available")
+		}
+	})
+
+	a.announceInstall(c)
+}
+
+// announceSecretConfirmation speaks each change in the result once. A mismatch
+// can start on the first character, so repeat it when the user leaves the field
+// if they still need to fix the confirmation.
+func (a *app) announceSecretConfirmation(field string, matchHint func() string) func() {
+	c := ui.Current()
+	watchChange(a.live(func() string {
+		// During typing, skip guidance for an empty field.
+		if e := a.errs[field]; !e.required && e.msg != "" {
+			return e.msg
+		}
+		return matchHint()
+	}), func(msg, _ string) { c.Announce(msg) })
+	return func() {
+		if a.page == pageOf(field) {
+			c.Announce(a.errs[field].msg)
+		}
+	}
+}
+
+func (a *app) announceInstall(c *ui.Context) {
+	type runningStatus struct {
+		step, quarters int
+		stopping       bool
+	}
+	highest := 0
+	watchChange(func() runningStatus {
+		a.rev.Get()
+		if !a.installing() {
+			return runningStatus{step: -1}
+		}
+		return runningStatus{
+			step: a.inst.current, quarters: min(3, int(a.inst.overall()*4)), stopping: a.inst.canceling,
+		}
+	}, func(now, prev runningStatus) {
+		if !a.installing() {
+			highest = 0 // the next attempt can announce every milestone again
+			return
+		}
+		if now.step != prev.step {
+			c.Announce(stepTitle(a.inst.currentName()))
+		}
+		// Progress can jump forward or fall back as estimates change.
+		highest = max(highest, prev.quarters)
+		for highest < now.quarters {
+			highest++
+			c.Announce(fmt.Sprintf("%d percent", highest*25))
+		}
+		if now.stopping && !prev.stopping {
+			c.Announce("Stopping…")
+		}
+	})
+
+	watchChange(func() installPhase {
+		a.rev.Get()
+		return a.inst.phase
+	}, func(phase, _ installPhase) {
+		if phase != phaseDone && phase != phaseFailed {
+			return
+		}
+		title, subtitle := a.installHeadline()
+		parts := []string{title + ".", subtitle}
+		if phase == phaseFailed {
+			if a.inst.failedStep != "" {
+				parts = append(parts, failedStepLabel(a.inst.errCode, a.inst.failedStep)+".")
+			}
+			if a.inst.errMessage != "" {
+				parts = append(parts, a.inst.errMessage)
+			}
+		}
+		c.Announce(strings.Join(parts, " "))
+	})
+}

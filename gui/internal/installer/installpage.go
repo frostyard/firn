@@ -280,6 +280,11 @@ func (a *app) retryButton() {
 	frostui.LabeledButton(iconArrowLeft, label, true).OnClick(a.act(a.retry))
 }
 
+// confirmMatches reports whether the typed path confirms the current disk.
+func (a *app) confirmMatches(text string) bool {
+	return a.confirmOpen && !a.disksLoading && a.c.disk != "" && text == a.c.disk
+}
+
 // confirmDialog is the typed confirmation: the user must type the exact
 // disk path, the rule headless installs enforce with --confirm. Both ways to
 // go on, Enter in the field and the button, check the typed text again as
@@ -291,7 +296,7 @@ func (a *app) confirmDialog() {
 	// chosen disk while the dialog is open and no scan runs.
 	confirmed := func() bool {
 		a.confirmText = typed.Peek()
-		return a.confirmOpen && !a.disksLoading && a.c.disk != "" && a.confirmText == a.c.disk
+		return a.confirmMatches(a.confirmText)
 	}
 	install := a.act(func() {
 		if confirmed() {
@@ -320,7 +325,7 @@ func (a *app) confirmDialog() {
 		})
 		ui.Field("Type "+target+" to confirm", func() {
 			ui.TextInput(typed).Placeholder(target).OnSubmit(install).Style(s.Font("monospace")).AutoFocus()
-		})
+		}).Description("Erase and install becomes available when the path matches.")
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.End)).Children(func() {
 			ghostButton("Cancel").OnClick(a.act(func() { a.confirmOpen = false }))
 			dangerButton("Erase and install", "").Disabled(func() bool { return typed.Get() != target }).OnClick(install)
