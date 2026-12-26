@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "graphical installer disk list",
+  "correction": "When there is no disk to choose, say what became of the scan, and focus something that takes the focus in every state of a scan. A disabled button does not.",
+  "evidence": "Review of a32e8991: Continue asked for a disk while a scan ran, had failed or had found none, and the disabled Rescan button did not take the focus.",
+  "promoted_to": "gui/internal/installer/attention_test.go"
+}

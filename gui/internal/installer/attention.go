@@ -58,6 +58,14 @@ const (
 	fieldUserSSHKey = "system.user.ssh_authorized_key"
 )
 
+// fieldConfirm is the typed disk path of the confirmation. It is on no page.
+const fieldConfirm = "gui.confirm"
+
+// secretFields hold what a refusal must hide (hideSecrets).
+var secretFields = []string{
+	fieldPassphrase, fieldPassphraseConfirm, fieldMokPassword, fieldMokConfirm, fieldPassword, fieldPasswordConfirm,
+}
+
 // refusal is what a screen reader says about a refused attempt to continue.
 // count tells a repeated attempt from the one before, so it is said again.
 type refusal struct {
@@ -83,6 +91,11 @@ func (errs fieldErrors) first(p page) (id, text string) {
 func (a *app) refuse(p page) {
 	a.attempted[p] = true
 	id, text := a.errs.first(p)
+	a.refuseField(id, text)
+}
+
+// refuseField says text and moves the focus to the field id.
+func (a *app) refuseField(id, text string) {
 	a.sayRefused(text)
 	switch id {
 	case fieldRootSSHKey:
@@ -101,7 +114,21 @@ func (a *app) refuse(p page) {
 }
 
 func (a *app) sayRefused(text string) {
+	a.hideSecrets()
 	a.refused = refusal{a.refused.count + 1, text}
+}
+
+// hideSecrets turns Show passwords off, so that the focus never lands on or
+// beside a password a screen reader can read. Its inputs are made again
+// (secretPair), so the focus waits for the new ones.
+func (a *app) hideSecrets() {
+	if !a.showSecret {
+		return
+	}
+	a.showSecret = false
+	for _, id := range secretFields {
+		delete(a.controls, id)
+	}
 }
 
 // control makes el the control that refuse focuses for the fields ids.

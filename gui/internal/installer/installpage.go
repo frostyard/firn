@@ -312,7 +312,14 @@ func (a *app) confirmDialog() {
 	install := a.act(func() {
 		if confirmed() {
 			a.startInstall()
+			return
 		}
+		// Never repeat what was typed: it can be anything.
+		why := "Type " + a.c.disk + " to confirm: The path does not match."
+		if a.disksLoading {
+			why = scanRunning
+		}
+		a.refuseField(fieldConfirm, why)
 	})
 	ui.DialogBase(a.flag(&a.confirmOpen), func(backdrop, panel ui.Element) {
 		target := a.c.disk
@@ -348,7 +355,8 @@ func (a *app) confirmDialog() {
 			}
 		})
 		ui.Field("Type "+target+" to confirm", func() {
-			ui.TextInput(typed).Placeholder(target).OnSubmit(install).Style(s.Font("monospace")).AutoFocus()
+			input := ui.TextInput(typed).Placeholder(target).OnSubmit(install)
+			a.control(input.Style(s.Font("monospace")).AutoFocus(), fieldConfirm)
 		}).Description("Erase and install becomes available when the path matches.")
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.End)).Children(func() {
 			ghostButton("Cancel").OnClick(a.act(func() { a.confirmOpen = false }))

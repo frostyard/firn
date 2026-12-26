@@ -164,11 +164,16 @@ func TestAnnounceMatchingDiskPath(t *testing.T) {
 	if n, ok := tt.AccessByRole(ui.RoleButton, "Erase and install"); !ok || !n.Disabled {
 		t.Fatal("wrong path did not disable Erase and install")
 	}
-	tt.Key(0, ui.KeyEnter)
-	if !a.confirmOpen || a.installing() {
-		t.Fatal("wrong path let the install proceed")
+	for range 2 { // said every time, without what was typed
+		tt.Key(0, ui.KeyEnter)
+		if !a.confirmOpen || a.installing() {
+			t.Fatal("wrong path let the install proceed")
+		}
+		wantAnnouncements(t, tt, label+": The path does not match.")
+		if got := focusedName(tt); got != label {
+			t.Fatalf("focus on %q, want %q", got, label)
+		}
 	}
-	wantAnnouncements(t, tt)
 	a.confirmText = ""
 	a.changed()
 	tt.Frame()

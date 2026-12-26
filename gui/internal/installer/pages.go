@@ -223,35 +223,43 @@ func (a *app) storagePage() {
 			}
 		}
 	})
-	var rescan ui.Element
 	frostui.Card().Children(func() {
 		cardHeaderWith(iconDrive, frostui.Accent, "Disk", "The whole disk is used. Partitions are created for you.", func() {
-			rescan = frostui.LabeledButton(iconRefresh, "Rescan", false).Tooltip("Rescan disks (Ctrl+R)").
+			frostui.LabeledButton(iconRefresh, "Rescan", false).Tooltip("Rescan disks (Ctrl+R)").
 				Disabled(a.shows(func() bool { return a.disksLoading })).OnClick(a.act(a.rescan))
 		})
-		// The list is made again when a scan changes it, not when the
-		// choice moves among its cards.
-		ui.DynamicOn(a.live(a.scanKey), func(string) {
-			// The first disk that can be chosen, or else a way to find one.
-			target := rescan
-			defer func() { a.control(target, fieldDisk, "target.disk") }()
-			switch {
-			case a.disksLoading && len(a.disks) == 0:
-				frostui.Loading("Looking for disks…")
-			case a.disksErr != "":
-				callout(frostui.Danger, "Could not list disks", a.disksErr)
-			case len(a.disks) == 0:
-				callout(frostui.Accent, "No disks found", "Connect a disk, then rescan.")
-			default:
-				ui.RadioGroup(func() {
-					for _, d := range a.disks {
-						card := a.diskCard(chosen, d)
-						if d.refused == "" && target == rescan {
-							target = card
-						}
-					}
-				}).Style(s.Gap(frostui.SpaceS)).Label("Target disk")
+		// The list takes the focus itself while it has no disk to choose; it
+		// stays as scans come and go.
+		list := ui.Column().Role(ui.RoleGroup).TabStop(false).Style(s.Align(s.Stretch)).Label(a.live(func() string {
+			if a.diskUsable() {
+				return ""
 			}
+			return "Target disk"
+		}))
+		list.Children(func() {
+			// Made again when a scan changes it, not when the choice moves
+			// among its cards.
+			ui.DynamicOn(a.live(a.scanKey), func(string) {
+				target := list
+				defer func() { a.control(target, fieldDisk, "target.disk") }()
+				switch {
+				case a.disksLoading && len(a.disks) == 0:
+					frostui.Loading("Looking for disks…")
+				case a.disksErr != "":
+					callout(frostui.Danger, "Could not list disks", a.disksErr)
+				case len(a.disks) == 0:
+					callout(frostui.Accent, "No disks found", "Connect a disk, then rescan.")
+				default:
+					ui.RadioGroup(func() {
+						for _, d := range a.disks {
+							card := a.diskCard(chosen, d)
+							if d.refused == "" && target == list {
+								target = card
+							}
+						}
+					}).Style(s.Gap(frostui.SpaceS)).Label("Target disk")
+				}
+			})
 		})
 		a.follow(func() {
 			if a.diskNotice != "" {
@@ -472,14 +480,17 @@ func (a *app) secretPair(label string, secret, confirm *string, field, confirmFi
 		return "Passwords match."
 	})
 	announceOnLeave := a.announceSecretConfirmation(confirmField, matchHint)
-	hidden := a.shows(func() bool { return a.screenReaderBoot || !a.showSecret })
-	grid(2).Style(s.GapX(14), s.GapY(4)).Children(func() {
-		a.field(field, ui.Field(label, func() {
-			ui.TextInput(first).Password(hidden).Label(label)
-		}))
-		a.field(confirmField, ui.Field("Confirm", func() {
-			ui.TextInput(second).Password(hidden).Label("Confirm " + strings.ToLower(label)).OnFocusLeave(announceOnLeave)
-		}).Description(matchHint))
+	// Hiding makes the inputs again: hiding the text of one in place tells
+	// assistive technology that its text, the password, was removed.
+	ui.DynamicOn(a.shows(func() bool { return a.screenReaderBoot || !a.showSecret }), func(hidden bool) {
+		grid(2).Style(s.GapX(14), s.GapY(4)).Children(func() {
+			a.field(field, ui.Field(label, func() {
+				ui.TextInput(first).Password(hidden).Label(label)
+			}))
+			a.field(confirmField, ui.Field("Confirm", func() {
+				ui.TextInput(second).Password(hidden).Label("Confirm " + strings.ToLower(label)).OnFocusLeave(announceOnLeave)
+			}).Description(matchHint))
+		})
 	})
 	strengthMeter(first)
 	ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {

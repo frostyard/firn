@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
@@ -600,6 +601,9 @@ func (a *app) setPreview(p corePreview) {
 // (its initial selection depends on it) and whether the machine is UEFI.
 func (a *app) validate() fieldErrors {
 	errs := validateChoices(a.c, a.machine.env, a.placeholder, a.refusedDisks())
+	if a.c.disk == "" {
+		errs[fieldDisk] = fieldError{msg: a.noDiskReason(), required: true}
+	}
 	if a.preview.ref != a.c.entry.Ref {
 		errs[fieldCorePreview] = fieldError{msg: "Reading this image's app list…", required: true}
 	}
@@ -607,6 +611,26 @@ func (a *app) validate() fieldErrors {
 		errs[fieldUEFI] = fieldError{msg: sentence(platform.RequireUEFI(false).Error())}
 	}
 	return errs
+}
+
+// noDiskReason says why there is no disk to install to, and what to do.
+func (a *app) noDiskReason() string {
+	switch {
+	case a.disksLoading:
+		return "Still looking for disks. Choose one when the scan finishes."
+	case a.disksErr != "":
+		return "Could not list disks: " + sentence(a.disksErr) + " Rescan to try again."
+	case len(a.disks) == 0:
+		return "No disks found. Connect a disk, then rescan."
+	case !a.diskUsable():
+		return "None of these disks can be used. Connect another disk, then rescan."
+	}
+	return chooseDisk
+}
+
+// diskUsable reports whether the disk list has a disk that can be chosen.
+func (a *app) diskUsable() bool {
+	return slices.ContainsFunc(a.disks, func(d diskInfo) bool { return d.refused == "" })
 }
 
 // errText is the message to show under field: a wrong value at once, a
@@ -689,6 +713,9 @@ func (a *app) prepareReview() {
 	a.reviewed = data
 }
 
+// cannotStart introduces an error of preparing the install.
+const cannotStart = "Could not start the install: "
+
 func (a *app) openConfirm() {
 	for p := pageImage; p < pageReview; p++ {
 		if !a.pageValid(p) {
@@ -702,7 +729,7 @@ func (a *app) openConfirm() {
 		return
 	}
 	if a.reviewed == nil {
-		a.sayRefused("Could not start the install: " + a.installErr)
+		a.sayRefused(cannotStart + a.installErr)
 		return
 	}
 	// No confirmation while a scan runs: its result closes the dialog.
@@ -711,7 +738,9 @@ func (a *app) openConfirm() {
 		return
 	}
 	if _, ok := a.chosenDisk(); !ok {
-		a.sayRefused("Target disk: " + chooseDisk)
+		// A failed rescan keeps the choice but has no disk to show for it.
+		a.goTo(pageStorage)
+		a.refuseField(fieldDisk, "Target disk: "+a.noDiskReason())
 		return
 	}
 	a.confirmText = ""
@@ -741,6 +770,7 @@ func (a *app) startInstall() {
 		if cerr := cleanupSecretFiles(a.session); cerr != nil {
 			a.installErr += "; " + cerr.Error()
 		}
+		a.sayRefused(cannotStart + a.installErr)
 		return
 	}
 	a.persisted = true
@@ -1261,7 +1291,9 @@ func (a *app) footer() {
 		if a.page == pageReview {
 			dangerButton("Install…", iconDownload).Tooltip("Erase the disk and install (Ctrl+Enter)").OnClick(a.act(a.next))
 		} else {
-			gradientButton("Continue", iconArrowRight).Tooltip("Continue (Alt+→ or Ctrl+Enter)").OnClick(a.act(a.next))
+			// A press leaves the focus where it is: next decides where it goes,
+			// and what is said, once it knows whether the page can continue.
+			gradientButton("Continue", iconArrowRight).Tooltip("Continue (Alt+→ or Ctrl+Enter)").KeepFocus().OnClick(a.act(a.next))
 		}
 	})
 }

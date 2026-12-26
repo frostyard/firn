@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "graphical installer Continue button",
+  "correction": "Test a refused next with a mouse click as well as with keys. A press moves the focus before the click runs, so what speaks when the focus leaves a field speaks before the refusal.",
+  "evidence": "Review of a32e8991: clicking Continue from a wrong password confirmation announced the mismatch before the missing username.",
+  "promoted_to": "gui/internal/installer/attention_test.go"
+}

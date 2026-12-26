@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "graphical installer review page",
+  "correction": "After a failed rescan, Install must go back to Storage and say that the scan failed. A failed scan keeps the disk choice, so the page checks alone do not stop it.",
+  "evidence": "Review of a32e8991: Install asked for a disk and stayed on Review, without the scan error.",
+  "promoted_to": "gui/internal/installer/attention_test.go"
+}
