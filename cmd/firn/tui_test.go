@@ -4,17 +4,20 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/pipeline"
 	"github.com/frostyard/firn/internal/platform"
 	"github.com/frostyard/firn/internal/progress"
 	"github.com/frostyard/firn/internal/recipe"
+	"github.com/frostyard/firn/internal/runner"
 	"github.com/frostyard/firn/internal/tui"
 )
 
@@ -255,6 +258,18 @@ func TestNewTUISessionCreatesUniquePrivateDirectories(t *testing.T) {
 func TestRunTUIPropagatesInstallResults(t *testing.T) {
 	reviewed, loaded := commandTUIRecipe(t)
 	selected := disk.Selection{Path: "/dev/vda", Size: 1024, Model: "Demo", Serial: "original"}
+	t.Cleanup(disk.SwapLoopBackingFS(fstest.MapFS{}))
+	t.Cleanup(disk.SwapOpenExclusive(func(string) (io.Closer, error) {
+		return io.NopCloser(strings.NewReader("")), nil
+	}))
+	target := disk.Device{Path: selected.Path, Type: "disk", Children: []disk.Device{
+		{Path: "/dev/vda1", Type: "part", Fstype: "swap", Mountpoints: []string{"[SWAP]"}},
+	}}
+	r := runner.NewFake(nil, func(name string) (string, error) { return name, nil })
+	confirmed, err := disk.PlanRelease(t.Context(), r, []disk.Device{target}, target, "")
+	if err != nil || !confirmed.NeedsConsent() {
+		t.Fatalf("fixture did not produce a release plan: %v", err)
+	}
 	uiFailure := errors.New("install view failed")
 	tests := []struct {
 		name    string
@@ -288,7 +303,7 @@ func TestRunTUIPropagatesInstallResults(t *testing.T) {
 					if opts.SessionDir != sessionDir {
 						t.Fatalf("wizard session = %q, want %q", opts.SessionDir, sessionDir)
 					}
-					return &tui.WizardResult{Reviewed: reviewed, Disk: selected}, nil
+					return &tui.WizardResult{Reviewed: reviewed, Disk: selected, Release: &confirmed}, nil
 				},
 				writeRecipe: func(dir string, got []byte, _ recipe.Env) (string, *recipe.Loaded, error) {
 					if dir != sessionDir {
@@ -308,6 +323,9 @@ func TestRunTUIPropagatesInstallResults(t *testing.T) {
 					}
 					if env.SelectedDisk == nil || *env.SelectedDisk != selected {
 						t.Fatalf("wizard disk identity lost: got %+v, want %+v", env.SelectedDisk, selected)
+					}
+					if env.ConfirmedRelease == nil || !confirmed.Matches(*env.ConfirmedRelease) || env.AllowRelease {
+						t.Fatal("pipeline did not receive the exact plan confirmed in the wizard")
 					}
 					return tc.result, tc.uiErr
 				},

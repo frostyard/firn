@@ -123,17 +123,17 @@ func runReleaseDisk(ctx context.Context, env *pipeline.Env) error {
 		return nil
 	}
 	path := env.TargetDisk
-	refresh := func() (disk.ReleasePlan, error) {
+	inventory := func() ([]disk.Device, disk.Device, string, error) {
 		dev, devices, err := targetInventory(ctx, env)
 		if err != nil {
-			return disk.ReleasePlan{}, err
+			return nil, disk.Device{}, "", err
 		}
 		if dev.Path != path || dev.Selection() != env.ReleaseTarget {
-			return disk.ReleasePlan{}, disk.ErrReleaseChanged
+			return nil, disk.Device{}, "", disk.ErrReleaseChanged
 		}
-		return disk.PlanRelease(ctx, env.Runner, devices, dev, disk.RootDevice(ctx, env.Runner))
+		return devices, dev, disk.RootDevice(ctx, env.Runner), nil
 	}
-	return diskReleaseError(disk.Release(ctx, env.Runner, *env.ReleasePlan, refresh, func(msg string) error {
+	return diskReleaseError(disk.Release(ctx, env.Runner, *env.ReleasePlan, inventory, func(msg string) error {
 		return env.Emit(progress.Info{Message: msg})
 	}))
 }

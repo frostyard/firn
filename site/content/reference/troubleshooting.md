@@ -13,7 +13,7 @@ Start with the failing step, stable code and message. A preflight failure occurs
 | UEFI required | Boot the live medium in UEFI mode. Legacy BIOS is unsupported. `--uefi on` is not a firmware conversion. |
 | Required tools not found on `PATH` | Use the snosi installer ISO or supply the reported host tools in your live environment. Requirements depend on the recipe's assembled steps. |
 | Disk not found or not a whole disk | Check the actual disk path and by-id link. A partition is not a valid target. |
-| Disk refused as mounted | Inspect all mounted descendants, including mapped devices. Unmount only after confirming you do not need the data and are not using the running system's disk. |
+| Disk refused as mounted | Inspect all mounted descendants, including mapped devices. If you intend to erase this target, review the [wizard's release plan](../guides/disks-and-encryption.md#release-a-disk-in-use) or preview headless release with [`--dry-run --release-disk`](../guides/headless-install.md#release-a-target-in-use). Never release the running system's disk. |
 | RAID or LVM refusal | The disk or a descendant is an array member or physical volume. Do not bypass this by erasing signatures without a separate data-preservation plan. |
 | Installer medium refused | Choose the intended target, not the recognized boot medium. |
 | TPM mode rejected | Use a machine with the required TPM, or explicitly choose passphrase-only or no encryption if that meets your requirements. No silent fallback occurs. |
@@ -36,7 +36,7 @@ Start with the failing step, stable code and message. A preflight failure occurs
 | `flatpak_unreachable` | A requested app was not installed. Read the final summary for which apps are missing. |
 | `group_missing` | A requested supplementary group does not exist in the image and was skipped. |
 | `no_tpm` | No TPM was detected. Only choices that do not require it are valid. |
-| `disk_release_blocked` | The confirmed plan changed or the disk could not be released before the first install write. Review the holder or tool error and try again. Storage already closed may stay closed. |
+| `disk_release_blocked` | The confirmed plan changed or the disk could not be released before the first install write. Resolve the reported holder or tool error, then choose **Try again** in the GUI or restart the console wizard to review and confirm a fresh plan. Storage already closed stays closed. |
 | `disk_choice_changed` | The wizard could not verify the chosen disk in preflight or before a partitioning or root partition type write. The attempt stopped; earlier writes remain. Choose the correct disk and confirm it again. |
 | `step_failed` at `retag-root` with a disk verification message | Firn could not verify that the target still matched the disk opened before unmounting. Headless only. Before retrying, check that the intended disk is present and that the running Linux kernel supports `BLKGETDISKSEQ`. The root partition type was not updated by this step; earlier writes remain. |
 | `install_in_progress` | Another real install holds the machine lock. No step ran in this attempt. Let the other install finish or cancel it through its own frontend. |

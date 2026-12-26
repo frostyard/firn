@@ -10,15 +10,17 @@ import (
 
 func (g *releaseGraph) collectActions(p *ReleasePlan) error {
 	var uses, closes []releaseAction
-	vgLast := make(map[string]int)
 	vgVolumes := make(map[string][]string)
-	for i, path := range g.order {
+	for _, path := range g.order {
 		if vg := g.groups[path]; vg.VGID != "" {
-			vgLast[vg.VGID] = i
 			vgVolumes[vg.VGID] = append(vgVolumes[vg.VGID], path+" ("+g.nodes[path].Devno+")")
 		}
 	}
-	for i, path := range g.order {
+	order, err := g.closeOrder()
+	if err != nil {
+		return err
+	}
+	for _, path := range g.order {
 		d := g.nodes[path]
 		for _, mp := range d.Mountpoints {
 			if mp == "" {
@@ -30,7 +32,9 @@ func (g *releaseGraph) collectActions(p *ReleasePlan) error {
 			}
 			uses = append(uses, a)
 		}
-		a, err := g.closeAction(d, i, vgLast, vgVolumes)
+	}
+	for _, path := range order {
+		a, err := g.closeAction(g.nodes[path], vgVolumes)
 		if err != nil {
 			return err
 		}
@@ -57,7 +61,61 @@ func (g *releaseGraph) collectActions(p *ReleasePlan) error {
 	return nil
 }
 
-func (g *releaseGraph) closeAction(d Device, i int, vgLast map[string]int, vgVolumes map[string][]string) (releaseAction, error) {
+// closeOrder contracts all LVs of each VG into the single action vgchange
+// performs. The resulting node inherits every dependency above and below
+// every LV. Every PV in the group waits for that operation, even if lsblk
+// shows no LVs on it; holders of the LVs still close first.
+func (g *releaseGraph) closeOrder() ([]string, error) {
+	vgKey := func(uuid string) string { return "VG " + uuid }
+	key := func(path string) string {
+		if vg := g.groups[path]; vg.VGID != "" {
+			return vgKey(vg.VGID)
+		}
+		return path
+	}
+	deps := make(map[string][]string)
+	representative := make(map[string]string)
+	for _, path := range g.order {
+		k := key(path)
+		representative[k] = path
+		for _, child := range g.edges[path] {
+			if dep := key(child); g.seen[child] && dep != k {
+				deps[k] = append(deps[k], dep)
+			}
+		}
+		if vg := g.pvGroups[path]; vg != "" {
+			deps[k] = append(deps[k], vgKey(vg))
+		}
+	}
+	var order []string
+	seen := make(map[string]bool)
+	var visit func(string) error
+	visit = func(k string) error {
+		if done, visiting := seen[k]; visiting {
+			if !done {
+				return fmt.Errorf("cannot order storage release around %s; close the dependent storage manually and try again", k)
+			}
+			return nil
+		}
+		seen[k] = false
+		for _, dep := range deps[k] {
+			if err := visit(dep); err != nil {
+				return err
+			}
+		}
+		seen[k] = true
+		order = append(order, representative[k])
+		return nil
+	}
+	for _, path := range g.order {
+		if err := visit(key(path)); err != nil {
+			return nil, err
+		}
+	}
+	return order, nil
+}
+
+func (g *releaseGraph) closeAction(d Device, vgVolumes map[string][]string) (releaseAction, error) {
 	switch {
 	case d.Type == "part", d.Type == "disk", d.Type == "loop":
 		return releaseAction{}, nil
@@ -68,13 +126,10 @@ func (g *releaseGraph) closeAction(d Device, i int, vgLast map[string]int, vgVol
 		if vg.VGID == "" {
 			return releaseAction{}, fmt.Errorf("cannot identify the volume group for %s; deactivate it first and try again", d.Path)
 		}
-		if i != vgLast[vg.VGID] {
-			return releaseAction{}, nil
-		}
 		volumes := vgVolumes[vg.VGID]
 		slices.Sort(volumes)
 		detail := fmt.Sprintf("deactivate LVM volume group %q (UUID %s), including %s", vg.VGName, vg.VGID, strings.Join(volumes, ", "))
-		return releaseAction{"vgchange", vg.VGID, detail, strings.Join(volumes, "\x00")}, nil
+		return releaseAction{"vgchange", vg.VGID, detail, ""}, nil // each LV has its own identity fact
 	case d.Type == "md", strings.HasPrefix(d.Type, "raid"):
 		if err := g.verifyArrayParents(d); err != nil {
 			return releaseAction{}, err

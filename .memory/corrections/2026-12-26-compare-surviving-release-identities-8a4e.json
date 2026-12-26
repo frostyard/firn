@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "disk release re-probe",
+  "correction": "After a close, compare sets of block, membership, holder and peer identities. A disappearing subtree must not invalidate the remaining consent; a new or reappearing identity must.",
+  "evidence": "The fourth review of 498e70d2 reproduced false plan-change errors after stopping a partitioned MD array. The active and inactive VG regressions now exercise every individual close failure and retry, alongside LUKS and mixed stacks and new-identity refusal cases.",
+  "promoted_to": "internal/disk/release_stacks_test.go"
+}

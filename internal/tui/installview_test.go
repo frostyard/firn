@@ -463,3 +463,18 @@ func TestInstallInProgressSaysNothingWasTouched(t *testing.T) {
 		t.Errorf("no step ran, so the view must show no step line:\n%s", view)
 	}
 }
+
+func TestReleaseFailureOffersWizardRestartAt80x24(t *testing.T) {
+	m := newInstallModel(nil, nil)
+	m, _ = apply(t, m, progress.Error{Step: "release-disk", Code: progress.CodeDiskReleaseBlocked,
+		Message: "could not unmount /mnt/old: " + strings.Repeat("still busy; ", 240)})
+	view := ansi.Strip(m.View())
+	if strings.Count(view, "\n") > 24 || !strings.Contains(view, "press r to restart the wizard") {
+		t.Fatalf("release failure doesn't show an honest restart prompt in 80x24:\n%s", view)
+	}
+	res, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
+	if !res.(installModel).result.RetryDisk {
+		t.Fatal("r did not request a wizard restart")
+	}
+	requireQuit(t, cmd)
+}

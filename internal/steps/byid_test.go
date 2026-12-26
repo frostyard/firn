@@ -127,7 +127,7 @@ func TestByIDTargetUsesCanonicalDevice(t *testing.T) {
 	}
 	all := strings.Join(joined, "\n")
 	for _, want := range []string{
-		"sfdisk --wipe=always /dev/sda",
+		"sfdisk --wipe=always --wipe-partitions=always /dev/sda",
 		"sfdisk --part-type /dev/sda 2 " + disk.LinuxRootX8664GUID,
 	} {
 		if !strings.Contains(all, want) {

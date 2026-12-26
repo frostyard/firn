@@ -3,13 +3,17 @@ package installer
 import (
 	"context"
 	"errors"
-	"github.com/egoist/mygo/ui"
+	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"testing/fstest"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/progress"
@@ -157,5 +161,84 @@ func TestReleaseCandidateIsNotPreselectedAndIsSpokenAtConfirmation(t *testing.T)
 	tt.Key(0, ui.KeyEscape)
 	if a.installing() || a.confirmOpen {
 		t.Fatal("cancel did not dismiss confirmation without installing")
+	}
+}
+
+// Drive the real confirmation and bridge. Dropping the plan at either
+// boundary gives a strict busy-disk refusal instead of a stale-plan error
+// (or prevents the approved action from reaching release-disk at all).
+func TestTypedReleaseConfirmationReachesRealPipeline(t *testing.T) {
+	for _, changed := range []bool{false, true} {
+		name := "unchanged"
+		if changed {
+			name = "changed"
+		}
+		t.Run(name, func(t *testing.T) {
+			a, q, setup := reviewReady(t)
+			setup.Close()
+			tt := ui.NewTester(a.view, 760, 520)
+			t.Cleanup(tt.Close)
+			t.Cleanup(disk.SwapLoopBackingFS(fstest.MapFS{}))
+			t.Cleanup(disk.SwapOpenExclusive(func(string) (io.Closer, error) { return nil, syscall.EBUSY }))
+			var secondSwap string
+			var commands []string
+			b := &realBackend{machine: a.machine, installLockPath: filepath.Join(t.TempDir(), "install.lock"),
+				runner: runner.NewFake(func(_ context.Context, name string, args ...string) ([]byte, error) {
+					switch name {
+					case "skopeo":
+						return fmt.Appendf(nil, `{"Digest":"sha256:%s","Labels":{"containers.bootc":"1"}}`, strings.Repeat("a", 64)), nil
+					case "cosign":
+						return nil, nil
+					case "findmnt":
+						return []byte("overlay\n"), nil
+					case "lsblk":
+						return fmt.Appendf(nil, `{"blockdevices":[{"path":"/dev/nvme0n1","type":"disk","children":[
+							{"path":"/dev/nvme0n1p1","type":"part","fstype":"swap","mountpoints":["[SWAP]"]},
+							{"path":"/dev/nvme0n1p2","type":"part","fstype":"swap","mountpoints":[%q]}]}]}`, secondSwap), nil
+					default:
+						commands = append(commands, name+" "+strings.Join(args, " "))
+						return nil, errors.New("stop before any writes")
+					}
+				}, func(name string) (string, error) { return name, nil })}
+			disks, err := b.Disks(t.Context())
+			if err != nil || len(disks) != 1 || disks[0].refused != "" || !disks[0].plan.NeedsConsent() {
+				t.Fatalf("fixture did not yield a usable plan: %+v, %v", disks, err)
+			}
+			a.be = b
+			a.setDisks(disks, nil)
+			a.setDiskChoice(disks[0].Selection())
+			a.goTo(pageReview)
+			a.changed()
+			typeConfirmation(t, a, tt)
+			if changed {
+				secondSwap = "[SWAP]" // appears after the user reviewed the release
+			}
+			if err := tt.Click("Erase and install"); err != nil {
+				t.Fatal(err)
+			}
+			if a.page != pageInstall {
+				t.Fatalf("typed confirmation did not start install: %q", a.installErr)
+			}
+			select {
+			case <-a.pipelineDone:
+			case <-time.After(5 * time.Second):
+				t.Fatal("pipeline did not finish")
+			}
+			deadline := time.Now().Add(5 * time.Second)
+			for a.cancelInstall != nil && time.Now().Before(deadline) {
+				q.drain()
+				time.Sleep(time.Millisecond)
+			}
+			if a.inst.errCode != progress.CodeDiskReleaseBlocked {
+				t.Fatalf("install failure = %s: %s; commands %v", a.inst.errCode, a.inst.errMessage, commands)
+			}
+			if changed {
+				if len(commands) != 0 || !strings.Contains(a.inst.errMessage, disk.ErrReleaseChanged.Error()) {
+					t.Fatalf("changed plan: %s; commands %v", a.inst.errMessage, commands)
+				}
+			} else if !slices.Equal(commands, []string{"swapoff -- /dev/nvme0n1p1"}) {
+				t.Fatalf("unchanged plan did not reach release-disk: %s; commands %v", a.inst.errMessage, commands)
+			}
+		})
 	}
 }

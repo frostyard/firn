@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "partitioning confirmed RAID members",
+  "correction": "Use sfdisk --wipe-partitions=always for both guarded table-write paths. A member signature must not survive where the new partition has identical offsets.",
+  "evidence": "Review saw repeated reassembly after table writes with metadata 1.0 and 1.2, and ESP filesystem probing failures with passive 1.0 and 0.90. The guest harness recreates all four combinations.",
+  "promoted_to": "test/e2e-bootc-secure.sh"
+}

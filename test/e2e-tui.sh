@@ -5,8 +5,8 @@
 # WHY NESTED: the wizard writes to a virtual NVMe disk inside the guest;
 # the host kernel never sees or scans the target's partitions.
 #
-# Flow: boot a Debian cloud guest with the blank NVMe target as a second
-# disk; install tmux; run `sudo /tmp/firn` (bare — the TUI) in an
+# Flow: boot a Debian cloud guest with a marked NVMe target and peer;
+# stage old shared LUKS/LVM storage and install tmux; run `sudo /tmp/firn` (bare — the TUI) in an
 # 80x24 tmux pane and script the wizard with a driver (send-keys +
 # capture-pane polling, never blind sleeps). After the install view
 # finishes: save the generated /run/firn/session-*/recipe.toml, assert `firn
@@ -70,6 +70,7 @@ fi
 echo "e2e-tui: preparing installer-env overlay + blank target disk"
 qemu-img create -f qcow2 -F qcow2 -b "$cache/$base_img" "$work/installer.qcow2" 20G >/dev/null
 truncate -s 30G "$work/target.raw"
+truncate -s 512M "$work/peer.raw"
 # One keypair serves both roles: the host drives the installer guest
 # with it (cloud-init), and the driver pastes its pubkey into the
 # wizard's root-key page so the verify phase can SSH into the target.
@@ -167,7 +168,7 @@ choose_disk() {
     tmux send-keys -t "$S" Down
     sleep 0.3
   done
-  fail "target disk $path was not selectable; verify the nested VM exposes the expected blank virtio disk"
+  fail "target disk $path was not selectable; verify the nested VM exposes the expected marked NVMe disk"
 }
 
 # type_input TITLE TEXT: gate on a huh.NewInput title, clear the focused
@@ -231,7 +232,7 @@ expect_screen '^[┃│|[:space:]]*Image[[:space:]]*$'
 choose 'floe[[:space:]]+\(bootc image\)'
 expect_screen 'Advanced image options'
 accept_field 'Advanced image options' # keep catalog/default image policy
-expect_screen 'Target disk'            # vda=installer, nvme0n1=blank target, vdb=seed
+expect_screen 'Target disk'            # vda=installer, nvme0n1=target, vdb=peer, vdc=seed
 expect_screen 'FIRN_E2E_TARGET'         # hardware serial must be visible in the picker
 choose_disk 'nvme0n1' '/dev/nvme0n1'
 expect_screen 'Root filesystem'
@@ -279,6 +280,14 @@ expect_screen 'Quit without installing'
 tmux send-keys -t "$S" Enter           # Install is the focused first action
 sleep 0.5
 expect_screen 'Point of no return'     # typed disk confirmation
+expect_screen 'Other disks affected: /dev/vdb'
+expect_screen 'can stop working'
+expect_screen 'Type the disk path exactly'
+expect_screen 'Release plan \(1-[0-9]+ of [0-9]+; Up/Down or PgUp/PgDn\)'
+tmux send-keys -t "$S" PageDown
+expect_screen 'Release plan \(([2-9]|[1-9][0-9]+)-[0-9]+ of [0-9]+; Up/Down or PgUp/PgDn\)'
+expect_screen 'Other disks affected: /dev/vdb'
+expect_screen 'Type the disk path exactly'
 type_input 'Point of no return' '/dev/nvme0n1'
 
 # The install view deliberately holds secret disclosure and terminal
@@ -346,6 +355,8 @@ qemu-system-x86_64 \
   -device virtio-blk-pci,drive=firn-installer,bootindex=1 \
   -drive if=none,id=firn-target,file="$work/target.raw",format=raw \
   -device nvme,drive=firn-target,serial=FIRN_E2E_TARGET \
+  -drive if=none,id=firn-peer,file="$work/peer.raw",format=raw \
+  -device virtio-blk-pci,drive=firn-peer,serial=FIRN_E2E_PEER \
   -drive if=none,id=firn-seed,file="$work/seed.iso",format=raw,readonly=on \
   -device virtio-blk-pci,drive=firn-seed \
   -nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$inst_port-:22" \
@@ -363,11 +374,43 @@ done
 
 echo "e2e-tui: staging firn + driver into the installer VM"
 gscp "$work/firn" "$work/cosign" "$work/cosign.pub" "$work/catalog.json" "$work/id_e2e.pub" "$work/driver.sh" debian@127.0.0.1:/tmp/ >/dev/null
-gssh "sudo DEBIAN_FRONTEND=noninteractive sh -c 'apt-get update -q && apt-get install -y -q tmux podman skopeo btrfs-progs dosfstools parted' \
+gssh "sudo DEBIAN_FRONTEND=noninteractive sh -c 'apt-get update -q && apt-get install -y -q tmux podman skopeo btrfs-progs dosfstools parted fdisk cryptsetup-bin lvm2 e2fsprogs' \
   && sudo install -D -m 0644 /tmp/cosign.pub /usr/lib/snosi/cosign.pub \
   && sudo install -D -m 0644 /tmp/catalog.json /etc/firn/catalog.json \
   && sudo install -m 0755 /tmp/cosign /usr/local/bin/cosign" >/dev/null 2>&1 || {
   echo "e2e-tui: FAIL — could not prepare the guest (tmux/tools/trust roots)" >&2; exit 1; }
+
+echo "e2e-tui: staging a long release plan on marked guest-only disks"
+gssh 'sudo bash -s' >"$work/disk-fixture.log" 2>&1 <<'DISK_FIXTURE'
+set -euo pipefail
+target=/dev/nvme0n1
+peer=/dev/vdb
+[[ $(lsblk -dn -o SERIAL "$target") == FIRN_E2E_TARGET ]]
+[[ $(lsblk -dn -o SERIAL "$peer") == FIRN_E2E_PEER ]]
+sfdisk --wipe=always "$target" <<'PARTITIONS'
+label: gpt
+size=1GiB, type=linux
+PARTITIONS
+udevadm settle
+printf 'e2e-tui-old-key' | cryptsetup luksFormat --batch-mode --key-file=- "${target}p1"
+printf 'e2e-tui-old-key' | cryptsetup open --key-file=- "${target}p1" firn_tui_old
+pv=/dev/mapper/firn_tui_old
+vg=firn_tui_release_fixture
+pvcreate "$pv" "$peer"
+vgcreate "$vg" "$pv" "$peer"
+for i in {1..6}; do
+  device=$pv
+  if [[ $i == 6 ]]; then device=$peer; fi
+  lv=old-volume-long-name-$i
+  lvcreate -L 24M -n "$lv" "$vg" "$device"
+  mkfs.ext4 -q "/dev/$vg/$lv"
+  mnt=/mnt/firn-release-volume-with-long-mountpoint-$i
+  mkdir "$mnt"
+  mount -o ro "/dev/$vg/$lv" "$mnt"
+done
+udevadm settle
+sha256sum "$peer" > /tmp/firn-e2e-peer.sha256
+DISK_FIXTURE
 
 echo "e2e-tui: driving the bootc TUI wizard inside the VM (tmux, 80x24)"
 set +e
@@ -386,6 +429,9 @@ echo "e2e-tui: TUI install OK — final screen in $work/tui-final-screen.txt"
 
 echo "e2e-tui: retrieving the generated recipe (reproduce-headless artifact)"
 gscp debian@127.0.0.1:/tmp/recipe-out.toml "$work/recipe-out.toml" >/dev/null
+
+gssh 'sudo sha256sum -c /tmp/firn-e2e-peer.sha256 && ! test -e /dev/mapper/firn_tui_old && ! test -e /dev/firn_tui_release_fixture/old-volume-long-name-6' \
+  || { echo "e2e-tui: old storage not released or peer contents changed" >&2; exit 1; }
 
 # The wizard's written recipe must be reusable headless: `firn install
 # --confirm /dev/nvme0n1 <recipe>` in this same environment. Assert that to

@@ -49,7 +49,14 @@ func (a *app) announceChanges(c *ui.Context) {
 		if !ok || d.plan.Description() == "" {
 			return ""
 		}
-		return fmt.Sprintf("Everything on %s will be erased. %s Type the disk path to confirm.", d.Path, d.plan.Description())
+		parts := []string{fmt.Sprintf("Everything on %s will be erased.", d.Path)}
+		if warning := d.plan.OtherDisksWarning(); warning != "" {
+			parts = append(parts, warning)
+		}
+		if details := d.plan.Details(); details != "" {
+			parts = append(parts, details)
+		}
+		return strings.Join(append(parts, "Type the disk path to confirm."), " ")
 	}), func(text, _ string) {
 		if text != "" {
 			c.Announce(text)

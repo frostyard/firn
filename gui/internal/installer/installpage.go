@@ -317,6 +317,8 @@ func (a *app) confirmDialog() {
 	ui.DialogBase(a.flag(&a.confirmOpen), func(backdrop, panel ui.Element) {
 		target := a.c.disk
 		dialogPanel(backdrop, panel, 500, "Confirm install")
+		backdrop.Style(s.Padding(frostui.SpaceM))
+		panel.Style(s.MaxHeight(s.Percent(100)))
 		// The disk's description follows the scan rather than being taken
 		// once, so it can never name a disk other than the chosen one.
 		a.follow(func() {
@@ -330,8 +332,14 @@ func (a *app) confirmDialog() {
 						Style(s.TextColor(s.Palette.TextMuted))
 				})
 			})
-			if desc := d.plan.Description(); desc != "" {
-				ui.ScrollView().Style(s.MinHeight(0), s.MaxHeight(210), s.Align(s.Stretch)).Label("Storage release plan").Focusable().Children(func() {
+			if warning := d.plan.OtherDisksWarning(); warning != "" {
+				frostui.Toned(warning, frostui.Warning)
+			}
+			if desc := d.plan.Details(); desc != "" {
+				// Give the viewport, not the warning or the controls, the
+				// contraction needed to fit a small installer display.
+				ui.ScrollView().Style(s.MinHeight(0), s.MaxHeight(210), s.Shrink(1), s.Align(s.Stretch), s.Padding(0, frostui.SpaceS, 0, 0)).
+					KeepScrollbars(true).Label("Storage release plan").Focusable().Children(func() {
 					frostui.Body(desc)
 				})
 			}

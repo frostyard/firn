@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "disk release preflight",
+  "correction": "Exercise a changed storage graph with unchanged disk identity and an explicit confirmed plan; require disk_release_blocked before any release or partition command.",
+  "evidence": "In the second review of 0f0eec4, disabling the confirmed-plan comparison left the suite green. The preflight regression now fails at the first unexpected swapoff with that comparison disabled.",
+  "promoted_to": "internal/steps/release_test.go"
+}

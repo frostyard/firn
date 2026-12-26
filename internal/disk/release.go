@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 	"syscall"
 
@@ -25,6 +24,8 @@ type releaseAction struct {
 	tool, operand, detail, identity string
 }
 
+func (a releaseAction) key() actionIdentity { return actionIdentity{a.tool, a.operand, a.identity} }
+
 func (a releaseAction) argv() []string {
 	switch a.tool {
 	case "umount":
@@ -34,7 +35,9 @@ func (a releaseAction) argv() []string {
 	case "cryptsetup":
 		return []string{"close", "--", a.operand}
 	case "mdadm":
-		return []string{"--stop", "--", a.operand}
+		// mdadm manage mode consumes bare -- without recognizing the
+		// device after it. The operand is a verified absolute /dev path.
+		return []string{"--stop", a.operand}
 	case "vgchange":
 		return []string{"--activate", "n", "--select", "vg_uuid=" + a.operand}
 	default:
@@ -55,6 +58,7 @@ type ReleasePlan struct {
 	actions  []releaseAction
 	others   []diskImpact
 	members  []string
+	facts    releaseIdentities
 	// idle is a kernel check, not an inference from an absent mountpoint.
 	idle bool
 }
@@ -66,9 +70,10 @@ func (p ReleasePlan) NeedsConsent() bool { return len(p.actions)+len(p.members) 
 // Matches compares the complete snapshot shown for confirmation.
 func (p ReleasePlan) Matches(other ReleasePlan) bool { return reflect.DeepEqual(p, other) }
 
-// Description separates the target (erased) from the other disks (not
-// repartitioned or formatted, but storage on them may stop working).
-func (p ReleasePlan) Description() string {
+// Details describes the contents and the ordered release actions. It excludes
+// the peer warning, so interactive confirmations can keep the warning in view
+// while the operator scrolls through these details.
+func (p ReleasePlan) Details() string {
 	var parts []string
 	if len(p.contents) > 0 {
 		parts = append(parts, "On the disk to be erased: "+strings.Join(p.contents, "; ")+".")
@@ -83,20 +88,38 @@ func (p ReleasePlan) Description() string {
 	if len(p.members) > 0 {
 		parts = append(parts, "Storage membership: "+strings.Join(p.members, "; ")+".")
 	}
-	if len(p.others) > 0 {
-		var paths []string
-		for _, d := range p.others {
-			paths = append(paths, d.selection.Path)
-		}
-		parts = append(parts, "Other disks affected: "+strings.Join(paths, ", ")+". Their shared storage can stop working. Firn will not erase, partition or format these disks.")
-	}
 	return strings.Join(parts, "\n")
+}
+
+// OtherDisksWarning names the peer disks separately from the erase target.
+func (p ReleasePlan) OtherDisksWarning() string {
+	if len(p.others) == 0 {
+		return ""
+	}
+	var paths []string
+	for _, d := range p.others {
+		paths = append(paths, d.selection.Path)
+	}
+	return "Other disks affected: " + strings.Join(paths, ", ") + ". Their shared storage can stop working. Firn will not erase, partition or format these disks."
+}
+
+// Description is the full release plan for CLI output and speech.
+func (p ReleasePlan) Description() string {
+	details, warning := p.Details(), p.OtherDisksWarning()
+	if details != "" && warning != "" {
+		return details + "\n" + warning
+	}
+	return details + warning
 }
 
 // PlanRelease reads topology, never closes anything. Pass the complete lsblk
 // inventory: the same RAID/LV can appear under several whole-disk trees.
 func PlanRelease(ctx context.Context, r *runner.Runner, disks []Device, target Device, root string) (ReleasePlan, error) {
-	var p ReleasePlan
+	return planRelease(ctx, r, disks, target, root, lvmWatch{})
+}
+
+func planRelease(ctx context.Context, r *runner.Runner, disks []Device, target Device, root string, watch lvmWatch) (ReleasePlan, error) {
+	p := ReleasePlan{facts: make(releaseIdentities)}
 	if reason := protectedReason(target, root); reason != "" {
 		return p, errors.New(reason)
 	}
@@ -113,9 +136,10 @@ func PlanRelease(ctx context.Context, r *runner.Runner, disks []Device, target D
 			p.contents = append(p.contents, describeDevice(d))
 		}
 	}
-	if err := g.includeGroups(ctx, r, &p); err != nil {
+	if err := g.includeGroups(ctx, r, &p, watch); err != nil {
 		return p, err
 	}
+	g.recordStack(&p)
 	if err := g.collectActions(&p); err != nil {
 		return p, err
 	}
@@ -169,8 +193,18 @@ func devicePath(path string) bool {
 // Release executes only the reviewed actions. Reprobe between operations
 // rather than trusting path names or mountpoints removed earlier in the run.
 // A successful command that did not remove its holder is not retried.
-func Release(ctx context.Context, r *runner.Runner, approved ReleasePlan, refresh func() (ReleasePlan, error), announce func(string) error) error {
-	current, err := refresh()
+func Release(ctx context.Context, r *runner.Runner, approved ReleasePlan, inventory func() ([]Device, Device, string, error), announce func(string) error) error {
+	return release(ctx, r, approved, func(watch lvmWatch) (ReleasePlan, error) {
+		disks, target, root, err := inventory()
+		if err != nil {
+			return ReleasePlan{}, err
+		}
+		return planRelease(ctx, r, disks, target, root, watch)
+	}, announce)
+}
+
+func release(ctx context.Context, r *runner.Runner, approved ReleasePlan, refresh func(lvmWatch) (ReleasePlan, error), announce func(string) error) error {
+	current, err := refresh(lvmWatch{})
 	if err != nil {
 		return errors.Join(ErrReleaseBlocked, err)
 	}
@@ -180,6 +214,7 @@ func Release(ctx context.Context, r *runner.Runner, approved ReleasePlan, refres
 	if !approved.Matches(current) {
 		return ErrReleaseChanged
 	}
+	watch, previous := approved.watchLVM(), current.identities()
 	for len(current.actions) != 0 {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(ErrReleaseBlocked, err)
@@ -198,30 +233,21 @@ func Release(ctx context.Context, r *runner.Runner, approved ReleasePlan, refres
 			return errors.Join(ErrReleaseBlocked, fmt.Errorf("could not %s: %w", a.detail, err))
 		}
 		_, _ = r.Run(ctx, "udevadm", "settle", "--timeout=5")
-		next, err := refresh()
+		next, err := refresh(watch)
 		if err != nil {
 			return errors.Join(ErrReleaseBlocked, fmt.Errorf("after trying to %s: %w", a.detail, err))
 		}
-		if slices.Contains(next.actions, a) {
+		observed := next.identities()
+		if _, persists := observed[a.key()]; persists {
 			return errors.Join(ErrReleaseBlocked, fmt.Errorf("still in use after trying to %s", a.detail))
 		}
-		if !subset(next.actions, current.actions) || !subset(next.others, current.others) ||
-			!subset(next.contents, current.contents) || !subset(next.members, current.members) {
+		if !observed.subsetOf(previous) {
 			return ErrReleaseChanged
 		}
-		current = next
+		current, previous = next, observed
 	}
 	if !current.idle {
 		return ErrReleaseBlocked
 	}
 	return nil
-}
-
-func subset[T comparable](xs, ys []T) bool {
-	for _, x := range xs {
-		if !slices.Contains(ys, x) {
-			return false
-		}
-	}
-	return true
 }

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "disk release design documentation",
+  "correction": "Record significant disk release decisions in an ADR and update the architecture and specs with the actual plan and retry paths.",
+  "evidence": "The second review of 0f0eec4 found the architecture still described unconditional preflight refusal and the old GUI retry actions, with no ADR for releasing storage.",
+  "promoted_to": "AGENTS.md"
+}

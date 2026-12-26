@@ -38,6 +38,12 @@ Top level:
 | `btrfs_subvolumes` | bool | no | With btrfs only: create top-level `@`, `@home`, `@snapshots`. Default `false`. |
 | `bootloader` | string | no | `"systemd"` (default) or `"grub2"`. |
 
+A recipe cannot authorize releasing in-use storage. The interactive installer
+uses the typed confirmation of a displayed plan, and the headless command
+requires an explicit `--release-disk` opt-in in addition to its usual disk
+confirmation. See [ADR-0024](../adr/0024-release-in-use-storage-after-typed-confirmation.md)
+and [releasing in-use storage](../design/architecture.md#releasing-in-use-storage).
+
 ### `[security]`
 
 All security choices are explicit

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "release dependencies for shared LVM",
+  "correction": "Contract the LVs of a VG into one dependency node before ordering closes, and tolerate its PVs disappearing during the same run only after verified deactivation.",
+  "evidence": "The review found a VG above two encrypted PVs could not release: the first PV was closed before vgchange. Tests cover same-disk, peer-disk, and MD plus plain PV, and reject VG reactivation.",
+  "promoted_to": "internal/disk/release_test.go"
+}

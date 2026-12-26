@@ -318,6 +318,17 @@ func (a *app) chosenDisk() (diskInfo, bool) {
 	return diskInfo{}, false
 }
 
+func (d diskInfo) accessibleName() string {
+	state := "Available"
+	switch {
+	case d.refused != "":
+		state = "Can't use: " + d.refused
+	case d.plan.NeedsConsent():
+		state = "In use or a storage member"
+	}
+	return fmt.Sprintf("%s, %s, %s. %s", d.title(), d.Path, humanBytes(d.Size), state)
+}
+
 func (a *app) diskCard(chosen *ui.Signal[disk.Selection], d diskInfo) {
 	icon := iconDrive
 	if d.Transport == "usb" {
@@ -353,7 +364,7 @@ func (a *app) diskCard(chosen *ui.Signal[disk.Selection], d diskInfo) {
 				frostui.Toned("Can't use: "+d.refused, frostui.Warning).Style(s.Grow(1), s.Shrink(1))
 			})
 		}
-	}).Key(d.Path)
+	}).Key(d.Path).Label(d.accessibleName())
 	if d.refused != "" {
 		// Keep the identity and warning readable; only the radio's input is disabled.
 		card.Disabled(true).DimDisabled(false).

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "graphical and spoken release confirmation",
+  "correction": "Render peer impact above and outside the GUI details scroll box, and speak it before the detailed plan.",
+  "evidence": "The ISO test hid Other disks affected under long content at 1280x800. The layout test checks the warning and input bounds and the order of announcements.",
+  "promoted_to": "gui/internal/installer/storage_test.go"
+}

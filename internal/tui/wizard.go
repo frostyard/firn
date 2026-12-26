@@ -19,6 +19,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/platform"
@@ -290,7 +291,7 @@ func (w *wizard) reviewLoop(ctx context.Context) (startOver bool, result []byte,
 		case quit:
 			return false, nil, nil
 		}
-		if quit, err := w.page(ctx, w.confirmForm()); quit || err != nil {
+		if quit, err := w.runForm(ctx, w.confirmForm(), &releaseReview{plan: w.c.diskPlan, width: 80, height: 24}); quit || err != nil {
 			if errors.Is(err, errPageBack) {
 				continue
 			}
@@ -332,7 +333,11 @@ func reviewAction(action string) (startOver, quit bool) {
 
 // page runs one huh form, translating a user abort (esc / ctrl-c) into
 // quit=true and a context cancellation into its error.
-func (w *wizard) page(ctx context.Context, f *huh.Form) (quit bool, err error) {
+func (w *wizard) page(ctx context.Context, f *huh.Form) (bool, error) {
+	return w.runForm(ctx, f, nil)
+}
+
+func (w *wizard) runForm(ctx context.Context, f *huh.Form, review *releaseReview) (quit bool, err error) {
 	// huh renders to os.Stderr by default (huh form.go: tea.WithOutput
 	// (os.Stderr)). On the installer kiosk, systemd routes the unit's
 	// stderr to the journal while the TTY is stdout — so the wizard was
@@ -342,7 +347,7 @@ func (w *wizard) page(ctx context.Context, f *huh.Form) (quit bool, err error) {
 	f.WithTheme(w.theme)
 	f.SubmitCmd = tea.Quit
 	f.CancelCmd = tea.Interrupt
-	m := &wizardPageModel{form: f, backward: &w.backward}
+	m := &wizardPageModel{form: f, backward: &w.backward, review: review}
 	var result tea.Model
 	if w.runPage != nil {
 		result, err = w.runPage(ctx, m)
@@ -380,9 +385,10 @@ func (w *wizard) page(ctx context.Context, f *huh.Form) (quit bool, err error) {
 }
 
 type wizardPageModel struct {
-	form  *huh.Form
-	first huh.Field
-	back  bool
+	form   *huh.Form
+	first  huh.Field
+	back   bool
+	review *releaseReview
 	// backward is shared with the validators (wizard.skipWhenBacking); nil
 	// when the form has no backward-aware validators.
 	backward *bool
@@ -396,6 +402,9 @@ func (m *wizardPageModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	focused := m.form.GetFocusedField()
 	if m.first == nil && focused != nil && !focused.Skip() {
 		m.first = focused
+	}
+	if m.review != nil && m.review.update(msg, m.form.View()) {
+		return m, nil
 	}
 	if key, ok := msg.(tea.KeyMsg); ok {
 		backward := key.Type == tea.KeyShiftTab
@@ -413,7 +422,82 @@ func (m *wizardPageModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *wizardPageModel) View() string {
-	return m.form.View()
+	form := m.form.View()
+	if m.review == nil || m.form.State != huh.StateNormal {
+		return form
+	}
+	return m.review.view(form)
+}
+
+// releaseReview scrolls only the details. The peer warning and typed form
+// always stay on screen together; pager keys never consume typed letters.
+type releaseReview struct {
+	plan                  disk.ReleasePlan
+	width, height, offset int
+}
+
+func (r *releaseReview) layout(form string) (fixed string, lines []string, rows int) {
+	const maxWarningLines = 3
+	fixed = strings.TrimRight(form, "\n")
+	details := r.plan.Details()
+	if warning := r.plan.OtherDisksWarning(); warning != "" {
+		wrapped := ansi.Wrap(warning, r.width, "")
+		if strings.Count(wrapped, "\n") >= maxWarningLines {
+			details = warning + "\n\n" + details
+			wrapped = ansi.Wrap("Other disks affected: their shared storage can stop working. See all affected paths in the release plan below.", r.width, "")
+		}
+		fixed += "\n" + wrapped
+	}
+	if details == "" {
+		return fixed, nil, 0
+	}
+	lines = strings.Split(ansi.Wrap(details, r.width, "/:.-"), "\n")
+	// Reserve one separator and one line for the pager hint after the form.
+	rows = max(0, r.height-strings.Count(fixed, "\n")-3)
+	return fixed, lines, rows
+}
+
+func (r *releaseReview) view(form string) string {
+	fixed, lines, rows := r.layout(form)
+	if rows == 0 || len(lines) == 0 {
+		return fixed
+	}
+	start := min(r.offset, max(0, len(lines)-rows))
+	end := min(start+rows, len(lines))
+	hint := "Release plan"
+	if len(lines) > rows {
+		hint = fmt.Sprintf("Release plan (%d-%d of %d; Up/Down or PgUp/PgDn)", start+1, end, len(lines))
+	}
+	return fixed + "\n\n" + hint + "\n" + strings.Join(lines[start:end], "\n")
+}
+
+func (r *releaseReview) update(msg tea.Msg, form string) (handled bool) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		r.width, r.height = max(1, msg.Width), msg.Height
+	case tea.KeyMsg:
+		if r.plan.Details() == "" {
+			break
+		}
+		_, lines, rows := r.layout(form)
+		var delta int
+		switch msg.Type {
+		case tea.KeyUp:
+			delta = -1
+		case tea.KeyDown:
+			delta = 1
+		case tea.KeyPgUp:
+			delta = -rows
+		case tea.KeyPgDown:
+			delta = rows
+		default:
+			return false
+		}
+		limit := max(0, len(lines)-rows)
+		r.offset = max(0, min(min(r.offset, limit)+delta, limit))
+		return true
+	}
+	return false
 }
 
 // --- assembly (pure: choices -> recipe + secret files) ---

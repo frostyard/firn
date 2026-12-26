@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "console disk release handoff",
+  "correction": "Check that the real wizard returns the displayed plan and that the command passes it to the pipeline, not a new scan or a blanket opt-in.",
+  "evidence": "In the second review of 0f0eec4, dropping the console command’s plan assignment left the suite green. The command and wizard handoffs now each have a failing mutation test.",
+  "promoted_to": "cmd/firn/tui_test.go"
+}

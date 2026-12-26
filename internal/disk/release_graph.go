@@ -19,19 +19,20 @@ var releaseMountinfo = func() ([]byte, error) { return os.ReadFile("/proc/self/m
 // order is post-order (holders before their backing devices). A repeated
 // lsblk node, e.g. an md device below two members, is acted on just once.
 type releaseGraph struct {
-	nodes  map[string]Device
-	edges  map[string][]string
-	owners map[string]map[string]bool
-	seen   map[string]bool
-	order  []string
-	groups map[string]pvReport // active LV path -> VG
-	impact map[string]bool
+	nodes    map[string]Device
+	edges    map[string][]string
+	owners   map[string]map[string]bool
+	seen     map[string]bool
+	order    []string
+	groups   map[string]pvReport // active LV path -> VG
+	pvGroups map[string]string   // PV path -> active VG UUID, even if the PV hosts no LV
+	impact   map[string]bool
 }
 
 func releaseGraphFor(disks []Device) *releaseGraph {
 	g := &releaseGraph{
 		nodes: make(map[string]Device), edges: make(map[string][]string), owners: make(map[string]map[string]bool),
-		seen: make(map[string]bool), groups: make(map[string]pvReport), impact: make(map[string]bool),
+		seen: make(map[string]bool), groups: make(map[string]pvReport), pvGroups: make(map[string]string), impact: make(map[string]bool),
 	}
 	for _, disk := range disks {
 		walk(disk, func(d Device) bool {
@@ -74,26 +75,35 @@ func (g *releaseGraph) include(path string) error {
 
 type pvReport struct {
 	PVPath string `json:"pv_name"`
+	PVID   string `json:"pv_uuid"`
 	VGName string `json:"vg_name"`
 	VGID   string `json:"vg_uuid"`
 }
 
-func (g *releaseGraph) includeGroups(ctx context.Context, r *runner.Runner, p *ReleasePlan) error {
+const missingPV = "[unknown]"
+
+func (g *releaseGraph) includeGroups(ctx context.Context, r *runner.Runner, p *ReleasePlan, watch lvmWatch) error {
 	var hasPV, hasLV bool
 	for _, path := range g.order {
 		d := g.nodes[path]
 		hasPV = hasPV || d.Fstype == "LVM2_member"
 		hasLV = hasLV || d.Type == "lvm"
 	}
-	if !hasPV && !hasLV {
+	if !hasPV && !hasLV && len(watch.pvs) == 0 {
 		return nil
 	}
-	_, pvsErr := r.LookPath("pvs")
-	if pvsErr != nil {
+	if _, err := r.LookPath("pvs"); err != nil {
+		if len(watch.pvs) != 0 {
+			return fmt.Errorf("could not recheck LVM membership: %w", err)
+		}
 		if hasLV {
 			return fmt.Errorf("active LVM on %s needs lvm2 (pvs and vgchange); deactivate its volume group on a system with LVM and try again", g.order[len(g.order)-1])
 		}
-		p.members = append(p.members, "LVM physical volume; lvm2 is not available to identify its volume group or other members")
+		for _, path := range g.order {
+			if d := g.nodes[path]; d.Fstype == "LVM2_member" {
+				p.members = append(p.members, "LVM physical volume "+path+"; lvm2 is not available to identify its volume group or other members")
+			}
+		}
 		return nil
 	}
 	pvs, err := readPVs(ctx, r)
@@ -101,6 +111,7 @@ func (g *releaseGraph) includeGroups(ctx context.Context, r *runner.Runner, p *R
 		return err
 	}
 	vgSeen := make(map[string]bool)
+	var lvs map[string]string
 	for changed := true; changed; {
 		changed = false
 		for _, pv := range pvs {
@@ -110,21 +121,96 @@ func (g *releaseGraph) includeGroups(ctx context.Context, r *runner.Runner, p *R
 			if !validID(pv.VGID) || pv.VGName == "" {
 				return fmt.Errorf("could not verify the volume group for %s", pv.PVPath)
 			}
+			if lvs == nil {
+				if lvs, err = g.activeLVs(); err != nil {
+					return err
+				}
+			}
 			vgSeen[pv.VGID], changed = true, true
-			if err := g.includeVG(p, pv, pvs); err != nil {
+			if err := g.includeVG(p, pv, pvs, lvs); err != nil {
 				return err
 			}
 		}
 	}
+	if err := g.recordPVs(p, pvs, vgSeen, watch); err != nil {
+		return err
+	}
+	if lvs == nil && len(watch.groups) != 0 {
+		if lvs, err = g.activeLVs(); err != nil {
+			return err
+		}
+	}
+	// Watch active peer-only LVs even after there is no target PV left.
+	// This records holders for comparison; it doesn't schedule closes.
+	for vg := range watch.groups {
+		vgSeen[vg] = true
+	}
+	for path, uuid := range lvs {
+		for vg := range vgSeen {
+			if hasVGID(uuid, vg) {
+				p.facts.add(lvIdentity{p.recordDevice(g.nodes[path]), uuid})
+				p.facts.add(actionIdentity{tool: "vgchange", operand: vg})
+			}
+		}
+	}
 	slices.Sort(p.members)
-	if hasPV && len(vgSeen) == 0 {
-		p.members = append(p.members, "LVM physical volume (no volume group identified)")
+	return nil
+}
+
+func (g *releaseGraph) recordPVs(p *ReleasePlan, pvs []pvReport, seen map[string]bool, watch lvmWatch) error {
+	ids, paths := make(map[string]bool), make(map[string]bool)
+	for _, pv := range pvs {
+		path := g.findPV(pv.PVPath)
+		if !g.seen[path] && !seen[pv.VGID] && !watch.groups[pv.VGID] && !watch.pvs[pv.PVID] {
+			continue
+		}
+		if !validID(pv.PVID) || ids[pv.PVID] || (path != "" && paths[path]) {
+			return fmt.Errorf("could not verify a unique LVM physical volume ID for %s", pv.PVPath)
+		}
+		ids[pv.PVID] = true
+		id := pvIdentity{pv.PVID, pv.VGID}
+		p.facts.add(id)
+		if path != "" {
+			paths[path] = true
+			p.facts.add(pvLocation{id, p.recordDevice(g.nodes[path])})
+			for owner := range g.owners[path] {
+				g.impact[owner] = true
+			}
+			if g.seen[path] && pv.VGID == "" {
+				p.members = append(p.members, "unassigned LVM physical volume "+describeDevice(g.nodes[path]))
+			}
+		} else if pv.PVPath != missingPV {
+			return fmt.Errorf("cannot verify LVM physical volume %q in the disk inventory", pv.PVPath)
+		}
+	}
+	for _, path := range g.order {
+		if d := g.nodes[path]; d.Fstype == "LVM2_member" && !paths[path] {
+			p.members = append(p.members, "LVM physical volume "+describeDevice(d)+" (no volume group identified)")
+		}
 	}
 	return nil
 }
 
+func (g *releaseGraph) activeLVs() (map[string]string, error) {
+	lvs := make(map[string]string)
+	for path, d := range g.nodes {
+		if d.Type == "lvm" {
+			uuid, err := readDM(d, "uuid")
+			if err != nil {
+				return nil, err
+			}
+			lvs[path] = uuid
+		}
+	}
+	return lvs, nil
+}
+
+func hasVGID(dmUUID, vg string) bool {
+	return strings.HasPrefix(dmUUID, "LVM-"+strings.ReplaceAll(vg, "-", ""))
+}
+
 func readPVs(ctx context.Context, r *runner.Runner) ([]pvReport, error) {
-	out, err := r.Run(ctx, "pvs", "--readonly", "--reportformat", "json", "-o", "pv_name,vg_name,vg_uuid")
+	out, err := r.Run(ctx, "pvs", "--readonly", "--reportformat", "json", "-o", "pv_name,pv_uuid,vg_name,vg_uuid")
 	if err != nil {
 		return nil, fmt.Errorf("could not identify LVM volume groups: %w", err)
 	}
@@ -147,10 +233,18 @@ func readPVs(ctx context.Context, r *runner.Runner) ([]pvReport, error) {
 	return pvs, nil
 }
 
-func (g *releaseGraph) includeVG(p *ReleasePlan, vg pvReport, pvs []pvReport) error {
+func (g *releaseGraph) includeVG(p *ReleasePlan, vg pvReport, pvs []pvReport, active map[string]string) error {
 	var paths []string
+	missing := 0
 	for _, member := range pvs {
 		if member.VGID != vg.VGID {
+			continue
+		}
+		// LVM reports a disconnected PV this way, including when a
+		// previous release closed its LUKS mapping. A named device
+		// outside the inventory is not proof that the PV is missing.
+		if member.PVPath == missingPV {
+			missing++
 			continue
 		}
 		path := g.findPV(member.PVPath)
@@ -158,32 +252,35 @@ func (g *releaseGraph) includeVG(p *ReleasePlan, vg pvReport, pvs []pvReport) er
 			return fmt.Errorf("cannot verify all disks in LVM volume group %q: member %q is not in the disk inventory", vg.VGName, member.PVPath)
 		}
 		paths = append(paths, path)
-		for owner := range g.owners[path] {
-			g.impact[owner] = true
+	}
+
+	var lvs []string
+	for path, uuid := range active {
+		if hasVGID(uuid, vg.VGID) {
+			lvs = append(lvs, path)
 		}
+	}
+	if len(lvs) != 0 {
+		if missing > 0 {
+			return fmt.Errorf("LVM volume group %q is still active with missing physical volumes; deactivate it from a system with LVM tools, then rescan", vg.VGName)
+		}
+		for _, path := range paths {
+			g.pvGroups[path] = vg.VGID
+		}
+	}
+	if missing > 0 {
+		// No vgchange is planned for an inactive group. Still disclose its
+		// membership, missing PVs and all visible peers in the new plan.
+		paths = append(paths, fmt.Sprintf("missing physical volumes: %d (disks could not be identified)", missing))
 	}
 	p.members = append(p.members, fmt.Sprintf("LVM volume group %q (UUID %s): %s", vg.VGName, vg.VGID, strings.Join(paths, ", ")))
 
-	var lvs []string
-	for path, d := range g.nodes {
-		if d.Type == "lvm" {
-			uuid, err := readDM(d, "uuid")
-			if err != nil {
-				return err // vgchange must not close a volume we couldn't identify
-			}
-			if strings.HasPrefix(uuid, "LVM-"+strings.ReplaceAll(vg.VGID, "-", "")) {
-				lvs = append(lvs, path)
-				g.groups[path] = vg
-			}
-		}
-	}
+	slices.Sort(lvs)
 	for _, path := range lvs {
 		if len(g.owners[path]) == 0 {
 			return fmt.Errorf("could not identify disks backing LVM volume %s", path)
 		}
-	}
-	slices.Sort(lvs)
-	for _, path := range lvs {
+		g.groups[path] = vg
 		if err := g.include(path); err != nil {
 			return err
 		}
@@ -223,6 +320,19 @@ func validID(s string) bool {
 	}) == -1
 }
 
+func (g *releaseGraph) recordStack(p *ReleasePlan) {
+	for _, path := range g.order {
+		p.recordDevice(g.nodes[path])
+	}
+	for parent, children := range g.edges {
+		for _, child := range children {
+			if g.seen[child] {
+				p.facts.add(backingIdentity{p.recordDevice(g.nodes[parent]), p.recordDevice(g.nodes[child])})
+			}
+		}
+	}
+}
+
 func (g *releaseGraph) recordImpact(p *ReleasePlan, disks []Device, target Device, root string) error {
 	for _, path := range g.order {
 		for owner := range g.owners[path] {
@@ -235,6 +345,7 @@ func (g *releaseGraph) recordImpact(p *ReleasePlan, disks []Device, target Devic
 		p.members = append(p.members, "Linux RAID member: "+describeDevice(d))
 		for other, member := range g.nodes {
 			if d.UUID != "" && member.Fstype == d.Fstype && member.UUID == d.UUID {
+				p.recordDevice(member)
 				for owner := range g.owners[other] {
 					g.impact[owner] = true
 				}

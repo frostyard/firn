@@ -43,6 +43,7 @@ Docs are split by the question they answer:
 - [0021 — Ship a graphical installer as a separate executable in its own Go module (Accepted)](adr/0021-graphical-installer-separate-executable.md)
 - [0022 — Draw the graphical installer with frostui, in the Frostyard look (Accepted)](adr/0022-draw-the-graphical-installer-with-frostui.md)
 - [0023 — Ship license texts and third-party notices in the packages (Accepted)](adr/0023-ship-license-texts-and-third-party-notices-in-packages.md)
+- [0024 — Release in-use storage after typed confirmation (Accepted)](adr/0024-release-in-use-storage-after-typed-confirmation.md)
 
 ### Design
 

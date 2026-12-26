@@ -102,7 +102,7 @@ fi
 echo "e2e: preparing installer-env overlay + blank target disk"
 qemu-img create -f qcow2 -F qcow2 -b "$cache/$base_img" "$work/installer.qcow2" 30G >/dev/null
 truncate -s 30G "$work/target.raw"
-truncate -s 1G "$work/peer.raw"
+truncate -s 3G "$work/peer.raw"
 ssh-keygen -t ed25519 -N "" -f "$work/id_e2e" -C firn-e2e >/dev/null
 
 # Uses a version-2 bootc recipe: v1 is deprecated, and rejected from
@@ -214,9 +214,16 @@ if [[ $(lsblk -dn -o SERIAL "$disk") != FIRN_E2E_TARGET ||
   exit 1
 fi
 modprobe loop
-# Do not let Debian's default md udev rules reassemble our fixtures after
-# the test explicitly stops an array. Still allow manual --assemble below.
-printf '\nAUTO -all\n' >> /etc/mdadm/mdadm.conf
+# Keep arrays idle while staging. The signature tests below also exercise
+# the default udev policy at install time, with no change to the udev rules.
+mdconf=/etc/mdadm/mdadm.conf
+mddefault=$(mktemp)
+cp "$mdconf" "$mddefault"
+md_passive() {
+  cp "$mddefault" "$mdconf"
+  printf '\nAUTO -all\n' >> "$mdconf"
+}
+md_passive
 reset_target() {
   sfdisk --wipe=always --wipe-partitions=always "$disk" <<'PARTITIONS'
 label: gpt
@@ -416,6 +423,136 @@ peer_digest=$(sha256sum <"$peer")
 expect_release 'active RAID on two disks'
 [[ ! -e /dev/md/firn-old && $(sha256sum <"$peer") == "$peer_digest" ]]
 
+
+open_luks_fixture() {
+  printf 'throwaway-e2e-key' | cryptsetup luksFormat --batch-mode --key-file=- "$1"
+  printf 'throwaway-e2e-key' | cryptsetup open --key-file=- "$1" "$2"
+}
+# Create both LVs on specific PVs. Default LVM allocation might place both
+# on the same PV and miss the dependency that broke the release order.
+vg_fixture() {
+  local vg=$1 pv1=$2 pv2=$3
+  pvcreate -ff -y "$pv1" "$pv2"
+  vgcreate "$vg" "$pv1" "$pv2"
+  lvcreate -L 24M -n one "$vg" "$pv1"
+  lvcreate -L 24M -n two "$vg" "$pv2"
+  udevadm settle
+}
+
+reset_target
+open_luks_fixture "${disk}1" firn_q1
+open_luks_fixture "${disk}2" firn_q2
+vg_fixture firn_luks_local /dev/mapper/firn_q1 /dev/mapper/firn_q2
+expect_release 'one VG above two LUKS partitions on the same target'
+[[ ! -e /dev/firn_luks_local/one && ! -e /dev/firn_luks_local/two &&
+   ! -e /dev/mapper/firn_q1 && ! -e /dev/mapper/firn_q2 ]]
+
+reset_target
+wipefs -a "$peer"
+open_luks_fixture "${disk}1" firn_q1
+open_luks_fixture "$peer" firn_q2
+vg_fixture firn_luks_shared /dev/mapper/firn_q1 /dev/mapper/firn_q2
+peer_digest=$(sha256sum <"$peer")
+expect_release 'encrypted VG over two disks with an LV on each'
+[[ ! -e /dev/firn_luks_shared/one && ! -e /dev/firn_luks_shared/two &&
+   ! -e /dev/mapper/firn_q1 && -b /dev/mapper/firn_q2 && $(sha256sum <"$peer") == "$peer_digest" ]]
+cryptsetup close firn_q2
+wipefs -a "$peer"
+
+reset_target
+# Keep the other PV on a plain peer disk. The first target partition holds
+# the MD member, so its array must wait for the LV on that peer as well.
+mdadm --create /dev/md/firn-mixed --run --metadata=1.2 --level=1 --raid-devices=2 "${disk}1" missing
+udevadm settle
+vg_fixture firn_mixed /dev/md/firn-mixed "$peer"
+peer_digest=$(sha256sum <"$peer")
+expect_release 'one VG above a RAID array and a plain peer disk'
+[[ ! -e /dev/firn_mixed/one && ! -e /dev/firn_mixed/two &&
+   ! -e /dev/md/firn-mixed && $(sha256sum <"$peer") == "$peer_digest" ]]
+wipefs -a "$peer"
+
+# The first PV carries no LV at all. Its close must still wait for the
+# VG, whether the sole LV lives lower in the target tree or only on a peer.
+for backing in luks raid-luks; do
+  for lv_disk in target peer; do
+    reset_target
+    first=${disk}1
+    if [[ $backing == raid-luks ]]; then
+      mdadm --create /dev/md/firn-unused --run --metadata=1.2 --level=1 --raid-devices=2 "$first" missing
+      udevadm settle
+      first=/dev/md/firn-unused
+    fi
+    second=${disk}2
+    if [[ $lv_disk == peer ]]; then
+      wipefs -a "$peer"
+      second=$peer
+    fi
+    open_luks_fixture "$first" firn_unused_pv
+    open_luks_fixture "$second" firn_lv_pv
+    unused_pv=/dev/mapper/firn_unused_pv
+    lv_pv=/dev/mapper/firn_lv_pv
+    vg="firn_empty_${backing//-/_}_$lv_disk"
+    pvcreate -ff -y "$unused_pv" "$lv_pv"
+    vgcreate "$vg" "$unused_pv" "$lv_pv"
+    lvcreate -L 24M -n only "$vg" "$lv_pv"
+    udevadm settle
+    pvs --readonly --noheadings --units b --nosuffix -o pv_used "$unused_pv" |
+      awk 'NF == 1 && $1 ~ /^0([.]0+)?$/ { empty=1 } END { exit !empty }'
+    [[ -b /dev/$vg/only ]]
+    if [[ $lv_disk == peer ]]; then peer_digest=$(sha256sum <"$peer"); fi
+    expect_release "VG over $backing with one unused PV and its sole LV on the $lv_disk"
+    [[ ! -e /dev/$vg/only && ! -e $unused_pv && ! -e /dev/md/firn-unused ]]
+    if [[ $lv_disk == peer ]]; then
+      [[ -b $lv_pv && $(sha256sum <"$peer") == "$peer_digest" ]]
+      cryptsetup close firn_lv_pv
+      wipefs -a "$peer"
+    else
+      [[ ! -e $lv_pv ]]
+    fi
+  done
+done
+
+# Match the next ESP start and size exactly. This includes end-of-device
+# superblocks, which survive a filesystem mkfs without a signature wipe.
+esp=${disk}1
+peer_member=${peer}1
+sfdisk --wipe=always --wipe-partitions=always "$peer" <<'PEER_PARTITIONS'
+label: gpt
+size=2GiB, type=linux
+PEER_PARTITIONS
+udevadm settle
+for fixture in 1.0:default 1.2:default 1.0:passive 0.90:passive; do
+  metadata=${fixture%:*}
+  policy=${fixture#*:}
+  md_passive
+  sfdisk --wipe=always --wipe-partitions=always "$disk" <<'OLD_ESP'
+label: gpt
+size=2GiB, type=linux
+OLD_ESP
+  udevadm settle
+  wipefs -a "$peer_member"
+  mdadm --create /dev/md/firn-esp --run --metadata="$metadata" --level=1 --raid-devices=2 --assume-clean "$esp" "$peer_member"
+  udevadm settle
+  mdadm --stop /dev/md/firn-esp
+  udevadm settle
+  [[ $(blkid -p -s TYPE -o value "$esp") == linux_raid_member ]]
+  placement=$(lsblk -bn -o START,SIZE "$esp")
+  peer_digest=$(sha256sum <"$peer_member")
+  if [[ $policy == default ]]; then cp "$mddefault" "$mdconf"; fi
+  expect_release "idle RAID $metadata at identical ESP offsets ($policy udev policy)"
+  [[ $(lsblk -bn -o START,SIZE "$esp") == "$placement" && $(sha256sum <"$peer_member") == "$peer_digest" ]]
+  [[ ! -e /dev/md/firn-esp ]]
+  if wipefs --noheadings --output TYPE "$esp" | grep -F linux_raid_member; then
+    echo 'e2e: RAID signature survived identical partition offsets' >&2; exit 1
+  fi
+  mkfs.fat -F32 "$esp"
+  mnt=$(mktemp -d)
+  mount "$esp" "$mnt" # auto-probe, as at install time
+  umount "$mnt"
+  rmdir "$mnt"
+done
+cp "$mddefault" "$mdconf"
+rm -f "$mddefault"
 GUEST_DISK_SAFETY
 then
   cat "$work/disk-safety.log" >&2

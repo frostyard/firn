@@ -226,7 +226,11 @@ func partition(ctx context.Context, r *runner.Runner, disk, script string, befor
 				_ = claim.Close()
 			}
 		}()
-		args := []string{"--wipe=always"}
+		// Wipe at the new partition offsets before the kernel exposes
+		// them to udev. An old member at the same offset can otherwise
+		// reassemble before BLKRRPART or confuse filesystem probing even
+		// with auto-assembly disabled. Both write paths need this.
+		args := []string{"--wipe=always", "--wipe-partitions=always"}
 		if force {
 			// libfdisk falls back to a non-exclusive open. Keep our claim
 			// until it finishes, then explicitly re-read the new table.

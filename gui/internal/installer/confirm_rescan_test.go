@@ -175,7 +175,7 @@ func TestRescanClearsReplacedDiskAtSamePath(t *testing.T) {
 	if a.confirmOpen || a.page != pageStorage {
 		t.Fatal("review let a replacement disk at the old path be confirmed without choosing it again")
 	}
-	if err := tt.Click(replacement[0].title()); err != nil {
+	if err := tt.Click(replacement[0].accessibleName()); err != nil {
 		t.Fatal(err)
 	}
 	if a.diskChoice != replacement[0].Selection() || a.c.disk != replacement[0].Path {

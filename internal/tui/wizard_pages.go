@@ -156,7 +156,7 @@ func (w *wizard) diskPage(ctx context.Context) (quit bool, err error) {
 			}
 			label := formatDiskOption(d, reasons[d.Path])
 			if err == nil && p.NeedsConsent() {
-				label += "  [IN USE OR STORAGE MEMBER] " + strings.ReplaceAll(p.Description(), "\n", " ")
+				label += "  [IN USE OR STORAGE MEMBER; plan at confirmation]"
 			}
 			opts = append(opts, huh.NewOption(label, d.Path))
 			if w.c.disk == "" && choice == rescanValue && err == nil && !p.NeedsConsent() {
@@ -566,9 +566,6 @@ func (w *wizard) reviewForm(recipeTOML string, issues []recipe.Issue, action *st
 func (w *wizard) confirmForm() *huh.Form {
 	var typed string
 	description := fmt.Sprintf("Installing %s to %s will DESTROY all data on that disk.", w.c.entry.Name, w.c.disk)
-	if plan := w.c.diskPlan.Description(); plan != "" {
-		description += "\n" + plan
-	}
 	return huh.NewForm(huh.NewGroup(
 		huh.NewInput().
 			Title("Point of no return").

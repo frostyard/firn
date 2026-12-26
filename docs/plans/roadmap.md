@@ -467,6 +467,18 @@ kiosk (snosi [ADR-0022](https://github.com/frostyard/snosi/blob/main/docs/adr/00
   `frostyard-firn-gui` package from a tagged release, installs Snow on real
   hardware, and the booted system matches the reviewed recipe.
 
+## Phase 12 — Release in-use storage
+
+[ADR-0024](../adr/0024-release-in-use-storage-after-typed-confirmation.md)
+sets consent for the [release step](../design/architecture.md#releasing-in-use-storage).
+Retry uses the [progress protocol](../specs/progress-protocol.md#stable-codes);
+consent is not part of the [recipe](../specs/recipe-schema.md#target).
+
+- **Done when:** disposable-disk VM runs verify release order, refusal and
+  retry, and that peer data is not erased. Qualify a candidate ISO with
+  existing RAID and LVM disks attached before starting Firn to verify that
+  shipping release tools does not activate or modify old storage on boot.
+
 ## Later / ideas
 
 - ✅ **Encrypted bootc installs of UKI-entry images — boot-time unlock

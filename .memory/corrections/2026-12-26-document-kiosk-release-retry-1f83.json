@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "GUI retry documentation",
+  "correction": "When the retry menu changes, update both GUI architecture passages and the user-facing GUI and troubleshooting guides.",
+  "evidence": "The third review of 2c7421da found the kiosk end-screen passage still omitted Try again even though it calls the same retryButton as the normal end screen.",
+  "promoted_to": "AGENTS.md"
+}
