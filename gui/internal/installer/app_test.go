@@ -267,13 +267,19 @@ func TestRecoveryKeyDialogShowsEveryGroup(t *testing.T) {
 	if pos < 0 {
 		t.Fatal("the recovery key dialog did not open")
 	}
-	texts = texts[pos+1:]
-	for i, group := range groups {
-		pos := slices.Index(texts, group)
-		if pos < 0 {
-			t.Fatalf("the recovery key dialog is missing group %d (%q) in order", i+1, group)
+	// Each character is a text of its own.
+	var shown string
+	for _, text := range texts[pos+1:] {
+		if len(text) == 1 {
+			shown += text
 		}
-		texts = texts[pos+1:]
+	}
+	for i, group := range groups {
+		pos := strings.Index(shown, group)
+		if pos < 0 {
+			t.Fatalf("the recovery key dialog is missing group %d (%q) in order: %q", i+1, group, shown)
+		}
+		shown = shown[pos+len(group):]
 	}
 }
 

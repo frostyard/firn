@@ -113,7 +113,8 @@ func (a *app) announceInstall(c *ui.Context) {
 	highest := 0
 	watchChange(func() runningStatus {
 		a.rev.Get()
-		if !a.installing() {
+		// Numbers and steps must not mix with a recovery key being read out.
+		if !a.installing() || a.keyPending() {
 			return runningStatus{step: -1}
 		}
 		return runningStatus{
@@ -124,11 +125,18 @@ func (a *app) announceInstall(c *ui.Context) {
 			highest = 0 // the next attempt can announce every milestone again
 			return
 		}
+		if a.keyPending() {
+			highest = max(highest, prev.quarters)
+			return
+		}
 		if now.step != prev.step {
 			c.Announce(stepTitle(a.inst.currentName()))
 		}
 		// Progress can jump forward or fall back as estimates change.
 		highest = max(highest, prev.quarters)
+		if prev.step < 0 { // after a recovery key, only the last one passed
+			highest = max(highest, now.quarters-1)
+		}
 		for highest < now.quarters {
 			highest++
 			c.Announce(fmt.Sprintf("%d percent", highest*25))
@@ -155,6 +163,11 @@ func (a *app) announceInstall(c *ui.Context) {
 
 	watchChange(func() installPhase {
 		a.rev.Get()
+		// The next key press would cut it off while the recovery key is read
+		// out, and it tells the user to restart: it waits for the key.
+		if a.keyPending() {
+			return phaseRunning
+		}
 		return a.inst.phase
 	}, func(phase, _ installPhase) {
 		if phase != phaseDone && phase != phaseFailed {
@@ -162,6 +175,9 @@ func (a *app) announceInstall(c *ui.Context) {
 		}
 		title, subtitle := a.installHeadline()
 		parts := []string{title + ".", subtitle}
+		if phase == phaseDone {
+			parts = append(parts, a.startupNotes()...)
+		}
 		if phase == phaseFailed {
 			if a.inst.failedStep != "" {
 				parts = append(parts, failedStepLabel(a.inst.errCode, a.inst.failedStep)+".")

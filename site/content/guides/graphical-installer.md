@@ -64,7 +64,16 @@ If a page cannot continue, a screen reader says why each time you try. If a fiel
 
 If **Show passwords** is on when a page cannot continue, the installer hides the passwords again before it moves the focus.
 
-When a screen reader is active, the wizard announces page changes, install steps and milestones, and how the installation ended. The disk confirmation dialog announces when the exact path you typed makes **Erase and install** available.
+When a screen reader is active, the wizard announces page changes, install steps and milestones, and how the installation ended, with what the new system asks for at its first start, such as MOK enrollment. The disk confirmation dialog announces when the exact path you typed makes **Erase and install** available.
+
+A screen reader does not read the [recovery key](#confirm-and-finish) aloud by itself, because others may be listening. When the dialog opens, it says that there is a key to write down and how to hear it:
+
+- Tab and Shift+Tab, or Down and Up, move through the groups of the key. Each group is read one character at a time.
+- Right and Left move through the single characters. Letters are also spelled as words, such as "a, alpha".
+
+You can go through the key as often as you like. Install announcements wait until you confirm that you saved it. When you return to the window, the focus is before the first group, so the key is not read again by itself.
+
+With `FIRN_SCREEN_READER` set, **Use the console installer** always asks first and says that speech will stop. The console installer has no speech.
 
 ## Keyboard shortcuts
 
@@ -100,7 +109,7 @@ Kiosk mode is for installer media, where `firn-gui` runs full screen and the con
 
 The window has these ends:
 
-- **Use the console installer** closes the window and starts the console installer. It is a button on the Welcome page, in the sidebar before the install starts, and on the end screen. In the middle of the wizard it asks first, because your answers are lost. Nothing has been written to disk at that point.
+- **Use the console installer** closes the window and starts the console installer. It is a button on the Welcome page, in the sidebar before the install starts, and on the end screen. In the middle of the wizard it asks first, because your answers are lost. Nothing has been written to disk at that point. In the [speech boot entry](#screen-reader) it always asks first.
 - **Power off** and **Restart** are on the end screen, which shows after an install succeeds, fails or is stopped. After most failures, the end screen also offers **Back to review**, **Choose disk again** if the installer could not verify the disk, or **Try again** if disk release was blocked. After [`store_umount_failed`](../reference/troubleshooting.md#busy-container-store), reboot into the live installer before trying again; the end screen does not offer an in-session retry.
 
 During an install, and while a recovery key waits to be acknowledged, none of these ends works. The window shows why instead. A system signal (SIGINT or SIGTERM) still stops a running install, and then quits. Over an unacknowledged recovery key, the first signal is refused and a second quits.

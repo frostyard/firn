@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -892,16 +893,31 @@ func (a *app) powerOff() {
 
 // useConsole leaves for the console installer, kiosk mode's way out:
 // firn-gui exits 0 and the installer medium's firn-gui.service starts the
-// TUI on the console. Mid-wizard it asks first, as the answers would be lost.
+// TUI on the console. Mid-wizard it asks first, as the answers would be lost,
+// and in the speech boot entry always, as speech would stop.
 func (a *app) useConsole() {
 	switch {
 	case !a.kiosk:
 	case a.exitHeld():
-	case a.page == pageWelcome || a.inst.phase != phaseIdle:
+	case !a.screenReaderBoot && (a.page == pageWelcome || a.inst.phase != phaseIdle):
 		a.leaveForConsole()
 	default:
 		a.askConsole = true
 	}
+}
+
+const answersLost = "Nothing has been written to disk. Your answers will be lost."
+
+// consoleWarning says what leaving for the console installer costs.
+func (a *app) consoleWarning() string {
+	var costs []string
+	if a.screenReaderBoot {
+		costs = append(costs, "Speech will stop. The console installer has no speech.")
+	}
+	if a.inst.phase == phaseIdle && a.furthest > pageWelcome {
+		costs = append(costs, answersLost)
+	}
+	return strings.Join(costs, " ")
 }
 
 // leaveForConsole closes the window, which the kiosk lets through.
@@ -1412,11 +1428,10 @@ func (a *app) dialogs() {
 	a.confirmDialog()
 	a.recoveryKeyDialog()
 
-	lost := "Nothing has been written to disk. Your answers will be lost."
-	ui.AlertDialog(a.flag(&a.askQuit), "Quit the installer?", lost,
+	ui.AlertDialog(a.flag(&a.askQuit), "Quit the installer?", answersLost,
 		ui.AlertButton{Label: "Keep going"},
 		ui.AlertButton{Label: "Quit", OnClick: a.act(func() { a.quit() })})
-	ui.AlertDialog(a.flag(&a.askConsole), "Use the console installer?", lost,
+	ui.AlertDialog(a.flag(&a.askConsole), "Use the console installer?", a.live(a.consoleWarning),
 		ui.AlertButton{Label: "Keep going"},
 		ui.AlertButton{Label: "Use the console installer", OnClick: a.act(a.leaveForConsole)})
 	ui.AlertDialog(a.flag(&a.askCancel), "Stop the installation?", "If partitioning has started, the disk may not boot. Storage that firn already closed will stay closed.",
