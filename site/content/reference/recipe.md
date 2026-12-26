@@ -41,7 +41,7 @@ ZFS is unsupported. See [disk layouts](../guides/disks-and-encryption.md).
 | `encryption` | Required: `"none"`, `"luks-passphrase"`, `"tpm2-luks"` or `"tpm2-luks-passphrase"`. |
 | `passphrase` / `passphrase_file` | Exactly 1 when the mode includes `passphrase`; neither for other modes. Prefer a private file. |
 | `mok` | Required when Secure Boot is active: `"enroll"` or `"skip"`. Must not be set when Secure Boot is inactive. |
-| `mok_password_file` | Required for `mok = "enroll"`; contains the one-time MokManager password (printable ASCII only). Must not be set with `mok = "skip"` or when Secure Boot is inactive. |
+| `mok_password_file` | Required for `mok = "enroll"`; contains the one-time MokManager password (printable ASCII only, at most 256 characters). Must not be set with `mok = "skip"` or when Secure Boot is inactive. |
 
 TPM modes require a detected TPM. Enrollment needs a person to complete MokManager at first boot. See [encryption](../guides/disks-and-encryption.md) and [Secure Boot](../guides/secure-boot.md).
 
@@ -75,7 +75,7 @@ SSH values accept newline-separated OpenSSH public-key records. Supported types 
 
 Every `*_file` value must name an existing regular file at validation time. Secret-valued files (`passphrase_file`, `mok_password_file`, `password_file`) must not be world-readable; use 0600. Inline and file variants of the same value are mutually exclusive.
 
-Firn removes one final line ending (LF or Windows CRLF) from a secret file and otherwise preserves its contents, including spaces. The secret must not be empty after that removal.
+Firn removes all trailing CR and LF characters from a secret file, including repeated LF or Windows CRLF line endings. It preserves the remaining contents, including spaces. The secret must not be empty after that removal.
 
 The wizards write session-owned secret files instead of inline passwords. Precomputed user password hashes and installer-environment SSH key file paths are headless-only representations. Protect recipes and referenced files; do not paste their secrets into logs or issue reports.
 

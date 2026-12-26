@@ -51,9 +51,9 @@ advance past each prompt; the recipe always serializes the accepted values.
 | Field | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `encryption` | string | yes | `"none"`, `"luks-passphrase"`, `"tpm2-luks"`, `"tpm2-luks-passphrase"`. |
-| `passphrase` / `passphrase_file` | string / path | conditional | Exactly one MUST be set when `encryption` includes `passphrase`; MUST NOT be set otherwise. A file must contain a nonempty passphrase after removing one final LF or CRLF. |
+| `passphrase` / `passphrase_file` | string / path | conditional | Exactly one MUST be set when `encryption` includes `passphrase`; MUST NOT be set otherwise. A file must contain a nonempty passphrase after removing trailing CR and LF characters (rule 2). |
 | `mok` | string | yes when Secure Boot is active | `"enroll"` or `"skip"`. With `"enroll"`, `mok_password_file` MUST be set. Used for the secure-install schema-1 path ([ADR-0014](../adr/0014-port-secure-install-schema-1-for-bootc.md)). |
-| `mok_password_file` | string (path) | conditional | Existing regular file that is not world-readable (rule 2); content is the one-time MokManager password (printable ASCII only after removing one final LF or CRLF). |
+| `mok_password_file` | string (path) | conditional | Existing regular file that is not world-readable (rule 2); content is the one-time MokManager password (at most 256 printable ASCII characters after removing trailing CR and LF characters, rule 2). |
 
 ### `[system]`
 
@@ -84,7 +84,7 @@ The recipe default stays `false`.
 | --- | --- | --- | --- |
 | `name` | string | yes | POSIX username, `[a-z_][a-z0-9_-]*`, ≤ 32 chars. Not `root` or a Debian fixed user or group name. Before writing to disk, preflight also refuses names in the selected image's passwd or group database when the image is locally readable. |
 | `fullname` | string | no | GECOS comment. Empty and Unicode values are valid; `:`, CR, and LF are rejected before writing the passwd field. |
-| `password_file` | string (path) | one of these two | Existing regular file that is not world-readable (rule 2), containing a nonempty plaintext password after removing one final LF or CRLF (hashed by firn, SHA-512 crypt). |
+| `password_file` | string (path) | one of these two | Existing regular file that is not world-readable (rule 2), containing a nonempty plaintext password after removing trailing CR and LF characters (rule 2; hashed by firn, SHA-512 crypt). |
 | `password_hash` | string | one of these two | Pre-computed `$…` crypt hash, passed through verbatim. |
 | `groups` | array of string | no | Supplementary groups; validated only for name syntax (`internal/recipe/validate.go`'s `usernameRe`), not existence in the image. At install time only groups present in the deployment's `etc/group` are joined (`internal/sysconfig/user.go`'s `filterGroups`); a group missing from the image is silently skipped, not rejected, and reported via a `progress.CodeGroupMissing` warning. |
 | `ssh_authorized_key` / `_file` | string / path | no | At most one. Content follows the same per-line public-key rules as `root_ssh_authorized_key`; every configured line is installed in the user's `authorized_keys`. |
@@ -190,6 +190,8 @@ fail closed with `bad-version`; no downgrade or conversion is attempted.
 2. Every `*_file` field MUST reference an existing regular file at
    validation time; the secret-valued ones (`passphrase_file`,
    `mok_password_file`, `password_file`) MUST NOT be world-readable.
+   Firn removes all trailing CR and LF characters from these secret files
+   and rejects a secret that is empty afterward. Other bytes are preserved.
    Inline and `_file` variants of the same value are mutually
    exclusive.
  3. `[security]` completeness is machine-aware: `mok` is

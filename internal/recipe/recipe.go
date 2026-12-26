@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 
 	"github.com/BurntSushi/toml"
 )
@@ -139,14 +140,21 @@ func Parse(data []byte) (*Loaded, error) {
 	return &Loaded{Recipe: r, meta: meta}, nil
 }
 
+// BurntSushi/toml v1.6.0 uses an unstructured prefix for schema errors
+// (MetaData.e). Match only the location, not the diagnostic after it.
+var decodeErrorLocation = regexp.MustCompile(`^toml: ((?:line [1-9][0-9]* )?\(last key "(?:[^"\\\r\n]|\\.)*"\)): `)
+
 // The decoder's messages and wrapped errors can include the input value or
-// the entire recipe. Keep only structured location metadata, never the error.
+// the entire recipe. Return only the location, never the error or its detail.
 func safeDecodeError(err error) error {
 	if pe, ok := errors.AsType[toml.ParseError](err); ok {
 		if pe.LastKey != "" {
 			return fmt.Errorf("recipe: invalid TOML at line %d (last key %q)", pe.Position.Line, pe.LastKey)
 		}
 		return fmt.Errorf("recipe: invalid TOML at line %d", pe.Position.Line)
+	}
+	if m := decodeErrorLocation.FindStringSubmatch(err.Error()); m != nil {
+		return fmt.Errorf("recipe: TOML does not match the recipe schema at %s", m[1])
 	}
 	return errors.New("recipe: TOML does not match the recipe schema")
 }

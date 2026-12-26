@@ -1262,6 +1262,32 @@ func TestSecurityFormPassphraseMismatchAllowsBack(t *testing.T) {
 	}
 }
 
+func TestMOKFormRejectsNonASCIIPasswordOnField(t *testing.T) {
+	w := &wizard{
+		opts: WizardOpts{Machine: recipe.Env{SecureBoot: true}},
+		c:    wizardChoices{entry: bootcEntry(), encryption: "none"},
+	}
+	m := newPageModel(w, w.securityForm())
+	pumpKeys(t, m, seq(
+		one(keyEnter), // encryption none
+		one(keyEnter), // MOK enroll
+		typeKeys("pässwörd"), one(keyEnter),
+	)...)
+	if m.form.State != huh.StateNormal || focusedValue(m) != "pässwörd" {
+		t.Fatal("non-ASCII password did not keep focus on the MOK password field")
+	}
+	if !strings.Contains(m.View(), "printable ASCII characters only") {
+		t.Fatal("MOK password field did not show the ASCII error")
+	}
+	pumpKeys(t, m, seq(
+		one(tea.KeyMsg{Type: tea.KeyCtrlU}), typeKeys("good-mok"), one(keyEnter),
+		typeKeys("good-mok"), one(keyEnter),
+	)...)
+	if m.form.State != huh.StateCompleted || w.c.mokPassword != "good-mok" {
+		t.Fatal("corrected ASCII password did not complete the security page")
+	}
+}
+
 func TestMOKFormPasswordMismatchAllowsBack(t *testing.T) {
 	w := &wizard{
 		opts: WizardOpts{Machine: recipe.Env{SecureBoot: true}},

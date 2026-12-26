@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "recipe TOML schema diagnostics",
+  "correction": "Keep the decoder location for wrong-type errors, including errors from the preliminary discriminator decode. Never forward or wrap the rest of the decoder error.",
+  "evidence": "Review of 84257a8 found that a string in target.btrfs_subvolumes produced a generic schema error with no line or key.",
+  "promoted_to": "internal/recipe/recipe_test.go"
+}

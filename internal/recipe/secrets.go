@@ -6,21 +6,16 @@ import (
 	"strings"
 )
 
-// ReadSecretFile reads a plaintext secret, removing exactly one final CRLF
-// or LF. Validation and the installer must use the same bytes.
+// ReadSecretFile reads a plaintext secret, removing all trailing CR and LF
+// bytes. Validation and the installer must use the same bytes.
 func ReadSecretFile(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
-	secret := string(data)
-	if s, ok := strings.CutSuffix(secret, "\r\n"); ok {
-		secret = s
-	} else {
-		secret = strings.TrimSuffix(secret, "\n")
-	}
+	secret := strings.TrimRight(string(data), "\r\n")
 	if secret == "" {
-		return "", errors.New("secret file is empty after removing one trailing line ending")
+		return "", errors.New("secret file is empty after removing trailing line endings")
 	}
 	return secret, nil
 }
@@ -50,6 +45,11 @@ func ValidateMOKPassword(password string) error {
 		if password[i] < ' ' || password[i] > '~' {
 			return errors.New("MOK password must use printable ASCII characters only")
 		}
+	}
+	// MokManager's get_password reads at most PASSWORD_MAX characters.
+	// At this point one byte is one character.
+	if len(password) > 256 {
+		return errors.New("MOK password must be at most 256 characters")
 	}
 	return nil
 }

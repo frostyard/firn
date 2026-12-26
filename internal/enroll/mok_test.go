@@ -88,6 +88,22 @@ func TestStageMOK(t *testing.T) {
 	}
 }
 
+func TestStageMOKStripsTrailingCRLF(t *testing.T) {
+	dir := t.TempDir()
+	cert, pw := filepath.Join(dir, "mok.pem"), filepath.Join(dir, "password")
+	if err := os.WriteFile(cert, []byte("cert"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pw, []byte(" spaced password \r\n\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec := &recorder{}
+	if err := StageMOK(t.Context(), rec.runner(), cert, pw); err != nil {
+		t.Fatal(err)
+	}
+	assertCall(t, rec, 0, "mokutil", "--generate-hash= spaced password ")
+}
+
 func TestStageMOKMissingCert(t *testing.T) {
 	rec := &recorder{}
 	if err := StageMOK(context.Background(), rec.runner(), "/missing-cert", "/missing-pw"); err == nil || !strings.Contains(err.Error(), "MOK certificate not found") {

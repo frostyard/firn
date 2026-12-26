@@ -496,10 +496,10 @@ func TestUnsignedRegistryInstallPinsPreflightDigest(t *testing.T) {
 	}
 }
 
-func TestLUKSPassphraseFileRemovesExactlyOneLineEnding(t *testing.T) {
+func TestLUKSPassphraseFileRemovesTrailingLineEndings(t *testing.T) {
 	for _, tc := range []struct{ input, key string }{
-		{" spaced secret \r\n", " spaced secret "},
-		{"kept second newline\n\n", "kept second newline\n"},
+		{" spaced secret \r\n\r\n", " spaced secret "},
+		{"secret\n\n", "secret"},
 	} {
 		path := filepath.Join(t.TempDir(), "passphrase")
 		if err := os.WriteFile(path, []byte(tc.input), 0o600); err != nil {
@@ -510,7 +510,7 @@ func TestLUKSPassphraseFileRemovesExactlyOneLineEnding(t *testing.T) {
 			if cmd == "cryptsetup" && argv[0] == "luksFormat" {
 				checked = true
 				if key, ok := runner.Stdin(ctx); !ok || key != tc.key {
-					t.Fatal("cryptsetup did not receive the exact passphrase after removing one line ending")
+					t.Fatal("cryptsetup did not receive the exact passphrase after removing trailing line endings")
 				}
 			}
 			return nil, nil

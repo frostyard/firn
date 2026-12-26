@@ -317,7 +317,7 @@ func TestSecretFileModeBoundary(t *testing.T) {
 }
 
 func TestParseErrorsReportLocationWithoutTheValue(t *testing.T) {
-	const marker = "secret-sentinel"
+	const marker = "secretsentinel"
 	for _, src := range []string{
 		"[security]\npassphrase = " + marker,
 		"[security]\npassphrase = \"" + marker + "\\q\"",
@@ -332,8 +332,28 @@ func TestParseErrorsReportLocationWithoutTheValue(t *testing.T) {
 	}
 }
 
+func TestWrongTOMLTypeReportsLocationWithoutTheValue(t *testing.T) {
+	const marker = "secretsentinel"
+	for _, tc := range []struct{ src, location string }{
+		{`version = "` + marker + `"`, `line 1 (last key "version")`},
+		{"version = 2\n[target]\nbtrfs_subvolumes = " + strconv.Quote(marker), `line 3 (last key "target.btrfs_subvolumes")`},
+	} {
+		_, err := Parse([]byte(tc.src))
+		if err == nil || !strings.Contains(err.Error(), tc.location) {
+			t.Errorf("expected schema error with %s, got %v", tc.location, err)
+		}
+	}
+
+	// Even if the decoder puts the value after the location, only the
+	// location may survive in the public error.
+	err := safeDecodeError(errors.New(`toml: line 3 (last key "target.btrfs_subvolumes"): unexpected value ` + marker))
+	if strings.Contains(fmt.Sprintf("%+v", err), marker) || errors.Unwrap(err) != nil {
+		t.Fatal("schema error exposed the decoder error or its input")
+	}
+}
+
 func TestEmptySecretFilesAreRejected(t *testing.T) {
-	for _, content := range []string{"", "\n", "\r\n"} {
+	for _, content := range []string{"", "\n", "\r\n", "\n\r\n\n\r"} {
 		t.Run(fmt.Sprintf("file_%q", content), func(t *testing.T) {
 			path := writeSecret(t, "empty", content)
 			src := validBootcWithUser(t)
@@ -361,6 +381,18 @@ func TestMOKPasswordFileRejectsUnrepresentableInput(t *testing.T) {
 			if strings.Contains(issue.Error(), password) {
 				t.Fatal("MOK password appeared in a validation error")
 			}
+		}
+	}
+}
+
+func TestMOKPasswordFileLengthLimit(t *testing.T) {
+	base := validBootcWithUser(t)
+	for _, n := range []int{256, 257} {
+		path := writeSecret(t, "mok", strings.Repeat("x", n)+"\r\n")
+		src := swapLine(base, "mok_password_file = ", "mok_password_file = "+strconv.Quote(path))
+		issues := Validate(mustParse(t, src), fullEnv)
+		if hasIssue(issues, "security.mok_password_file", CodeSecretFile) != (n > 256) {
+			t.Errorf("MOK password length %d: unexpected validation result %v", n, issues)
 		}
 	}
 }
