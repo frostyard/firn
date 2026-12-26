@@ -21,7 +21,7 @@ Both frontends create a recipe and run the same pipeline. The graphical entry do
 
 !!! warning "Prepare the target"
 
-    Save all data you need from the target disk elsewhere. Check its model, serial number and size before you confirm an install. A real install replaces the disk's partition table and filesystems.
+    Save all data you need from the target disk elsewhere. Check its model, serial number and size before you confirm an install. A real install replaces the disk's partition table and filesystems. Follow the [disk preparation steps](../guides/disks-and-encryption.md#before-you-install), especially if you are using firn 0.13.3 or earlier.
 
 Continue with [your first install](first-install.md).
 

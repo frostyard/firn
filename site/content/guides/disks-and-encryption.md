@@ -6,6 +6,16 @@ description: Choose a whole-disk layout, a root filesystem and a LUKS or TPM2 en
 
 firn installs onto a whole disk. It replaces the partition table and creates new filesystems; it does not resize an existing system or preserve another operating system beside it.
 
+## Before you install
+
+!!! warning "Disk-in-use check in firn 0.13.3 and earlier"
+
+    In firn 0.13.3 and earlier, the check meant to refuse disks in use can miss mounted partitions and other active devices on the target disk. A passed [preflight](preflight.md) does not mean the target disk is safe to erase.
+
+    - Unplug disks you want to keep.
+    - Boot from live installer media. Do not run firn from an installed system.
+    - Make sure nothing is using the target disk: unmount filesystems, turn off swap, close encrypted volumes, deactivate LVM volumes, and stop RAID arrays that use the disk.
+
 ## Identify the target
 
 Read the picker or review page's disk identity, including serial, WWN, model, size and labels where available. Device names such as `/dev/sda` can change between boots.
@@ -14,7 +24,7 @@ A headless recipe can use `/dev/disk/by-id/…`. It must resolve to a whole disk
 
 On systemd-boot installs Firn sets the root partition type after installing the image. Before that write it checks that the disk is still the same device it opened before unmounting the target, even in a headless install. A failed check stops that write but does not undo previous writes. The partitioning tool opens the device path itself, so the check and the tool's open are separate.
 
-[Preflight](preflight.md) refuses mounted disks, RAID/LVM members, the running system's disk and recognized installer media. Do not remove a refusal condition until you have independently confirmed which disk you intend to erase.
+If preflight refuses a disk, do not remove the condition that caused the refusal until you have independently confirmed which disk you intend to erase.
 
 ## Layouts and filesystems
 
