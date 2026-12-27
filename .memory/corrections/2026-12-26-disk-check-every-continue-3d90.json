@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "graphical installer navigation",
+  "correction": "Check the pages before the current one on every Continue and Install, with one shared check. A disk scan can still run, fail or lose the disk after the user left Storage; a check of the current page alone misses it.",
+  "evidence": "Review of bd1e6d89: after leaving Storage during a rescan that then failed, Security went on to Region without a usable disk or a warning.",
+  "promoted_to": "gui/internal/installer/attention_test.go"
+}

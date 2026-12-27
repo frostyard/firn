@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "graphical installer user guide",
+  "correction": "Promise a focus move only for a refusal that has a field. Some refusals, such as an app list that still loads, are only announced.",
+  "evidence": "Review of 36fdd511: the guide promised a focus move for every refusal.",
+  "promoted_to": ""
+}

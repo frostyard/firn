@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "graphical installer Storage page",
+  "correction": "Judge the disk by the current scan, not by the stored path: without a usable disk, Storage must not continue. A failed rescan keeps the path.",
+  "evidence": "Review of 36fdd511: after a failed rescan, Continue on Storage went on to Security without a usable disk.",
+  "promoted_to": "gui/internal/installer/attention_test.go"
+}

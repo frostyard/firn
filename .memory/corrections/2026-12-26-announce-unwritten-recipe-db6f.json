@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "graphical installer install start",
+  "correction": "Test the announcement of a confirmed install that cannot write its recipe.",
+  "evidence": "Review of 36fdd511: the test suite stayed green with that announcement removed.",
+  "promoted_to": "gui/internal/installer/attention_test.go"
+}

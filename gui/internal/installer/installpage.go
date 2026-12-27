@@ -293,7 +293,8 @@ func (a *app) retryButton() {
 
 // confirmMatches reports whether the typed path confirms the current disk.
 func (a *app) confirmMatches(text string) bool {
-	return a.confirmOpen && !a.disksLoading && a.c.disk != "" && text == a.c.disk
+	d, ok := a.chosenDisk()
+	return ok && a.confirmOpen && text == d.Path
 }
 
 // confirmDialog is the typed confirmation: the user must type the exact
@@ -310,9 +311,16 @@ func (a *app) confirmDialog() {
 		return a.confirmMatches(a.confirmText)
 	}
 	install := a.act(func() {
-		if confirmed() {
-			a.startInstall()
+		ok := confirmed()
+		if a.refuseThrough(pageReview) {
+			return
 		}
+		if ok {
+			a.startInstall()
+			return
+		}
+		// Never repeat what was typed: it can be anything.
+		a.refuseField(fieldConfirm, "Type "+a.c.disk+" to confirm: The path does not match.")
 	})
 	ui.DialogBase(a.flag(&a.confirmOpen), func(backdrop, panel ui.Element) {
 		target := a.c.disk
@@ -348,7 +356,8 @@ func (a *app) confirmDialog() {
 			}
 		})
 		ui.Field("Type "+target+" to confirm", func() {
-			ui.TextInput(typed).Placeholder(target).OnSubmit(install).Style(s.Font("monospace")).AutoFocus()
+			input := ui.TextInput(typed).Placeholder(target).OnSubmit(install)
+			a.control(input.Style(s.Font("monospace")).AutoFocus(), fieldConfirm)
 		}).Description("Erase and install becomes available when the path matches.")
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.End)).Children(func() {
 			ghostButton("Cancel").OnClick(a.act(func() { a.confirmOpen = false }))

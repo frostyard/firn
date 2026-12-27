@@ -50,7 +50,7 @@ Optional locale, timezone and keyboard fields can start with valid values from t
 
 An unavailable disk shows a “Can’t use” explanation on its card, including when it holds the running installer.
 
-Rescanning disks never switches the chosen disk automatically. If the chosen disk disappears or becomes refused, the selection clears and a notice explains why.
+Rescanning disks never switches the chosen disk automatically. If the chosen disk disappears or becomes refused, the selection clears and a notice explains why. While a rescan runs, or after it fails, no page after Storage continues: the installer returns to Storage and says why.
 
 ## Screen reader
 
@@ -59,6 +59,10 @@ A launcher that offers a speech boot entry must disable Orca's typing echo so it
 The launcher must also set `FIRN_SCREEN_READER=1` when it starts `firn-gui`. Any nonempty value hides **Show passwords** and keeps the encryption passphrase, one-time MOK password, and account password masked so Orca cannot read them aloud. The variable is read at startup and is not forwarded through `pkexec`.
 
 The confirmation field shows and announces **Passwords match.** (or **Passphrases match.**) when the entries become equal. If they still differ when you leave the confirmation field, it announces the mismatch again without speaking either value.
+
+If a page cannot continue, a screen reader says why each time you try. If a field needs attention, the focus moves to it. This includes the typed disk path. Without a disk to choose, it says whether the disk scan is still running, failed or found nothing.
+
+If **Show passwords** is on when a page cannot continue, the installer hides the passwords again before it moves the focus.
 
 When a screen reader is active, the wizard announces page changes, install steps and milestones, and how the installation ended. The disk confirmation dialog announces when the exact path you typed makes **Erase and install** available.
 

@@ -35,6 +35,12 @@ func (a *app) announceChanges(c *ui.Context) {
 		}
 	})
 
+	// After the page's own announcement, as the review can send the user back.
+	watchChange(func() refusal {
+		a.rev.Get()
+		return a.refused
+	}, func(r, _ refusal) { c.Announce(r.text) })
+
 	watchChange(a.shows(func() bool { return a.confirmMatches(a.confirmText) }), func(ready, _ bool) {
 		if ready {
 			c.Announce("Erase and install is now available")
@@ -93,7 +99,7 @@ func (a *app) announceSecretConfirmation(field string, matchHint func() string) 
 		return matchHint()
 	}), func(msg, _ string) { c.Announce(msg) })
 	return func() {
-		if a.page == pageOf(field) {
+		if a.page == pageOf(field) && !a.refusing { // refuse says what to fix first
 			c.Announce(a.errs[field].msg)
 		}
 	}

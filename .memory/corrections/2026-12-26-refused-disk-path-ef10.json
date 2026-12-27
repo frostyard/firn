@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "graphical installer typed disk confirmation",
+  "correction": "Say each time why the typed disk path does not confirm. A disabled button does not explain why Enter does nothing, and a test must not expect silence there.",
+  "evidence": "Review of a32e8991: Enter on a wrong path was silent in a live AT-SPI trace, and announce_test.go expected no announcement.",
+  "promoted_to": "gui/internal/installer/announce_test.go"
+}
