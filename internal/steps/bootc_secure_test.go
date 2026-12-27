@@ -47,11 +47,12 @@ func TestBootcSecureBootPipeline(t *testing.T) {
 	})
 	refused := errors.New("test mokutil import refused")
 	for _, tc := range []struct {
-		name      string
-		importErr error
+		name       string
+		encryption string
+		importErr  error
 	}{
-		{name: "stages ESP and imports MOK"},
-		{name: "import failure stops the install", importErr: refused},
+		{name: "stages ESP and imports MOK", encryption: "tpm2-luks"},
+		{name: "import failure stops the install", encryption: "none", importErr: refused},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			target := bootcFixtureTarget(t)
@@ -67,10 +68,24 @@ func TestBootcSecureBootPipeline(t *testing.T) {
 			if err := os.WriteFile(passwordFile, []byte(password+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			src := strings.Replace(bootcBase, `encryption = "%s"`, fmt.Sprintf("encryption = \"none\"\nmok = \"enroll\"\nmok_password_file = %q", passwordFile), 1)
+			src := strings.Replace(bootcBase, `encryption = "%s"`, fmt.Sprintf("encryption = %q\nmok = \"enroll\"\nmok_password_file = %q", tc.encryption, passwordFile), 1)
 			l := load(t, src)
+			p := Assemble(l)
+			var step string
+			for i, s := range p.Steps {
+				p.Steps[i].Run = func(ctx context.Context, env *pipeline.Env) error {
+					step = s.Name
+					defer func() { step = "" }() // don't attribute pipeline cleanup to the last step
+					return s.Run(ctx, env)
+				}
+			}
 			var imports int
+			commands := make(map[string][]string)
+			checkedTools := make(map[string]bool)
 			fake := runner.NewFake(func(ctx context.Context, name string, args ...string) ([]byte, error) {
+				if !slices.Contains(commands[step], name) {
+					commands[step] = append(commands[step], name)
+				}
 				switch name {
 				case "podman":
 					if slices.Contains(args, "tar") {
@@ -106,7 +121,12 @@ func TestBootcSecureBootPipeline(t *testing.T) {
 					}
 				}
 				return bootcFixtureExec(ctx, name, args...)
-			}, bootcFixtureLookPath)
+			}, func(name string) (string, error) {
+				if step == "preflight-tools" {
+					checkedTools[name] = true
+				}
+				return bootcFixtureLookPath(name)
+			})
 			var events []progress.Event
 			env := &pipeline.Env{
 				Recipe: &l.Recipe, Runner: fake, UEFI: true, Version: "test",
@@ -117,7 +137,8 @@ func TestBootcSecureBootPipeline(t *testing.T) {
 				}),
 			}
 			env.Machine.SecureBoot = true
-			err := Assemble(l).Run(t.Context(), env, false)
+			env.Machine.TPM = tc.encryption == "tpm2-luks"
+			err := p.Run(t.Context(), env, false)
 			if imports != 1 {
 				t.Errorf("mokutil --import ran %d times, want once", imports)
 			}
@@ -136,6 +157,20 @@ func TestBootcSecureBootPipeline(t *testing.T) {
 			}
 			if err != nil || last.Kind() != "done" {
 				t.Fatalf("secure installation did not complete: %v; terminal event = %#v", err, last)
+			}
+			// Preflight promises to check required host tools before any disk
+			// writes (architecture.md, "Preflight"). Check the commands the
+			// late, optional TPM and Secure Boot steps actually ran.
+			for _, name := range []string{"tpm-enroll", "esp-stage", "mok-stage"} {
+				s := stepNamed(t, p, name)
+				if len(commands[name]) == 0 {
+					t.Errorf("%s ran no host tools; fixture did not exercise the step", name)
+				}
+				for _, tool := range commands[name] {
+					if !slices.Contains(s.Tools, tool) || !checkedTools[tool] {
+						t.Errorf("%s ran %s: declared by step = %t, checked before disk writes = %t", name, tool, slices.Contains(s.Tools, tool), checkedTools[tool])
+					}
+				}
 			}
 			for name, want := range map[string]string{
 				"BOOTX64.EFI": shim, "grubx64.efi": secondStage, "mmx64.efi": mokManager,

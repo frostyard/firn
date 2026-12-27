@@ -136,3 +136,60 @@ func TestBootcLUKSUnlockMaterialOpensVolume(t *testing.T) {
 		})
 	}
 }
+
+// The step engine promises to unwind the install on every exit path. Cancel
+// during TPM enrollment, while the mapper and the on-disk unlock key both exist
+// and before retag-root has a chance to close the mapper itself.
+func TestBootcLUKSCancellationCleansUp(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	l := load(t, fmt.Sprintf(bootcBase, "tpm2-luks"))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	var mapperOpen bool
+	var keyPath string
+	fake := runner.NewFake(func(cmdCtx context.Context, name string, args ...string) ([]byte, error) {
+		// Like exec.CommandContext, a canceled context cannot start a
+		// subprocess. A cleanup attempt with that context is not a close.
+		if err := cmdCtx.Err(); err != nil {
+			return nil, err
+		}
+		switch {
+		case name == "cryptsetup" && len(args) > 0 && args[0] == "luksOpen":
+			mapperOpen = true
+		case name == "cryptsetup" && slices.Equal(args, []string{"luksClose", "firn-root"}):
+			mapperOpen = false
+		case name == "systemd-cryptenroll":
+			if !mapperOpen {
+				t.Fatal("fixture reached TPM enrollment without an open LUKS mapper")
+			}
+			for _, arg := range args {
+				if path, ok := strings.CutPrefix(arg, "--unlock-key-file="); ok {
+					keyPath = path
+					break
+				}
+			}
+			if fi, err := os.Stat(keyPath); err != nil || fi.Size() == 0 {
+				t.Fatalf("expected a nonempty temporary unlock-key file before cancellation (stat error: %v)", err)
+			}
+			cancel()
+			return nil, ctx.Err()
+		}
+		return bootcFixtureExec(cmdCtx, name, args...)
+	}, bootcFixtureLookPath)
+	env := &pipeline.Env{
+		Recipe: &l.Recipe, Runner: fake, UEFI: true, Version: "test",
+		InstallLockPath: lockPath(t), TargetDir: bootcFixtureTarget(t), ScratchDir: t.TempDir(),
+		Emitter: progress.EmitterFunc(func(progress.Event) error { return nil }),
+	}
+	env.Machine.TPM = true
+	if err := Assemble(l).Run(ctx, env, false); !errors.Is(err, context.Canceled) || keyPath == "" {
+		t.Fatalf("expected cancellation during TPM enrollment, got %v", err)
+	}
+	if mapperOpen {
+		t.Error("LUKS mapper is still open after cancellation")
+	}
+	if _, err := os.Stat(keyPath); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("temporary unlock-key file was not removed after cancellation (stat error: %v)", err)
+	}
+}

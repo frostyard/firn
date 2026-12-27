@@ -28,8 +28,12 @@ func fakeStableDiskSequence(t *testing.T, wantPath string) {
 
 func TestRetagRootWriteIdentity(t *testing.T) {
 	const (
-		diskPath    = "/dev/vda"
-		write       = "sfdisk --part-type " + diskPath + " 2 " + disk.LinuxRootX8664GUID
+		diskPath = "/dev/vda"
+		// The Discoverable Partitions Specification's x86-64 root type is
+		// the on-disk contract for systemd-gpt-auto-generator, including
+		// for LUKS roots (docs/design/architecture.md, "The bootc path").
+		// https://uapi-group.org/specifications/specs/discoverable_partitions_specification/
+		write       = "sfdisk --part-type " + diskPath + " 2 4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"
 		original    = 41
 		replacement = 42
 	)
