@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "MOK enrollment instructions",
+  "correction": "Give every step of the Secure Boot guide in a MOK instruction: the key press within a few seconds, Enroll MOK, Continue, Yes, the one-time password and the reboot.",
+  "evidence": "Review of 28090fef: the spoken instruction left out the timed key press, Continue, Yes and the reboot, so a listener could miss or not finish the enrollment.",
+  "promoted_to": "gui/internal/installer/keyreader_test.go"
+}

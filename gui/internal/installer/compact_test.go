@@ -226,7 +226,7 @@ func TestSmallDisplayInstallActions(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	insideWindow(t, tt, "Continue")
-	ack := "I have written down or photographed this key"
+	ack := "I wrote down or photographed all 3 key groups"
 	insideWindow(t, tt, ack)
 	if err := tt.Click(ack); err != nil {
 		t.Fatal(err)

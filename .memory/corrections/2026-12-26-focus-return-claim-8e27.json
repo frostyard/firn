@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "graphical installer documentation",
+  "correction": "State where the focus returns for every control that can have it, and test each case that the guide names.",
+  "evidence": "Review of 0b396254: the guide said the focus is before the first group on return to the window; from the confirmation check box it stays there.",
+  "promoted_to": "gui/internal/installer/keyreader_test.go"
+}

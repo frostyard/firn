@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -74,7 +75,7 @@ var pageMeta = [pageCount]struct {
 	pageRegion:   {"Region", "Name and region", "Name this computer and set its language, time zone and keyboard.", iconGlobe},
 	pageAccount:  {"Account", "Create your account", "This is the account you will sign in with.", iconUser},
 	pageApps:     {"Apps", "Choose your apps", "Install Flatpak apps along with the system.", iconPackage},
-	pageReview:   {"Review", "Ready to install", "Check your choices. Nothing has been written to disk yet.", iconList},
+	pageReview:   {"Review", "Ready to install", "Check your choices.", iconList},
 	pageInstall:  {"Install", "Installing", "", iconDownload},
 }
 
@@ -154,7 +155,9 @@ type app struct {
 	confirmText string
 	// rescanned is set when a rescan finishes, so the review asks the user
 	// to check the disk and confirm again; opening the confirmation clears it.
-	rescanned   bool
+	rescanned bool
+	// diskTouched says that an earlier install attempt may have changed a disk.
+	diskTouched bool
 	askQuit     bool
 	askConsole  bool
 	askCancel   bool
@@ -810,6 +813,7 @@ func (a *app) retry() {
 	}
 	diskChanged := a.inst.errCode == progress.CodeDiskChoiceChanged
 	releaseBlocked := a.inst.errCode == progress.CodeDiskReleaseBlocked
+	a.diskTouched = a.diskTouched || a.inst.diskTouched
 	a.inst = newInstallState()
 	a.persisted = false
 	if diskChanged {
@@ -892,16 +896,40 @@ func (a *app) powerOff() {
 
 // useConsole leaves for the console installer, kiosk mode's way out:
 // firn-gui exits 0 and the installer medium's firn-gui.service starts the
-// TUI on the console. Mid-wizard it asks first, as the answers would be lost.
+// TUI on the console. Mid-wizard it asks first, as the answers would be lost,
+// and in the speech boot entry always, as speech would stop.
 func (a *app) useConsole() {
 	switch {
 	case !a.kiosk:
 	case a.exitHeld():
-	case a.page == pageWelcome || a.inst.phase != phaseIdle:
+	case !a.screenReaderBoot && (a.page == pageWelcome || a.inst.phase != phaseIdle):
 		a.leaveForConsole()
 	default:
 		a.askConsole = true
 	}
+}
+
+// diskState says what happened to the disks before this install.
+func (a *app) diskState() string {
+	if a.diskTouched {
+		return "An earlier install attempt may already have changed a disk."
+	}
+	return "Nothing has been written to disk."
+}
+
+// answersLost is what leaving in the middle of the wizard costs.
+func (a *app) answersLost() string { return a.diskState() + " Your answers will be lost." }
+
+// consoleWarning says what leaving for the console installer costs.
+func (a *app) consoleWarning() string {
+	var costs []string
+	if a.screenReaderBoot {
+		costs = append(costs, "Speech will stop. The console installer has no speech.")
+	}
+	if a.inst.phase == phaseIdle && a.furthest > pageWelcome {
+		costs = append(costs, a.answersLost())
+	}
+	return strings.Join(costs, " ")
 }
 
 // leaveForConsole closes the window, which the kiosk lets through.
@@ -1230,6 +1258,9 @@ func (a *app) header() {
 		if a.page == pageInstall {
 			title, subtitle = a.installHeadline()
 		}
+		if a.page == pageReview {
+			subtitle += " " + a.diskState()
+		}
 		frostui.Title(title).Role(ui.RoleHeading)
 		if subtitle != "" {
 			frostui.Muted(subtitle).Style(s.FontSize(frostui.TextSize(13.5)))
@@ -1412,11 +1443,10 @@ func (a *app) dialogs() {
 	a.confirmDialog()
 	a.recoveryKeyDialog()
 
-	lost := "Nothing has been written to disk. Your answers will be lost."
-	ui.AlertDialog(a.flag(&a.askQuit), "Quit the installer?", lost,
+	ui.AlertDialog(a.flag(&a.askQuit), "Quit the installer?", a.live(a.answersLost),
 		ui.AlertButton{Label: "Keep going"},
 		ui.AlertButton{Label: "Quit", OnClick: a.act(func() { a.quit() })})
-	ui.AlertDialog(a.flag(&a.askConsole), "Use the console installer?", lost,
+	ui.AlertDialog(a.flag(&a.askConsole), "Use the console installer?", a.live(a.consoleWarning),
 		ui.AlertButton{Label: "Keep going"},
 		ui.AlertButton{Label: "Use the console installer", OnClick: a.act(a.leaveForConsole)})
 	ui.AlertDialog(a.flag(&a.askCancel), "Stop the installation?", "If partitioning has started, the disk may not boot. Storage that firn already closed will stay closed.",

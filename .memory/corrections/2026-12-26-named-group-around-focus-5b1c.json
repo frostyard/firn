@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "graphical installer speech",
+  "correction": "Do not put elements that take the focus inside another focusable, named group: Orca says the group again as the focus enters it, and can leave out the name of what the focus is on. Put the group's own focus target beside them.",
+  "evidence": "Review of 0b396254: Right read a whole group of the recovery key, and again at each next group, where one character was promised. Orca's log also showed only \"grouping\" on Shift+Tab from the check box.",
+  "promoted_to": "gui/internal/installer/keyreader_test.go"
+}

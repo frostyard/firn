@@ -168,6 +168,25 @@ func (a *app) stepRow(i int, title string) {
 	})
 }
 
+// startupNotes is what the new system asks for as it starts the first time.
+func (a *app) startupNotes() []string {
+	var notes []string
+	switch a.c.encryption {
+	case "luks-passphrase":
+		notes = append(notes, "At startup you will be asked for your disk passphrase.")
+	case "tpm2-luks", "tpm2-luks-passphrase":
+		notes = append(notes, "The TPM unlocks the disk automatically at startup.")
+	}
+	if a.machine.env.SecureBoot && a.c.mok == "enroll" {
+		// Conditional: firn cannot tell whether the screen will appear, or what
+		// it offers. The steps are those of the Secure Boot guide.
+		// mokutil skips a key that is already in a pending request, which then
+		// keeps the password of the install that made it.
+		notes = append(notes, "If a MOK management screen appears at startup, press a key within a few seconds. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot. If the password is refused, try the one from an earlier install.")
+	}
+	return notes
+}
+
 // outcome is the success or failure panel above the progress, in tone.
 func (a *app) outcome(tone frostui.Tone) {
 	st := &a.inst
@@ -181,17 +200,11 @@ func (a *app) outcome(tone frostui.Tone) {
 				switch {
 				case tone == frostui.Success:
 					headline("Your new system is ready")
-					next := "Restart when you are ready."
-					switch a.c.encryption {
-					case "luks-passphrase":
-						next = "At startup you will be asked for your disk passphrase."
-					case "tpm2-luks", "tpm2-luks-passphrase":
-						next = "The TPM unlocks the disk automatically at startup."
+					next := a.startupNotes()
+					if !strings.Contains(a.c.encryption, "luks") {
+						next = append([]string{"Restart when you are ready."}, next...)
 					}
-					if a.machine.env.SecureBoot && a.c.mok == "enroll" {
-						next += " MokManager will ask for your one-time password: choose Enroll MOK."
-					}
-					frostui.Body(next)
+					frostui.Body(strings.Join(next, " "))
 				case st.stoppedByUser():
 					headline("The installation was stopped")
 					if st.currentName() == "release-disk" || strings.HasPrefix(st.currentName(), "preflight-") {
@@ -402,21 +415,17 @@ func (a *app) recoveryKeyDialog() {
 					Style(s.TextColor(s.Palette.TextMuted))
 			})
 		})
+		groups := keyGroups(a.inst.recoveryKey, 8)
 		ui.Column().Style(s.Gap(10), s.Padding(16), codeFace()).Unselectable().Children(func() {
-			grid(4).Style(s.GapX(10), s.GapY(8)).Children(func() {
-				for _, group := range keyGroups(a.inst.recoveryKey, 8) {
-					ui.Text(group).Style(s.Font("monospace"), s.FontSize(frostui.TextSize(18)), s.FontWeight(600), s.LetterSpacing(0.5),
-						s.TextAlign(s.Center), s.FontFeatures("tnum"))
-				}
-			})
-			frostui.Caption("Grouped for reading: type it as one string, without spaces.").Style(s.TextAlign(s.Center))
+			a.keyReader(groups)
+			frostui.Caption(keyNote).Label(keyNoteSpoken).Style(s.TextAlign(s.Center))
 		})
 		// No Copy button and no text selection: the clipboard outlives the
 		// installer (mygo hands it to the clipboard manager on quit), and the
 		// key must stay in-process (progress protocol, recovery-key
 		// disclosure). The window cannot close until the key is acknowledged.
 		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-			ui.Checkbox(saved, "I have written down or photographed this key")
+			ui.Checkbox(saved, fmt.Sprintf("I wrote down or photographed all %d key groups", len(groups)))
 			ui.Spacer()
 			gradientButton("Continue", iconArrowRight).Disabled(func() bool { return !saved.Get() }).OnClick(a.act(func() {
 				if a.keySaved {
