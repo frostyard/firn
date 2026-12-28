@@ -131,7 +131,17 @@ func snapshotSized(t *testing.T, a *app, dir, name string, dark bool, width, hei
 	if snapshotHighContrast {
 		suffix += "-hc"
 	}
-	f, err := os.Create(filepath.Join(dir, name+suffix+".png"))
+	filename := name + suffix + ".png"
+	if filter := os.Getenv("FIRN_GUI_SNAPSHOT_FILTER"); filter != "" {
+		match, err := filepath.Match(filter, filename)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !match {
+			return tt
+		}
+	}
+	f, err := os.Create(filepath.Join(dir, filename))
 	if err != nil {
 		t.Fatal(err)
 	}

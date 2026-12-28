@@ -9,6 +9,7 @@ Living document. Rationale:
 [ADR-0021 (Accepted)](../adr/0021-graphical-installer-separate-executable.md),
 [ADR-0022 (Accepted)](../adr/0022-draw-the-graphical-installer-with-frostui.md),
 [ADR-0024 (Accepted)](../adr/0024-release-in-use-storage-after-typed-confirmation.md),
+[ADR-0025 (Accepted)](../adr/0025-default-graphical-encryption-to-tpm2.md),
 [ADR-0015 (Accepted)](../adr/0015-bootc-only-installer-scope.md),
 [ADR-0016 (Accepted)](../adr/0016-bootc-only-recipe-contract.md),
 [ADR-0010](../adr/0010-single-installer-iso-in-snosi.md) (media
@@ -427,7 +428,13 @@ pipeline in-process.
   timezone searchable by city name, keyboard, root SSH keys) → Account (user, groups from
   `catalog.Groups` preselected by the entry's `default_groups`, user SSH
   keys) → Apps (core Flatpaks preview, extra Flatpak IDs) → Review →
-  Install. Initial selections are the TUI's; optional fields are prefilled
+  Install. Initial selections match the TUI except for encryption: the GUI
+  checks for a TPM device with major version 2 and preselects `tpm2-luks`
+  when detected (`none` otherwise), subject to `--tpm` overrides. Security
+  shows the default and keeps **No encryption** visible; navigating the
+  wizard does not reset the choice. The recipe still records an explicit
+  mode ([ADR-0025](../adr/0025-default-graphical-encryption-to-tpm2.md)).
+  Optional fields are prefilled
   from the session (`$LC_ALL`/`$LANG`, `/etc/localtime`,
   `/etc/default/keyboard`) and the hostname from the image name, only when
   the schema accepts the value.
@@ -472,18 +479,22 @@ pipeline in-process.
   confirm again (`app.setDisks`). During the install,
   Stop cancels the pipeline's context so it unwinds its cleanups, and the
   pipeline's own returned error is kept on the outcome screen
-  (`installState.finish`). A `recovery_key` event opens a dialog that
-  cannot be dismissed until the user confirms having written the key
-  down, after which the key is cleared from state. There is no Copy
+  (`installState.finish`). For `tpm2-luks`, the GUI delivers the
+  `recovery_key` event to the dialog and blocks the emitting pipeline
+  before it formats the LUKS partition. The dialog asks the user to save
+  the key outside the target; confirming clears it from GUI state and
+  releases the pipeline. Context cancellation also releases the wait,
+  without continuing the install. There is no Copy
   button and the key is not selectable: mygo hands the clipboard to the
   desktop's clipboard manager on quit, and the key must stay in-process.
 - **Closing and signals.** `app.closeAllowed` refuses to close the window
   while an install runs or a recovery key awaits acknowledgement.
   `app.takeSignals` replaces mygo's SIGINT/SIGTERM handling (quit at once,
   `os.Exit` on a second signal): a signal during an install cancels it
-  and quits once the pipeline has unwound, and over an unacknowledged key
-  the first signal is refused and a second quits. An `OnBeforeQuit`
-  listener does the same for any other quit, and `app.shutdown` cancels
+  and quits once the pipeline has unwound, except that an unacknowledged
+  key holds the first signal. A second signal can cancel and quit then too.
+  An `OnBeforeQuit` listener holds ordinary quits while a key is pending,
+  or cancels and waits for a running pipeline otherwise, and `app.shutdown` cancels
   and waits for a pipeline still running when the event loop ends.
 - **Kiosk.** `--kiosk` (`installer.Options.Kiosk`, `app.kiosk`) is for the
   installer ISO, where snosi's `firn-gui.service` runs `firn-gui` full
@@ -506,10 +517,8 @@ pipeline in-process.
   would be lost (mid-wizard; nothing is on disk yet). Restart, power off and
   the console installer follow the recovery-key rule: `app.exitHeld` refuses
   them while an install runs or a recovery key awaits acknowledgement, as it
-  refuses `app.reboot` outside kiosk mode too. Signals keep their rules:
-  a signal during an install cancels it and quits once the pipeline has
-  unwound, and over an unacknowledged key the first is refused and a second
-  quits. Outside kiosk mode nothing changes. snosi's `firn-gui-session`
+  refuses `app.reboot` outside kiosk mode too. Signals follow the same
+  rules as outside kiosk mode. snosi's `firn-gui-session`
   passes `--kiosk` once a firn release ships it.
 - **Privilege.** `firn-gui` takes flags only (a stray argument is an
   error, so no flag after it is silently ignored) and needs root. Started

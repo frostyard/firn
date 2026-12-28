@@ -11,6 +11,8 @@ import (
 // TestSnapshots renders every page at desktop and 800×600 sizes, in both
 // appearances, into the directory FIRN_GUI_SNAPSHOTS names. Without it the
 // pages still render, which catches build-lifetime and layout panics.
+// FIRN_GUI_SNAPSHOT_FILTER optionally limits the PNG files written to a glob
+// (for example, 04d-security-tpm-default-dark.png for the guide).
 func TestSnapshots(t *testing.T) {
 	dir := os.Getenv("FIRN_GUI_SNAPSHOTS")
 	if dir != "" {
@@ -64,6 +66,20 @@ func snapshotPages(t *testing.T, dir string, dark bool) {
 			snap(a, pageFile(pg))
 			snapshotSized(t, a, dir, pageFile(pg)+"-full", dark, 1120, 1300, nil)
 		}
+		// Smaller, focused pictures of the security choice: the normal
+		// graphical defaults with and without a detected TPM 2.0.
+		for _, tc := range []struct {
+			tpm, name string
+		}{
+			{"on", "04d-security-tpm-default"},
+			{"off", "04e-security-no-tpm"},
+		} {
+			security, _ := newTestApp(t, Options{TPM: tc.tpm})
+			ready(t, security)
+			security.goTo(pageSecurity)
+			snap(security, tc.name)
+		}
+
 		a.c.encryption = "tpm2-luks-passphrase"
 		a.c.passphrase, a.c.passphraseConfirm = "hunter22", "hunter2"
 		a.goTo(pageSecurity)
@@ -134,13 +150,16 @@ func snapshotPages(t *testing.T, dir string, dark bool) {
 		a.showHelp = false
 		a.page, a.kiosk = pageInstall, false
 
+		a.c.encryption = "tpm2-luks"
 		a.inst = newInstallState()
 		a.inst.phase = phaseRunning
-		for _, e := range events[:5] {
+		for _, e := range recordEvents(t, a) {
 			a.inst.apply(e)
+			if a.keyPending() {
+				snap(a, "09c-recovery-key")
+				break
+			}
 		}
-		a.inst.recoveryKey = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
-		snap(a, "09c-recovery-key")
 	}
 }
 

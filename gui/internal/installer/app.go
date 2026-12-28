@@ -163,6 +163,7 @@ type app struct {
 	askCancel   bool
 	closeDenied bool
 	keySaved    bool
+	keyAck      chan struct{} // closed on the UI thread when the current key is saved
 	showSecret  bool
 	advancedSSH bool
 	userSSH     bool
@@ -282,11 +283,11 @@ func (a *app) takeSignals() {
 func (a *app) onSignal() {
 	a.signals++
 	switch {
+	case a.keyPending() && a.signals == 1:
+		a.closeDenied = true // a second signal quits after cancel and cleanup
 	case a.installing():
 		a.quitWhenDone = true
 		a.cancel()
-	case a.keyPending() && a.signals == 1:
-		a.closeDenied = true // a second signal quits anyway
 	default:
 		a.forceQuit = true
 		a.quitApp()
@@ -331,6 +332,10 @@ func (a *app) kioskHolds() bool { return a.kiosk && !a.leaving && !a.forceQuit }
 // the quit waits until its cleanups have unwound.
 func (a *app) beforeQuitPrevented() bool {
 	if a.kioskHolds() {
+		return true
+	}
+	if a.keyPending() && !a.forceQuit {
+		a.closeDenied = true
 		return true
 	}
 	if a.installing() {
@@ -395,7 +400,7 @@ func newApp(o Options) (*app, error) {
 	zoneinfo := m.env.ZoneinfoDir
 	sess := detectSession(os.Getenv, zoneinfo, "/etc/localtime", "/etc/default/keyboard")
 	a.lists = loadRegionLists(zoneinfo, "/usr/share/i18n/SUPPORTED", "/usr/share/X11/xkb/rules/base.lst")
-	a.c = defaultChoices(a.catalog[0], sess)
+	a.c = defaultChoices(a.catalog[0], sess, m.env.TPM)
 	return a, nil
 }
 
@@ -425,7 +430,7 @@ func probeMachine(o Options) (machineInfo, error) {
 	if m.env.SecureBoot, err = probe("secure-boot", o.SecureBoot, platform.SecureBoot, false); err != nil {
 		return m, err
 	}
-	if m.env.TPM, err = probe("tpm", o.TPM, platform.TPM, true); err != nil {
+	if m.env.TPM, err = probe("tpm", o.TPM, platform.TPM2, true); err != nil {
 		return m, err
 	}
 	if m.uefi, err = probe("uefi", o.UEFI, platform.UEFI, true); err != nil {
@@ -770,17 +775,25 @@ func (a *app) startInstall() {
 	done := make(chan struct{})
 	a.pipelineDone = done
 	ch := progress.NewChannel(64)
+	ack := make(chan struct{})
+	a.keyAck = ack
+	emit := waitForKeyAcknowledgement(ctx, ch, ack)
 	var pipeErr error
 	go func() {
 		defer close(done)
 		defer func() { _ = ch.Close() }()
-		pipeErr = a.be.Install(ctx, l, selected, plan, ch)
+		pipeErr = a.be.Install(ctx, l, selected, plan, emit)
 	}()
 	// The consumer keeps draining after the window is gone (posts are then
 	// dropped), so the pipeline never blocks on a full channel.
 	go func() {
 		for e := range ch.Events() {
-			a.post(func() { a.inst.apply(e) })
+			a.post(func() {
+				if _, ok := e.(progress.RecoveryKey); ok {
+					a.askCancel = false // show the key, not a stale stop prompt
+				}
+				a.inst.apply(e)
+			})
 		}
 		<-done
 		err := pipeErr
@@ -788,6 +801,7 @@ func (a *app) startInstall() {
 			a.inst.finish(err)
 			cancel()
 			a.cancelInstall = nil
+			a.keyAck = nil
 			if a.quitWhenDone {
 				a.forceQuit = true
 				a.quitApp()
@@ -1454,7 +1468,7 @@ func (a *app) dialogs() {
 		ui.AlertButton{Label: "Stop", OnClick: a.act(a.cancel)})
 	keyFirst := func() bool {
 		a.rev.Get()
-		return a.keyPending() && !a.installing()
+		return a.keyPending()
 	}
 	ui.AlertDialog(a.flag(&a.closeDenied),
 		func() string {

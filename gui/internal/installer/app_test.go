@@ -154,7 +154,45 @@ func TestTypedConfirmationStartsTheInstall(t *testing.T) {
 	if a.page != pageInstall || a.inst.phase != phaseRunning {
 		t.Fatalf("typed confirmation did not start the install (page %v, err %q)", a.page, a.installErr)
 	}
+	defer a.shutdown()
 	deadline := time.Now().Add(10 * time.Second)
+	for !a.keyPending() && a.installing() && time.Now().Before(deadline) {
+		q.drain()
+		time.Sleep(2 * time.Millisecond)
+	}
+	if !a.keyPending() || !a.installing() || a.inst.steps[a.inst.current].Name != "luks-format" {
+		t.Fatalf("TPM install did not wait for the key before formatting (phase %v, current step %d)", a.inst.phase, a.inst.current)
+	}
+	select {
+	case <-a.pipelineDone:
+		t.Fatal("install finished before the key was saved")
+	default:
+	}
+	if !a.beforeQuitPrevented() || a.inst.canceling {
+		t.Fatal("ordinary quit must leave the key and pipeline waiting")
+	}
+	a.closeDenied = false
+	a.onSignal()
+	if !a.closeDenied || a.inst.canceling || a.quitWhenDone {
+		t.Fatal("the first signal must leave the key and pipeline waiting")
+	}
+	a.closeDenied = false
+	a.changed()
+	tt.Frame()
+	tt.Advance(time.Second)
+	if button, ok := tt.AccessByRole(ui.RoleButton, "Continue"); !ok || !button.Disabled {
+		t.Fatal("Continue must be disabled until the key is saved")
+	}
+	if err := tt.Click("I wrote down or photographed all 8 key groups"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Continue"); err != nil {
+		t.Fatal(err)
+	}
+	if a.keyPending() {
+		t.Fatal("the acknowledged key was not cleared")
+	}
+	deadline = time.Now().Add(10 * time.Second)
 	for a.inst.phase == phaseRunning && time.Now().Before(deadline) {
 		q.drain()
 		time.Sleep(2 * time.Millisecond)
@@ -164,7 +202,7 @@ func TestTypedConfirmationStartsTheInstall(t *testing.T) {
 		t.Fatalf("install ended in phase %v: %s %s", a.inst.phase, a.inst.errCode, a.inst.errMessage)
 	}
 	data, err := os.ReadFile(a.inst.recipePath)
-	if err != nil || !strings.Contains(string(data), `disk = "/dev/nvme0n1"`) {
+	if err != nil || !strings.Contains(string(data), `disk = "/dev/nvme0n1"`) || !strings.Contains(string(data), `encryption = "tpm2-luks"`) {
 		t.Fatalf("persisted recipe: %v\n%s", err, data)
 	}
 	tt.Frame()

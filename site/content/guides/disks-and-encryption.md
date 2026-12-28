@@ -55,7 +55,9 @@ The [partitioning implementation](https://github.com/frostyard/firn/blob/main/in
 
 ## Choose an encryption mode
 
-`[security].encryption` is always explicit in a recipe:
+On the [graphical installer's Security page](graphical-installer.md#choose-whether-to-encrypt), encryption starts on with TPM2 auto-unlock if a TPM 2.0 is detected. Select **No encryption** to turn it off. Without a detected TPM 2.0, encryption starts off; you can still choose **Passphrase**. The [terminal wizard](terminal-wizard.md) starts at `none` on all machines.
+
+`[security].encryption` is always explicit in a recipe, including for unattended installs:
 
 | Mode | Unlock behavior |
 | --- | --- |
@@ -80,7 +82,7 @@ This is a section fragment, not a complete recipe. Create the file securely befo
 
 ## Keep the recovery material
 
-With `tpm2-luks`, firn generates and discloses a recovery key. Store it outside the encrypted machine before acknowledging it. The interactive installers show it once behind a blocking acknowledgement and clear it afterwards.
+With `tpm2-luks`, firn generates and discloses a recovery key. Store it outside the encrypted machine before acknowledging it. The interactive installers show it once behind a blocking acknowledgement and clear it afterwards. The graphical installer pauses before LUKS formatting until you acknowledge saving the key.
 
 Headless output deliberately exposes the key: stderr in human mode, stdout in `--json-progress` mode. Treat that stream as secret-bearing. See [progress events](../reference/progress.md#recovery-key-handling).
 

@@ -469,7 +469,11 @@ kiosk (snosi [ADR-0022](https://github.com/frostyard/snosi/blob/main/docs/adr/00
 
 - **Done when:** the installer ISO's graphical entry, with a
   `frostyard-firn-gui` package from a tagged release, installs Snow on real
-  hardware, and the booted system matches the reviewed recipe.
+  hardware, and the booted system matches the reviewed recipe. For
+  [ADR-0025](../adr/0025-default-graphical-encryption-to-tpm2.md), also
+  check that the TPM-only run starts with encryption selected and waits
+  for recovery-key acknowledgement; check explicit opt-out with a TPM
+  present and the initial selection with no TPM.
 
 ## Phase 12 — Release in-use storage
 
