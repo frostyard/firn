@@ -45,6 +45,8 @@ Answer the menu right away. MokManager removes the request from the firmware bef
 
 Installers with firn 0.14.0 or older show a 10-second countdown before the menu: press a key before it ends, or the request is lost. If this machine has a MokManager password, MokManager asks for that password first and shows no countdown.
 
+With a MokManager password, the "no countdown" setting also stays in the firmware after the enrollment. firn cannot see from Linux whether there is such a password, so it cannot avoid this. If you remove the password later, the next MokManager request waits at its menu instead of giving up after 10 seconds. To clear the setting, run `mokutil --timeout 10` as root in the installed system.
+
 This human step is required. A headless install can stage the request but cannot complete it unattended. Do not treat successful staging or a passed dry-run as proof of completed enrollment.
 
 ## Recover from a missed enrollment

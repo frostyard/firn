@@ -76,6 +76,12 @@ func StageMOK(ctx context.Context, r *runner.Runner, certPath, passwordFile stri
 	// after 10 seconds by default; the installed system then does not start.
 	// -1 opens its menu without a countdown. A restart at the menu still
 	// loses the request.
+	//
+	// MokManager clears the setting when it reads it. With a MokManager
+	// password it never does (shim 16.1), so the setting stays, and a later
+	// request opens without a countdown once that password is removed. firn
+	// cannot avoid this: the password is not visible from Linux. "mokutil
+	// --timeout 10" clears the setting; the Secure Boot guide says so.
 	if _, err := r.Run(ctx, "mokutil", "--timeout", "-1"); err != nil {
 		return fmt.Errorf("enroll: mokutil --timeout: %w", err)
 	}
