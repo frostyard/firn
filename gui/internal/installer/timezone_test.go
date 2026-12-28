@@ -69,3 +69,39 @@ func TestTimeZoneSearchOnRegionPage(t *testing.T) {
 		}
 	}
 }
+
+func TestTimeZoneExactIDSurvivesEnterAndTab(t *testing.T) {
+	for _, zone := range []struct{ id, longer string }{
+		{"America/Bahia", "America/Bahia_Banderas"},
+		{"Etc/GMT+1", "Etc/GMT+10"},
+	} {
+		for _, key := range []struct {
+			name string
+			key  ui.Key
+		}{{"Enter", ui.KeyEnter}, {"Tab", ui.KeyTab}} {
+			t.Run(zone.id+"/"+key.name, func(t *testing.T) {
+				a, _ := newTestApp(t, Options{})
+				ready(t, a)
+				a.c.timezone = "UTC"
+				a.lists.timezones = []string{zone.id, zone.longer, "UTC"}
+				a.goTo(pageRegion)
+				tt := ui.NewTester(a.view, 1120, 980)
+				tt.Frame()
+				control, ok := tt.AccessByRole(ui.RoleComboBox, "Time zone")
+				if !ok {
+					t.Fatal("no time zone combobox")
+				}
+				tt.ClickAt(control.Bounds.Center())
+				tt.Key(ui.Ctrl, ui.KeyA)
+				tt.Type(zone.id)
+				tt.Key(0, key.key)
+				if got := a.c.timezone; got != zone.id {
+					t.Fatalf("%s kept %q, want %q", key.name, got, zone.id)
+				}
+				if key.key == ui.KeyTab && !tt.Focused("Keyboard layout") {
+					t.Errorf("Tab moved focus to %q, want Keyboard layout", focusedName(tt))
+				}
+			})
+		}
+	}
+}

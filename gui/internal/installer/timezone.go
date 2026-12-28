@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -34,12 +35,13 @@ func matchingTimeZones(zones []string, query string) []string {
 		return strings.ToLower(strings.Join(strings.Fields(strings.ReplaceAll(text, "_", " ")), " "))
 	}
 	q := fold(query)
-	if q == "" {
+	// An exact ID is already a choice. Do not highlight a longer ID for Enter.
+	if q == "" || slices.Contains(zones, strings.TrimSpace(query)) {
 		return nil
 	}
 	var matches []string
 	for _, id := range zones {
-		if id != query && strings.Contains(fold(id), q) {
+		if strings.Contains(fold(id), q) {
 			matches = append(matches, id)
 		}
 	}
