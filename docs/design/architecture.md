@@ -138,7 +138,9 @@ in-process producer disappears before a terminal event, the TUI
 and command result synthesize the protocol's `stream_truncated` failure rather
 than attributing the crash to user cancellation. The headless human renderer
 also consumes fine-grained `step_progress`, so it and the TUI expose the same
-pipeline movement at different presentation fidelity.
+pipeline movement at different presentation fidelity. The TUI uses a local
+clock to show elapsed time between events without changing the reported
+progress.
 
 ### Preflight
 

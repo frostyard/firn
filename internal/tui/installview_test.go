@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -117,6 +118,54 @@ func startedModel(t *testing.T) installModel {
 		{Name: "write", Weight: 3},
 	}})
 	return m
+}
+
+// A quiet pipeline must still redraw the elapsed time, not the percentage.
+func TestQuietInstallShowsElapsedTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ch := make(chan progress.Event, 1)
+		m, cmd := apply(t, newInstallModel(ch, nil), progress.Start{Steps: []progress.Step{
+			{Name: "preflight", Weight: 1},
+			{Name: "bootc-install", Weight: 4},
+		}})
+		ch <- progress.StepStart{Index: 1, Name: "bootc-install"}
+		if cmd == nil {
+			t.Fatal("start did not schedule any commands")
+		}
+		batch, ok := cmd().(tea.BatchMsg)
+		if !ok || len(batch) != 2 {
+			t.Fatal("start must schedule both a progress read and an independent clock tick")
+		}
+		next, _ := m.Update(batch[0]())
+		m = next.(installModel)
+		percentLine := strings.Split(m.View(), "\n")[2]
+		if !strings.Contains(percentLine, "20%") {
+			t.Fatalf("test expected 20%% progress, got %q", percentLine)
+		}
+		cmd = batch[1]
+		for _, want := range []string{"1s elapsed", "2s elapsed"} {
+			if cmd == nil {
+				t.Fatal("elapsed clock stopped during a quiet step")
+			}
+			next, cmd = m.Update(cmd())
+			m = next.(installModel)
+			view := m.View()
+			if !strings.Contains(view, "step 2/2: bootc-install") || !strings.Contains(view, want) {
+				t.Fatalf("quiet step view missing the step or %q:\n%s", want, view)
+			}
+			if got := strings.Split(view, "\n")[2]; got != percentLine {
+				t.Errorf("clock changed the progress line: %q, want %q", got, percentLine)
+			}
+		}
+		if cmd == nil {
+			t.Fatal("second tick did not schedule the next update")
+		}
+		m, _ = apply(t, m, progress.Done{OK: true})
+		next, pending := m.Update(cmd())
+		if view := next.View(); pending != nil || strings.Contains(view, "elapsed") {
+			t.Fatalf("clock must stop on the held final screen:\n%s", view)
+		}
+	})
 }
 
 func TestWeightsToPercent(t *testing.T) {

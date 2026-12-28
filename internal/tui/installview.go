@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	pbar "github.com/charmbracelet/bubbles/progress"
 	tea "github.com/charmbracelet/bubbletea"
@@ -75,6 +76,13 @@ type eventMsg struct{ event progress.Event }
 // channelClosedMsg reports the event channel closing (pipeline gone).
 type channelClosedMsg struct{}
 
+// elapsedTickMsg refreshes the clock without changing pipeline progress.
+type elapsedTickMsg time.Time
+
+func tickElapsed() tea.Cmd {
+	return tea.Tick(time.Second, func(now time.Time) tea.Msg { return elapsedTickMsg(now) })
+}
+
 // waitForEvent blocks on the channel and hands the next event (or its
 // closing) to Update; each delivery re-arms the read.
 func waitForEvent(ch <-chan progress.Event) tea.Cmd {
@@ -100,6 +108,8 @@ type installModel struct {
 	currentIndex int
 	currentName  string
 	stepFraction float64
+	started      time.Time
+	elapsed      time.Duration
 	tail         []tailLine
 	// Deprecations must survive the rolling activity tail so they remain
 	// visible on the held completion/failure screen.
@@ -173,6 +183,13 @@ func (m installModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case eventMsg:
 		return m.handleEvent(msg.event)
 
+	case elapsedTickMsg:
+		if m.finished {
+			return m, nil
+		}
+		m.elapsed = time.Time(msg).Sub(m.started).Truncate(time.Second)
+		return m, tickElapsed()
+
 	case channelClosedMsg:
 		if !m.result.Done && !m.result.Failed {
 			m.result.Failed = true
@@ -194,6 +211,8 @@ func (m installModel) handleEvent(e progress.Event) (tea.Model, tea.Cmd) {
 		for _, s := range e.Steps {
 			m.totalWeight += s.Weight
 		}
+		m.started = time.Now()
+		return m, tea.Batch(waitForEvent(m.events), tickElapsed())
 
 	case progress.StepStart:
 		m.currentIndex = e.Index
@@ -304,7 +323,9 @@ func (m installModel) runningView() string {
 	fmt.Fprintf(&b, "%s %3.0f%%\n", m.bar.ViewAs(f), f*100)
 
 	if m.currentIndex >= 0 {
-		fmt.Fprintf(&b, "step %d/%d: %s\n", m.currentIndex+1, len(m.steps), m.currentName)
+		line := fmt.Sprintf("step %d/%d: %s (%s elapsed)", m.currentIndex+1, len(m.steps), m.currentName, m.elapsed)
+		b.WriteString(ansi.Wrap(line, textWidth, "/:.-"))
+		b.WriteString("\n")
 	} else {
 		b.WriteString(dimStyle.Render("waiting for pipeline…"))
 		b.WriteString("\n")
