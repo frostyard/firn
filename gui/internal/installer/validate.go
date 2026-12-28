@@ -25,6 +25,7 @@ const (
 	fieldPasswordConfirm   = "gui.password_confirm"
 	fieldCorePreview       = "gui.core_preview"
 	fieldUEFI              = "gui.uefi"
+	fieldNetwork           = "gui.network"
 )
 
 // chooseDisk asks for the disk when none is chosen.
@@ -123,7 +124,7 @@ func requireSecret(add func(string, string, bool), secret, confirm, field, confi
 // one of them keeps the user on that page. Anything unclaimed surfaces on
 // the review page.
 var pageFields = map[page][]string{
-	pageWelcome:  {fieldUEFI},
+	pageWelcome:  {fieldUEFI, fieldNetwork},
 	pageImage:    {"image.", "target.bootloader"},
 	pageStorage:  {fieldDisk, "target.disk", "target.filesystem", "target.btrfs_subvolumes"},
 	pageSecurity: {"security.", fieldPassphrase, fieldPassphraseConfirm, fieldMokPassword, fieldMokConfirm},

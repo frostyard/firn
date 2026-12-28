@@ -57,6 +57,11 @@ func (a *app) welcomePage() {
 		frostui.Hero(frostui.HeroIcon{Logo: logo}, "Install snosi on this computer",
 			"Answer a few questions, review every choice, and only then does anything touch your disk. Defaults are filled in for you; change whatever you like.")
 
+		if a.networkRef != "" {
+			a.retryNetworkWhileOffline()
+			a.follow(a.welcomeNetwork)
+		}
+
 		frostui.Card().Children(func() {
 			cardHeader(iconChip, "This computer", "What the installer detected")
 			ui.Row().Style(s.Gap(frostui.SpaceS), s.Wrap(true)).Children(func() {
@@ -103,17 +108,32 @@ func (a *app) welcomePage() {
 }
 
 func (a *app) welcomeFooter() {
-	footerRow().Children(func() {
-		gradientButton("Get started", iconArrowRight).Style(s.Padding(10, 20)).Disabled(!a.machine.uefi).OnClick(a.act(a.next))
+	size := ui.Current().Size()
+	// At the minimum width there is room for three actions, but not for
+	// the Enter hint beside them. Put it under Get started in that case.
+	compactCheck := func() bool { return a.networkRef != "" && size.Get().Width < compactWizardWidth }
+	enterHint := func() {
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			frostui.Caption("or press")
 			frostui.Shortcut("Enter")
 		})
+	}
+	footerRow().Children(func() {
+		ui.Column().Style(s.Gap(4), s.Align(s.Start)).Children(func() {
+			gradientButton("Get started", iconArrowRight).Style(s.Padding(10, 20)).
+				Disabled(a.shows(func() bool { return !a.machine.uefi || a.networkBlocker() != "" })).OnClick(a.act(a.next))
+			ui.Show(a.shows(func() bool { return compactCheck() && a.networkBlocker() == "" }), enterHint)
+		})
+		if a.networkRef != "" {
+			// Leave this control focusable during a background check.
+			// checkNetwork already ignores overlapping requests.
+			a.control(ghostButton("Check again").OnClick(a.act(a.checkNetwork)), fieldNetwork)
+		}
+		ui.Show(a.shows(func() bool { return !compactCheck() && a.networkBlocker() == "" }), enterHint)
 		ui.Spacer()
 		if a.kiosk {
 			ghostButton("Use the console installer").Tooltip("Use the console installer (Ctrl+Shift+T)").OnClick(a.act(a.useConsole))
 		}
-		size := ui.Current().Size()
 		ui.Show(func() bool { return size.Get().Width >= compactWizardWidth }, func() {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				frostui.Shortcut("F1")
@@ -121,6 +141,29 @@ func (a *app) welcomeFooter() {
 			})
 		})
 	})
+}
+
+func (a *app) welcomeNetwork() {
+	switch a.network {
+	case networkUnchecked:
+		frostui.Loading(a.networkMessage())
+	case networkOffline, networkRegistryUnavailable:
+		detail := networkRequired
+		if a.network == networkOffline {
+			detail += " The installer checks again automatically."
+		}
+		callout(frostui.Warning, a.networkMessage(), detail)
+		frostui.Card().Children(func() {
+			cardHeader(iconGlobe, "Connect to the internet", "Plug in an Ethernet cable, or connect to Wi-Fi:")
+			if a.screenReaderBoot {
+				frostui.Body("The text console does not speak. Use Ethernet if you need speech, or ask for help connecting to Wi-Fi.")
+			}
+			frostui.Body("Press Ctrl+Alt+F2 and log in as root. Run nmtui and choose Activate a connection. Choose your Wi-Fi network and enter its password if needed.")
+			frostui.Body("Quit nmtui and run chvt 1 to return here. Choose Check again to retry now.")
+		})
+	default:
+		callout(frostui.Neutral, a.networkMessage(), "The installer needs internet access to download the system.")
+	}
 }
 
 // --- system image ---

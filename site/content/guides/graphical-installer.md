@@ -36,7 +36,7 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 
 | Page | What to check |
 | --- | --- |
-| Welcome | Machine capabilities and catalog notices. |
+| Welcome | Network check on the graphical snosi ISO, machine capabilities, and catalog notices. |
 | System | The image; optional advanced update reference and bootloader. GRUB 2 is offered only with Secure Boot inactive. |
 | Storage | The disk's path, size, transport, labels, serial and WWN; refusal reasons; filesystem and optional btrfs subvolumes. |
 | Security | Encryption, passphrase confirmation, and MOK enrollment when Secure Boot is active. TPM modes need a TPM. |
@@ -45,6 +45,24 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 | Apps | The image's core Flatpaks preview and extra app IDs. |
 | Review | The exact TOML recipe, disk identity and validation issues. |
 | Install | Progress, warnings, recovery-key acknowledgement and outcome. |
+
+On the graphical snosi ISO, the Welcome page checks the connection before
+letting you choose a system. The installer needs internet access to download
+the system. While no connection is detected, Firn checks again automatically. If no connection is detected, plug in an Ethernet cable or connect
+to Wi-Fi:
+
+1. Press **Ctrl+Alt+F2** to open a text console. Log in as `root`.
+2. Run `nmtui`. Choose **Activate a connection**, select your Wi-Fi network,
+   and enter its password if prompted.
+3. Quit `nmtui` and run `chvt 1` to return to Firn. Wait for the next check or
+   choose **Check again**.
+
+The text console does not speak. If you need speech, use Ethernet or ask for
+help connecting to Wi-Fi.
+
+If Firn could not reach the download server but detected a network, check that
+your connection has internet access. You can still continue; the installer
+checks the selected image again before writing to disk.
 
 Optional locale, timezone and keyboard fields can start with valid values from the running session. The hostname can start from the image name. If creating a user, choose a username yourself; Firn does not derive it from the full name. Change or clear these values as needed; empty optional fields keep the image default.
 
@@ -107,7 +125,7 @@ In [kiosk mode](#kiosk-mode) there are three more shortcuts:
 firn-gui --kiosk
 ```
 
-Kiosk mode is for installer media, where `firn-gui` runs full screen and the console installer waits behind it. Closing the window would drop the user to the console installer with no explanation, so in kiosk mode Close and Ctrl+Q do nothing. Nothing else changes in the wizard.
+Kiosk mode is for installer media, where `firn-gui` runs full screen and the console installer waits behind it. Closing the window would drop the user to the console installer with no explanation, so in kiosk mode Close and Ctrl+Q do nothing. The Welcome page checks the network when every catalog entry is under `ghcr.io/frostyard/` and uses the standard Snosi signing key.
 
 The window has these ends:
 

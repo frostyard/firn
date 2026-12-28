@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "GUI Welcome network check",
+  "correction": "Keep Check again enabled while an automatic check runs. Ignore overlapping requests in the handler so a focused button remains in the keyboard order during the check.",
+  "evidence": "Cross-review of 1accac785ebd420e452620d3d6b7325b46256319: disabling Check again during the background check lost focus and reset Tab navigation to the sidebar.",
+  "promoted_to": "gui/internal/installer/network_test.go"
+}

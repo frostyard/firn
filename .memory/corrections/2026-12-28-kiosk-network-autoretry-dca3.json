@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "GUI Welcome network check",
+  "correction": "An offline result at kiosk startup is provisional because the live network may still be configuring. Retry while Welcome is offline so receiving a DHCP address re-enables Get started without a manual check.",
+  "evidence": "Cross-review of 5249d8dbc6f763c7bd32182099cd4d92ff467dbc: firn-gui.service does not wait for network-online, and TestWelcomeAutomaticallyRechecksUntilNetworkArrives exercises offline results followed by a successful check.",
+  "promoted_to": "gui/internal/installer/network_test.go"
+}

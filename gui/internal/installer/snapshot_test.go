@@ -129,6 +129,19 @@ func snapshotPages(t *testing.T, dir string, dark bool) {
 		snap(a, "02b-kiosk-image")
 		a.page = pageWelcome
 		snap(a, "01b-kiosk-welcome")
+		a.networkRef, a.network = "ghcr.io/frostyard/snow:latest", networkOffline
+		a.changed()
+		snap(a, "01c-kiosk-offline")
+		a.screenReaderBoot = true
+		a.changed()
+		snapshotSized(t, a, dir, "01e-kiosk-offline-speech-760x520", dark, 760, 520, nil)
+		a.screenReaderBoot = false
+		a.network = networkNoProblem
+		a.changed()
+		snap(a, "01d-kiosk-online")
+		snapshotSized(t, a, dir, "01f-kiosk-online-760x520", dark, 760, 520, nil)
+		a.networkRef = ""
+		a.changed()
 		a.showHelp = true
 		snap(a, "10b-kiosk-shortcuts")
 		a.showHelp = false

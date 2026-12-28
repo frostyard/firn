@@ -418,7 +418,7 @@ pipeline in-process.
   controls bind their own signals to the state (`app.text`, `app.flag`),
   so a text input is never remade while the user types.
 
-- **Pages.** Welcome (machine capabilities, catalog notices) → System
+- **Pages.** Welcome (network check in the snosi kiosk, machine capabilities, catalog notices) → System
   (catalog entry; opt-in advanced `target_ref` and bootloader, GRUB 2
   offered only with Secure Boot inactive) → Storage (disk cards with
   availability and refusal reasons from `disk.PlanRelease`, filesystem, btrfs
@@ -431,6 +431,15 @@ pipeline in-process.
   from the session (`$LC_ALL`/`$LANG`, `/etc/localtime`,
   `/etc/default/keyboard`) and the hostname from the image name, only when
   the schema accepts the value.
+- **Network on Welcome.** In kiosk mode, if every catalog entry is under
+  `ghcr.io/frostyard/` and uses the built-in signing-key path, the GUI probes
+  the shared registry before scanning disks. A failed transport
+  check with no routable network address keeps the user on Welcome; the screen
+  explains Ethernet and `nmtui`, the live system console tool for NetworkManager,
+  and retries every two seconds after an offline result while Welcome is open.
+  **Check again** retries without waiting. Other transport failures are advisory
+  because the direct registry check does not know about Skopeo mirrors. The normal image
+  checks still run before disk writes.
 - **Validation.** `validateChoices` (`gui/internal/installer/validate.go`)
   assembles a recipe from the current answers with every secret pointing
   at one 0600 placeholder file, round-trips it through `recipe.Marshal`,
