@@ -47,7 +47,7 @@ If a recovery key appears, store it securely before acknowledging it. The intera
 
 After a successful install, boot from the target disk. With passphrase-only LUKS, enter your encryption passphrase when asked at boot.
 
-If MOK enrollment was staged, a blue menu can appear first. Answer it right away: select **Enroll MOK**, then **Continue** and **Yes**, type the one-time password you entered, then reboot. If the menu is left alone, the machine may restart (a test VM did after about 5 minutes). The enrollment request is then lost, and startup stops at "Security Violation".
+If MOK enrollment was staged, a blue menu can appear first. Answer it right away: select **Enroll MOK** and [check each key in the list](../guides/secure-boot.md#complete-the-next-boot). Only if you expect every key, select **Continue** and **Yes**, type the one-time password you entered, then reboot. If the menu is left alone, the machine may restart (a test VM did after about 5 minutes). The enrollment request is then lost, and startup stops at "Security Violation".
 
 You can still enroll the key without a new install, because firn also puts the public key on the EFI partition:
 
