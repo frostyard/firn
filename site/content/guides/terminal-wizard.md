@@ -54,6 +54,6 @@ The review page shows the exact recipe to install. Choose **Install**, **Start o
 
 The installer checks the chosen disk in preflight, before initial partitioning writes, and before writing the root partition type on systemd-boot installs. For the last check it also compares the disk with the device opened before unmounting. If it cannot verify the disk, it stops without making that write. The checks do not cover other later writes or undo any writes already made. Restart the wizard and choose the target disk again.
 
-The progress view shows steps, warnings with stable codes and the final summary. Ctrl+C during installation cancels the pipeline and keeps the view open while cleanup runs. It cannot undo disk changes. The final screen remains until you dismiss it.
+The progress view shows steps, warnings with stable codes and the final summary. The elapsed time keeps updating even when the percentage stays the same, such as while writing the system image or installing Flatpaks. It does not estimate how much time is left. Ctrl+C during installation cancels the pipeline and keeps the view open while cleanup runs. It cannot undo disk changes. The final screen remains until you dismiss it.
 
 For TPM-only encryption, save the displayed recovery key and press Enter to acknowledge it. The key is cleared after acknowledgement. The saved recipe and secret files stay in the run's private `/run/firn` session until reboot; see [headless reuse](headless-install.md#reuse-a-wizard-recipe).
