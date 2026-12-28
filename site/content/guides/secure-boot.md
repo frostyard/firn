@@ -41,7 +41,7 @@ Create the password file securely before validation. It must be an existing regu
 
 After a successful install with enrollment staged, boot the target disk. MokManager opens its blue menu without a countdown. Select **Enroll MOK**, then **Continue** and **Yes**, then type the one-time password and reboot.
 
-Answer the menu right away. MokManager removes the request from the firmware before it shows the menu, so the request is lost if you select **Continue boot** or if the machine restarts first. In a test VM, the firmware restarted the machine after about 5 minutes at the menu. Then [recover the enrollment](#recover-from-a-missed-enrollment).
+Answer the menu right away. MokManager removes the request from the firmware before it shows the menu, so the request is lost if you select **Continue boot** or if the machine restarts first. We saw a test VM restart by itself after about 5 minutes at the menu. Then [recover the enrollment](#recover-from-a-missed-enrollment).
 
 Installers with firn 0.14.0 or older show a 10-second countdown before the menu: press a key before it ends, or the request is lost. If this machine has a MokManager password, MokManager asks for that password first and shows no countdown.
 

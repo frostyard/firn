@@ -118,6 +118,8 @@ func TestBootcSecureBootPipeline(t *testing.T) {
 							return nil, errors.New("MOK import did not use the requested password hash")
 						}
 						return nil, tc.importErr
+					case slices.Equal(args, []string{"--list-new"}):
+						return []byte("[key 1]\n"), nil
 					case slices.Equal(args, []string{"--timeout", "-1"}):
 						waits = true
 						return nil, nil

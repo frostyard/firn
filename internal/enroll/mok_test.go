@@ -68,6 +68,9 @@ func TestStageMOK(t *testing.T) {
 			importedHash = string(b)
 			return nil, err
 		}
+		if c.name == "mokutil" && c.args[0] == "--list-new" {
+			return []byte("[key 1]\n"), nil
+		}
 		return nil, nil
 	}}
 	if err := StageMOK(context.Background(), rec.runner(), cert, pw); err != nil {
@@ -78,7 +81,8 @@ func TestStageMOK(t *testing.T) {
 	assertCall(t, rec, 1, "openssl", "x509", "-in", cert, "-outform", "DER", "-out", der)
 	hash := rec.calls[2].args[3]
 	assertCall(t, rec, 2, "mokutil", "--import", der, "--hash-file", hash)
-	assertCall(t, rec, 3, "mokutil", "--timeout", "-1")
+	assertCall(t, rec, 3, "mokutil", "--list-new")
+	assertCall(t, rec, 4, "mokutil", "--timeout", "-1")
 	if importedHash != "fakehash\n" {
 		t.Errorf("hash = %q", importedHash)
 	}
@@ -86,6 +90,27 @@ func TestStageMOK(t *testing.T) {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("scratch %s still exists: %v", path, err)
 		}
+	}
+}
+
+// mokutil --import succeeds without a request when the key is already enrolled.
+// A timeout set then would stay for a later, unrelated request.
+func TestStageMOKKeepsTimeoutWithoutRequest(t *testing.T) {
+	dir := t.TempDir()
+	cert, pw := filepath.Join(dir, "mok.pem"), filepath.Join(dir, "password")
+	if err := os.WriteFile(cert, []byte("cert"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pw, []byte("hunter2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec := &recorder{}
+	if err := StageMOK(t.Context(), rec.runner(), cert, pw); err != nil {
+		t.Fatal(err)
+	}
+	assertCall(t, rec, 3, "mokutil", "--list-new")
+	if len(rec.calls) != 4 {
+		t.Errorf("commands after --list-new found no request: %v", rec.calls[4:])
 	}
 }
 
