@@ -39,11 +39,7 @@ Create the password file securely before validation. It must be an existing regu
 
 ## Complete the next boot
 
-After a successful install with enrollment staged, boot the target disk. MokManager opens its blue menu without a countdown. Then:
-
-1. Select **Enroll MOK**. MokManager lists every key in the request: **View key 0**, **View key 1** and so on. There can be more than one, because `mokutil` adds a new key to a request that was already pending on this machine.
-2. Open each key and check that you expect its **Fingerprint**. The one for the snosi images is [below](#recover-from-a-missed-enrollment); for another image, ask its publisher. Press a key to go back to the list.
-3. Only if you expect every key, select **Continue**, then **Yes**, type the one-time password and reboot. Otherwise select **Continue**, then **No**, and turn the machine off. That gives up the whole request; you can then recover the enrollment.
+After a successful install with enrollment staged, boot the target disk. MokManager opens its blue menu without a countdown. Select **Enroll MOK**, then **Continue** and **Yes**, then type the one-time password and reboot. Approve only a request you expect; if the menu shows anything else, choose **Continue boot**.
 
 Answer the menu right away. If it is left alone, the machine may restart: a test VM did after about 5 minutes. The request is then lost, because MokManager removes it from the firmware before it shows the menu. Selecting **Continue boot** loses it too. The way back is the key file on the EFI partition: [recover the enrollment](#recover-from-a-missed-enrollment).
 
@@ -68,25 +64,12 @@ firn puts the image's public key on the EFI System Partition as `snosi-secure-bo
     A0 CB 7D 57 25 14 49 7B 49 49
     ```
 
-4. If it differs, do not enroll the key. Turn the machine off. For a snosi image, use the snosi installer medium as described below. For another image, ask its publisher how to enroll its key.
+4. If it differs, do not enroll the key. Turn the machine off and follow your distribution's install guide.
 5. If it matches, press a key to go back. Select **Continue**, then **Yes**, then **Reboot**.
 
 This is the SHA-1 fingerprint of [snosi's public certificate](https://github.com/frostyard/snosi/blob/main/shared/native-ab/keys/mok-2026.crt). To check it yourself, download that file and run `openssl x509 -in mok-2026.crt -noout -fingerprint -sha1`.
 
-firn 0.14.0 and older did not write that file. For a snosi image installed with those versions, or if the fingerprint differs, request the enrollment again from a snosi installer medium you verified. These commands ask for the snosi key, so they do not help with an image from another publisher:
-
-1. Start the installer and press **Ctrl+Alt+F2**. Log in as `root`; there is no password.
-2. Run these commands. `mokutil --revoke-import` first clears any enrollment request that is still pending, because `mokutil --import` would add the snosi key to it. If you had asked to enroll another key, ask for that again later. `mokutil --import` asks for a new one-time password.
-
-    ```sh
-    openssl x509 -in /usr/lib/snosi/mok.crt -outform DER -out /tmp/snosi.cer
-    mokutil --revoke-import
-    mokutil --import /tmp/snosi.cer
-    mokutil --timeout -1
-    poweroff
-    ```
-
-3. Remove the medium, start the machine and [complete the enrollment](#complete-the-next-boot) with the new password. Check the keys in the list there too: approve only if every fingerprint is one you expect.
+firn 0.14.0 and older did not write that file. For a system installed with those versions, follow your distribution's install guide to recover.
 
 If firmware still refuses the boot chain, check whether MOK enrollment completed and whether you used a compatible secure image. See [troubleshooting](../reference/troubleshooting.md).
 
