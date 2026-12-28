@@ -64,12 +64,12 @@ firn puts the image's public key on the EFI System Partition as `snosi-secure-bo
     A0 CB 7D 57 25 14 49 7B 49 49
     ```
 
-4. If it differs, do not enroll the key. Turn the machine off and use the installer medium as described below.
+4. If it differs, do not enroll the key. Turn the machine off. For a snosi image, use the snosi installer medium as described below. For another image, ask its publisher how to enroll its key.
 5. If it matches, press a key to go back. Select **Continue**, then **Yes**, then **Reboot**.
 
 This is the SHA-1 fingerprint of [snosi's public certificate](https://github.com/frostyard/snosi/blob/main/shared/native-ab/keys/mok-2026.crt). To check it yourself, download that file and run `openssl x509 -in mok-2026.crt -noout -fingerprint -sha1`.
 
-firn 0.14.0 and older did not write that file. For those installs, or if the fingerprint differs, request the enrollment again from a snosi installer medium you verified:
+firn 0.14.0 and older did not write that file. For a snosi image installed with those versions, or if the fingerprint differs, request the enrollment again from a snosi installer medium you verified. These commands enroll only the snosi key, so they do not help with an image from another publisher:
 
 1. Start the installer and press **Ctrl+Alt+F2**. Log in as `root`; there is no password.
 2. Run these commands. `mokutil --import` asks for a new one-time password.
