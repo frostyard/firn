@@ -48,6 +48,8 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 
 Optional locale, timezone and keyboard fields can start with valid values from the running session. The hostname can start from the image name. If creating a user, choose a username yourself; Firn does not derive it from the full name. Change or clear these values as needed; empty optional fields keep the image default.
 
+In **Time zone**, start typing a city name, then select a matching zone. For example, `New York` finds `America/New_York`. You can also type the full IANA time zone ID.
+
 An unavailable disk shows a “Can’t use” explanation on its card, including when it holds the running installer.
 
 Rescanning disks never switches the chosen disk automatically. If the chosen disk disappears or becomes refused, the selection clears and a notice explains why. While a rescan runs, or after it fails, no page after Storage continues: the installer returns to Storage and says why.

@@ -458,6 +458,8 @@ kiosk (snosi [ADR-0022](https://github.com/frostyard/snosi/blob/main/docs/adr/00
    `/run/firn/install.lock`, progress code `install_in_progress`); and a hard error
    when Pango is missing instead of a window with no text. Both wizards also
    [check the selected disk during initial partitioning and root retagging](../design/architecture.md#operational-notes).
+   ✅ The graphical Region page can suggest IANA zones from city names
+   ([design: pages](../design/architecture.md#graphical-installer-gui)).
 10. **Prove it on hardware.** Install Snow with `firn-gui` from the
     installer ISO's graphical entry on a real machine: unencrypted, `tpm2-luks` (recovery key
     shown) and Secure Boot with MOK enrollment, plus the `pkexec` re-exec

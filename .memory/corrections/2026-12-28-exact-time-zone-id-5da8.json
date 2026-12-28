@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "graphical time zone search",
+  "correction": "Stop suggesting longer matches when the field already holds an exact time zone ID, so Enter preserves the typed ID.",
+  "evidence": "Cross-review of e30b3033 found Enter changed America/Bahia to America/Bahia_Banderas and Etc/GMT+1 to Etc/GMT+10; the Region regression exercises Enter and Tab with both IDs.",
+  "promoted_to": "gui/internal/installer/timezone_test.go"
+}
