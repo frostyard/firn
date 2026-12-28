@@ -243,7 +243,12 @@ func TestRecoveryKeyDialogFits(t *testing.T) {
 
 // The finish screen's instructions for the first start are spoken too.
 func TestAnnounceFirstStartInstructions(t *testing.T) {
-	const mok = "If a MOK management screen appears at startup, answer it right away, and press a key only if it counts down. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot. If the password is refused, try the one from an earlier install. If startup stops at a Security Violation, see the Secure Boot guide at frostyard.github.io/firn."
+	mokNotes := []string{
+		"If a blue MOK management screen appears at startup, press a key only if it counts down. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot. If the password is refused, try the one from an earlier install.",
+		"Answer the menu right away. If it is left alone, the machine may restart (a test machine did after about 5 minutes). The enrollment request is then lost, and startup stops at a Security Violation.",
+		"The way back is the key file on the EFI partition: choose OK, and press a key if it counts down. Choose Enroll key from disk, EFI-SYSTEM, snosi-secure-boot-key.cer, then View key 0. Check the fingerprint as the Secure Boot guide at frostyard.github.io/firn says. Only if it matches, press a key to go back, then choose Continue, Yes and Reboot.",
+	}
+	mok := strings.Join(mokNotes, " ")
 	for _, tc := range []struct {
 		encryption, mok string
 		secureBoot      bool
@@ -264,8 +269,10 @@ func TestAnnounceFirstStartInstructions(t *testing.T) {
 		a.inst.phase = phaseDone
 		a.changed()
 		wantAnnouncements(t, tt, displayName(a.c.entry.Name)+" is installed. Remove the installation media, then restart into your new system."+tc.want)
-		if tc.want != "" && !tt.HasText(strings.TrimSpace(tc.want)) && !tt.HasText("Restart when you are ready."+tc.want) {
-			t.Errorf("%+v: not shown: %q", tc, tt.Texts())
+		for _, note := range a.startupNotes() {
+			if !tt.HasText(note) {
+				t.Errorf("%+v: not shown: %q in %q", tc, note, tt.Texts())
+			}
 		}
 		tt.Close()
 	}

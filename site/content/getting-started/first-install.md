@@ -45,6 +45,15 @@ Read the final summary before leaving the installer. Warnings can report apps th
 
 If a recovery key appears, store it securely before acknowledging it. The interactive installer shows it only once and does not repeat it into ordinary logs.
 
-After a successful install, boot from the target disk. If MOK enrollment was staged, complete MokManager with the one-time password you entered. With passphrase-only LUKS, enter your encryption passphrase when asked at boot.
+After a successful install, boot from the target disk. With passphrase-only LUKS, enter your encryption passphrase when asked at boot.
+
+If MOK enrollment was staged, a blue menu can appear first. Answer it right away: select **Enroll MOK**, then **Continue** and **Yes**, type the one-time password you entered, then reboot. If the menu is left alone, the machine may restart (a test VM did after about 5 minutes). The enrollment request is then lost, and startup stops at "Security Violation".
+
+You can still enroll the key without a new install, because firn also puts the public key on the EFI partition:
+
+1. Select **OK**, and press a key if a countdown appears.
+2. Select **Enroll key from disk**, then `EFI-SYSTEM`, then `snosi-secure-boot-key.cer`.
+3. Select **View key 0** and check the fingerprint as the [Secure Boot guide](../guides/secure-boot.md#recover-from-a-missed-enrollment) says. If it differs, do not enroll the key; follow that guide.
+4. If it matches, press a key to go back. Select **Continue**, then **Yes**, then **Reboot**.
 
 The installer prints a headless reproduction command unless it could not verify the chosen disk. Its recipe and secret files remain in a private session directory below `/run/firn` until the live environment reboots. They are not a permanent backup. Protect them if you retain a copy, and review them before any later destructive run.
