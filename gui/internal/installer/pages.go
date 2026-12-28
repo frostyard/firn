@@ -108,20 +108,28 @@ func (a *app) welcomePage() {
 }
 
 func (a *app) welcomeFooter() {
-	footerRow().Children(func() {
-		gradientButton("Get started", iconArrowRight).Style(s.Padding(10, 20)).
-			Disabled(a.shows(func() bool { return !a.machine.uefi || a.networkBlocker() != "" })).OnClick(a.act(a.next))
-		if a.networkRef != "" {
-			a.control(ghostButton("Check again").Disabled(a.shows(func() bool { return a.networkBusy })).
-				OnClick(a.act(a.checkNetwork)), fieldNetwork)
-		}
-		size := ui.Current().Size()
-		ui.Show(a.shows(func() bool { return size.Get().Width >= compactWizardWidth && a.networkBlocker() == "" }), func() {
-			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-				frostui.Caption("or press")
-				frostui.Shortcut("Enter")
-			})
+	size := ui.Current().Size()
+	// At the minimum width there is room for three actions, but not for
+	// the Enter hint beside them. Put it under Get started in that case.
+	compactCheck := func() bool { return a.networkRef != "" && size.Get().Width < compactWizardWidth }
+	enterHint := func() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			frostui.Caption("or press")
+			frostui.Shortcut("Enter")
 		})
+	}
+	footerRow().Children(func() {
+		ui.Column().Style(s.Gap(4), s.Align(s.Start)).Children(func() {
+			gradientButton("Get started", iconArrowRight).Style(s.Padding(10, 20)).
+				Disabled(a.shows(func() bool { return !a.machine.uefi || a.networkBlocker() != "" })).OnClick(a.act(a.next))
+			ui.Show(a.shows(func() bool { return compactCheck() && a.networkBlocker() == "" }), enterHint)
+		})
+		if a.networkRef != "" {
+			// Leave this control focusable during a background check.
+			// checkNetwork already ignores overlapping requests.
+			a.control(ghostButton("Check again").OnClick(a.act(a.checkNetwork)), fieldNetwork)
+		}
+		ui.Show(a.shows(func() bool { return !compactCheck() && a.networkBlocker() == "" }), enterHint)
 		ui.Spacer()
 		if a.kiosk {
 			ghostButton("Use the console installer").Tooltip("Use the console installer (Ctrl+Shift+T)").OnClick(a.act(a.useConsole))

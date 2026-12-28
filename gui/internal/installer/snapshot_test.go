@@ -139,6 +139,7 @@ func snapshotPages(t *testing.T, dir string, dark bool) {
 		a.network = networkNoProblem
 		a.changed()
 		snap(a, "01d-kiosk-online")
+		snapshotSized(t, a, dir, "01f-kiosk-online-760x520", dark, 760, 520, nil)
 		a.networkRef = ""
 		a.changed()
 		a.showHelp = true

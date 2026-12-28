@@ -66,6 +66,9 @@ func TestWelcomeChecksNetworkBeforeDiskScan(t *testing.T) {
 	results <- nil
 	waitForNetwork(t, a, q, networkNoProblem)
 	tt.Frame()
+	if err := tt.Focus("Get started"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Key(0, ui.KeyEnter)
 	if a.page != pageImage {
 		t.Fatal("a successful recheck did not let Enter proceed to the System page")
@@ -93,19 +96,37 @@ func TestWelcomeAutomaticallyRechecksUntilNetworkArrives(t *testing.T) {
 	tt := ui.NewTester(a.view, 760, 520)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	if err := tt.Focus("Check again"); err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []networkState{networkOffline, networkNoProblem} {
 		tt.Advance(networkRetryDelay)
 		if !a.networkBusy || a.network != networkOffline {
 			t.Fatal("did not start the next check while keeping the offline message")
 		}
+		tt.Frame()
+		if !tt.Focused("Check again") {
+			t.Fatal("automatic recheck stole focus from Check again")
+		}
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused("Use the console installer") {
+			t.Fatal("Tab did not move from Check again to the console action during a recheck")
+		}
+		tt.Key(ui.Shift, ui.KeyTab)
+		if !tt.Focused("Check again") {
+			t.Fatal("Check again was not focusable during a recheck")
+		}
 		waitForNetwork(t, a, q, want)
 		tt.Frame()
+		if !tt.Focused("Check again") {
+			t.Fatal("the result of the automatic recheck stole focus")
+		}
 	}
 	tt.Advance(2 * networkRetryDelay)
 	if a.networkBusy {
 		t.Fatal("automatic checks continued after the network came up")
 	}
-	tt.Key(0, ui.KeyEnter)
+	tt.Key(ui.Alt, ui.KeyRight)
 	if a.page != pageImage {
 		t.Fatal("Welcome stayed blocked after DHCP completed")
 	}
@@ -125,6 +146,31 @@ func TestOfflineWelcomeFooterAndSpeechAtMinimumSize(t *testing.T) {
 	}
 	if !tt.HasText("The text console does not speak. Use Ethernet if you need speech, or ask for help connecting to Wi-Fi.") {
 		t.Fatal("speech boot did not warn that Wi-Fi setup switches to a non-speaking console")
+	}
+}
+
+func TestWelcomeEnterHintAtMinimumSize(t *testing.T) {
+	for _, mode := range []string{"desktop", "kiosk", "network kiosk"} {
+		t.Run(mode, func(t *testing.T) {
+			a, _ := newTestApp(t, Options{Kiosk: mode != "desktop"})
+			if mode == "network kiosk" {
+				a.networkRef, a.network = stockRegistryRef(catalog.Builtin()), networkNoProblem
+				a.changed()
+			}
+			const width, height = 760, 520
+			tt := ui.NewTester(a.view, width, height)
+			t.Cleanup(tt.Close)
+			tt.Frame()
+			insideViewport(t, tt, "or press", width, height)
+			insideViewport(t, tt, "Enter", width, height)
+			insideViewport(t, tt, "Get started", width, height)
+			if a.kiosk {
+				insideViewport(t, tt, "Use the console installer", width, height)
+			}
+			if a.networkRef != "" {
+				insideViewport(t, tt, "Check again", width, height)
+			}
+		})
 	}
 }
 
