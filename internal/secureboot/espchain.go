@@ -40,7 +40,8 @@ const (
 
 // KeyFile is the image's MOK certificate at the top of the ESP, as DER: the
 // form MokManager's "Enroll key from disk" reads. It lets a person enroll the
-// key when the staged enrollment request is gone.
+// key when the staged enrollment request is gone. The ESP is writable, so the
+// Secure Boot guide has that person compare the fingerprint first.
 const KeyFile = "snosi-secure-boot-key.cer"
 
 // StageESPChain writes the Secure Boot chain onto a freshly installed ESP.

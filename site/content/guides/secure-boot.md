@@ -39,9 +39,11 @@ Create the password file securely before validation. It must be an existing regu
 
 ## Complete the next boot
 
-After a successful install with enrollment staged, boot the target disk. MokManager opens its blue menu. Answer it within 5 minutes. Select **Enroll MOK**, then **Continue** and **Yes**, then type the one-time password and reboot. Do not select **Continue boot**: it discards the request.
+After a successful install with enrollment staged, boot the target disk. MokManager opens its blue menu without a countdown. Select **Enroll MOK**, then **Continue** and **Yes**, then type the one-time password and reboot.
 
-After about 5 minutes without an answer, the firmware restarts the machine. The request is still there, but MokManager now shows a 10-second countdown first: press a key before it ends, or the request is discarded. Installers with firn 0.14.0 or older show this countdown at the first start already.
+Answer the menu right away. MokManager removes the request from the firmware before it shows the menu, so the request is lost if you select **Continue boot** or if the machine restarts first. In a test VM, the firmware restarted the machine after about 5 minutes at the menu. Then [recover the enrollment](#recover-from-a-missed-enrollment).
+
+Installers with firn 0.14.0 or older show a 10-second countdown before the menu: press a key before it ends, or the request is lost. If this machine has a MokManager password, MokManager asks for that password first and shows no countdown.
 
 This human step is required. A headless install can stage the request but cannot complete it unattended. Do not treat successful staging or a passed dry-run as proof of completed enrollment.
 
@@ -49,13 +51,23 @@ This human step is required. A headless install can stage the request but cannot
 
 Without the enrollment, the start stops at "Verification failed: (0x1A) Security Violation". You do not need to install again, and Secure Boot can stay on.
 
-firn puts the public key on the EFI System Partition as `snosi-secure-boot-key.cer`:
+firn puts the image's public key on the EFI System Partition as `snosi-secure-boot-key.cer`. MokManager trusts any key you select, and other software can write to that partition. Compare the fingerprint before you enroll the key:
 
-1. At "Security Violation", select **OK**, then press a key before the 10-second countdown ends.
-2. Select **Enroll key from disk**, then the entry for the EFI System Partition (`EFI-SYSTEM`), then `snosi-secure-boot-key.cer`.
-3. Select **Continue**, then **Yes**, then **Reboot**. This path asks for no password.
+1. At "Security Violation", select **OK**. Press a key if a countdown appears, or type the MokManager password if this machine has one.
+2. Select **Enroll key from disk**, then the EFI System Partition (`EFI-SYSTEM`), then `snosi-secure-boot-key.cer`. If the menu also offers **Reset MOK**, do not select it: it deletes enrolled keys.
+3. Select **View key 0** and compare **Fingerprint** with the one your image's publisher gives. For the snosi images (Snow, Snowfield, Sundog and Floe) it is:
 
-firn 0.14.0 and older did not write that file. Request the enrollment again from the installer medium:
+    ```text
+    E6 E0 44 C0 19 2C 2B DA A5 D9
+    A0 CB 7D 57 25 14 49 7B 49 49
+    ```
+
+4. If it differs, do not enroll the key. Turn the machine off and use the installer medium as described below.
+5. If it matches, press a key to go back. Select **Continue**, then **Yes**, then **Reboot**.
+
+This is the SHA-1 fingerprint of [snosi's public certificate](https://github.com/frostyard/snosi/blob/main/shared/native-ab/keys/mok-2026.crt). To check it yourself, download that file and run `openssl x509 -in mok-2026.crt -noout -fingerprint -sha1`.
+
+firn 0.14.0 and older did not write that file. For those installs, or if the fingerprint differs, request the enrollment again from a snosi installer medium you verified:
 
 1. Start the installer and press **Ctrl+Alt+F2**. Log in as `root`; there is no password.
 2. Run these commands. `mokutil --import` asks for a new one-time password.

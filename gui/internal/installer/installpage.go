@@ -182,9 +182,10 @@ func (a *app) startupNotes() []string {
 		// it offers. The steps are those of the Secure Boot guide.
 		// mokutil skips a key that is already in a pending request, which then
 		// keeps the password of the install that made it.
-		// The menu opens on Continue boot, which discards the request, so a
-		// key press is right only for the countdown.
-		notes = append(notes, "If a MOK management screen appears at startup, answer it within 5 minutes, and press a key only if it counts down. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot. If the password is refused, try the one from an earlier install. If startup stops at a Security Violation, choose OK, press a key within a few seconds, then choose Enroll key from disk and snosi-secure-boot-key.cer.")
+		// The menu opens on Continue boot, which gives up the request, so a
+		// key press is right only for the countdown. The guide, not this page,
+		// has the recovery: it includes the fingerprint to check.
+		notes = append(notes, "If a MOK management screen appears at startup, answer it right away, and press a key only if it counts down. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot. If the password is refused, try the one from an earlier install. If startup stops at a Security Violation, see the Secure Boot guide at frostyard.github.io/firn.")
 	}
 	return notes
 }

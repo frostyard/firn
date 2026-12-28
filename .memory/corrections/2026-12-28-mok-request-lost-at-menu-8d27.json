@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "MOK enrollment instructions",
+  "correction": "MokManager deletes the pending request before it shows its menu, so any restart at the menu loses it, not the countdown after the restart. With a MokManager password it asks for that first and shows no countdown.",
+  "evidence": "Review of e2418c0: check_mok_request and verify_pw in MokManager.c of shim 16.1. Confirmed in a VM: after a reset at the menu, the next menu had no Enroll MOK.",
+  "promoted_to": "site/content/guides/secure-boot.md"
+}
