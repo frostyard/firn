@@ -21,6 +21,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/frostui"
 
+	"github.com/frostyard/firn/internal/bootcimg"
 	"github.com/frostyard/firn/internal/catalog"
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/platform"
@@ -111,6 +112,10 @@ type app struct {
 	focusWanted string
 	// refusing is set while refuse moves the focus.
 	refusing bool
+
+	networkRef   string
+	network      networkState
+	networkProbe bootcimg.Prober
 
 	disks        []diskInfo
 	disksErr     string
@@ -220,7 +225,7 @@ func (a *app) openWindow(create func(mygo.WindowOptions) *mygo.Window, workArea 
 	})
 }
 
-// startWindow shows and wires up the installer and starts its first disk scan.
+// startWindow shows the installer and starts its first connection or disk check.
 // It runs on the main thread once the application is ready.
 func (a *app) startWindow() *mygo.Window {
 	win := a.openWindow(mygo.NewWindow, func() mygo.Rectangle { return mygo.Screen.PrimaryDisplay().WorkArea })
@@ -248,7 +253,12 @@ func (a *app) startWindow() *mygo.Window {
 		}
 	})
 	a.takeSignals()
-	a.rescan()
+	if a.networkRef != "" {
+		a.checkNetwork()
+		a.changed()
+	} else {
+		a.rescan()
+	}
 	return win
 }
 
@@ -364,6 +374,10 @@ func newApp(o Options) (*app, error) {
 		tick: ui.NewSignal(0),
 
 		screenReaderBoot: os.Getenv("FIRN_SCREEN_READER") != "",
+	}
+	if o.Kiosk && !o.Demo {
+		a.networkRef = stockRegistryRef(entries)
+		a.networkProbe = bootcimg.HTTPRegistryProbe
 	}
 	if warn != nil {
 		a.notices = append(a.notices, warn.Error())
@@ -614,6 +628,9 @@ func (a *app) validate() fieldErrors {
 	if !a.machine.uefi {
 		errs[fieldUEFI] = fieldError{msg: sentence(platform.RequireUEFI(false).Error())}
 	}
+	if msg := a.networkBlocker(); msg != "" {
+		errs[fieldNetwork] = fieldError{msg: msg}
+	}
 	return errs
 }
 
@@ -655,7 +672,7 @@ func (a *app) canReach(p page) bool {
 	if a.page == pageInstall || p >= pageInstall || p > a.furthest {
 		return false
 	}
-	for q := pageImage; q < p; q++ {
+	for q := pageWelcome; q < p; q++ {
 		if !a.pageValid(q) {
 			return false
 		}

@@ -57,6 +57,10 @@ func (a *app) welcomePage() {
 		frostui.Hero(frostui.HeroIcon{Logo: logo}, "Install snosi on this computer",
 			"Answer a few questions, review every choice, and only then does anything touch your disk. Defaults are filled in for you; change whatever you like.")
 
+		if a.networkRef != "" {
+			a.follow(a.welcomeNetwork)
+		}
+
 		frostui.Card().Children(func() {
 			cardHeader(iconChip, "This computer", "What the installer detected")
 			ui.Row().Style(s.Gap(frostui.SpaceS), s.Wrap(true)).Children(func() {
@@ -104,7 +108,12 @@ func (a *app) welcomePage() {
 
 func (a *app) welcomeFooter() {
 	footerRow().Children(func() {
-		gradientButton("Get started", iconArrowRight).Style(s.Padding(10, 20)).Disabled(!a.machine.uefi).OnClick(a.act(a.next))
+		gradientButton("Get started", iconArrowRight).Style(s.Padding(10, 20)).
+			Disabled(a.shows(func() bool { return !a.machine.uefi || a.networkBlocker() != "" })).OnClick(a.act(a.next))
+		if a.networkRef != "" {
+			a.control(ghostButton("Check again").Disabled(a.shows(func() bool { return a.network == networkChecking })).
+				OnClick(a.act(a.checkNetwork)), fieldNetwork)
+		}
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			frostui.Caption("or press")
 			frostui.Shortcut("Enter")
@@ -121,6 +130,22 @@ func (a *app) welcomeFooter() {
 			})
 		})
 	})
+}
+
+func (a *app) welcomeNetwork() {
+	switch a.network {
+	case networkUnchecked, networkChecking:
+		frostui.Loading(a.networkMessage())
+	case networkOffline, networkRegistryUnavailable:
+		callout(frostui.Warning, a.networkMessage(), networkRequired)
+		frostui.Card().Children(func() {
+			cardHeader(iconGlobe, "Connect to the internet", "Plug in an Ethernet cable, or connect to Wi-Fi:")
+			frostui.Body("Press Ctrl+Alt+F2 and log in as root. Run nmtui and choose Activate a connection. Choose your Wi-Fi network and enter its password if needed.")
+			frostui.Body("Quit nmtui and run chvt 1 to return here. Choose Check again.")
+		})
+	default:
+		callout(frostui.Neutral, a.networkMessage(), "The installer needs internet access to download the system.")
+	}
 }
 
 // --- system image ---

@@ -15,6 +15,7 @@ import (
 // page's in the order the page shows them. The names are the ones on the page.
 var formFields = []struct{ id, name string }{
 	{fieldUEFI, "This computer cannot run snosi"},
+	{fieldNetwork, "Network"},
 
 	{"image.ref", "System image"},
 	{"image.cosign_pub_key", "System image"},

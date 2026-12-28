@@ -461,7 +461,10 @@ kiosk (snosi [ADR-0022](https://github.com/frostyard/snosi/blob/main/docs/adr/00
 10. **Prove it on hardware.** Install Snow with `firn-gui` from the
     installer ISO's graphical entry on a real machine: unencrypted, `tpm2-luks` (recovery key
     shown) and Secure Boot with MOK enrollment, plus the `pkexec` re-exec
-    and a GoReleaser snapshot release of the `GOTOOLCHAIN=auto` build.
+    and a GoReleaser snapshot release of the `GOTOOLCHAIN=auto` build. Capture
+    the [Welcome network check](../design/architecture.md#graphical-installer-gui)
+    offline and after reconnecting with Ethernet and Wi-Fi, before continuing
+    past image preflight.
 
 - **Done when:** the installer ISO's graphical entry, with a
   `frostyard-firn-gui` package from a tagged release, installs Snow on real

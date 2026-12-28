@@ -83,6 +83,17 @@ func (a *app) announceChanges(c *ui.Context) {
 		}
 	})
 
+	watchChange(a.live(func() string {
+		if a.page != pageWelcome || a.networkRef == "" {
+			return ""
+		}
+		return a.networkMessage()
+	}), func(text, _ string) {
+		if text != "" {
+			c.Announce(text)
+		}
+	})
+
 	a.announceInstall(c)
 }
 
