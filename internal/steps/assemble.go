@@ -66,7 +66,7 @@ func bootcSteps(r *recipe.Recipe) []pipeline.Step {
 		// tpm-enroll (which reads the UKI .pcrpkey, not EFI/BOOT); placed
 		// after it to keep the "tpm-enroll before retag" invariant intact.
 		steps = append(steps, pipeline.Step{Name: "esp-stage", Weight: 2, Destructive: true,
-			Tools: []string{"sbverify"}, Run: runESPStageBootc})
+			Tools: []string{"sbverify", "openssl"}, Run: runESPStageBootc})
 	}
 	if r.Target.Bootloader != "grub2" {
 		// UKI-style BLS entries boot via gpt-auto discovery, which needs

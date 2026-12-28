@@ -39,11 +39,37 @@ Create the password file securely before validation. It must be an existing regu
 
 ## Complete the next boot
 
-After a successful install with enrollment staged, boot the target disk. Shim offers MOK management for a few seconds: press a key before the timeout, or the boot continues without enrollment. Select **Enroll MOK**, then **Continue** and **Yes**, then type the one-time password and reboot.
+After a successful install with enrollment staged, boot the target disk. MokManager opens its blue menu. Answer it within 5 minutes. Select **Enroll MOK**, then **Continue** and **Yes**, then type the one-time password and reboot. Do not select **Continue boot**: it discards the request.
+
+After about 5 minutes without an answer, the firmware restarts the machine. The request is still there, but MokManager now shows a 10-second countdown first: press a key before it ends, or the request is discarded. Installers with firn 0.14.0 or older show this countdown at the first start already.
 
 This human step is required. A headless install can stage the request but cannot complete it unattended. Do not treat successful staging or a passed dry-run as proof of completed enrollment.
 
-If firmware refuses the boot chain, check whether MOK enrollment completed and whether you used a compatible secure image. See [troubleshooting](../reference/troubleshooting.md).
+## Recover from a missed enrollment
+
+Without the enrollment, the start stops at "Verification failed: (0x1A) Security Violation". You do not need to install again, and Secure Boot can stay on.
+
+firn puts the public key on the EFI System Partition as `snosi-secure-boot-key.cer`:
+
+1. At "Security Violation", select **OK**, then press a key before the 10-second countdown ends.
+2. Select **Enroll key from disk**, then the entry for the EFI System Partition (`EFI-SYSTEM`), then `snosi-secure-boot-key.cer`.
+3. Select **Continue**, then **Yes**, then **Reboot**. This path asks for no password.
+
+firn 0.14.0 and older did not write that file. Request the enrollment again from the installer medium:
+
+1. Start the installer and press **Ctrl+Alt+F2**. Log in as `root`; there is no password.
+2. Run these commands. `mokutil --import` asks for a new one-time password.
+
+    ```sh
+    openssl x509 -in /usr/lib/snosi/mok.crt -outform DER -out /tmp/snosi.cer
+    mokutil --import /tmp/snosi.cer
+    mokutil --timeout -1
+    poweroff
+    ```
+
+3. Remove the medium, start the machine and [complete the enrollment](#complete-the-next-boot) with the new password.
+
+If firmware still refuses the boot chain, check whether MOK enrollment completed and whether you used a compatible secure image. See [troubleshooting](../reference/troubleshooting.md).
 
 ## Do not use overrides to change firmware
 

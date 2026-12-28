@@ -243,7 +243,7 @@ func TestRecoveryKeyDialogFits(t *testing.T) {
 
 // The finish screen's instructions for the first start are spoken too.
 func TestAnnounceFirstStartInstructions(t *testing.T) {
-	const mok = "If a MOK management screen appears at startup, press a key within a few seconds. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot. If the password is refused, try the one from an earlier install."
+	const mok = "If a MOK management screen appears at startup, answer it within 5 minutes, and press a key only if it counts down. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot. If the password is refused, try the one from an earlier install. If startup stops at a Security Violation, choose OK, press a key within a few seconds, then choose Enroll key from disk and snosi-secure-boot-key.cer."
 	for _, tc := range []struct {
 		encryption, mok string
 		secureBoot      bool

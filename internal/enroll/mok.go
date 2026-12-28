@@ -60,5 +60,12 @@ func StageMOK(ctx context.Context, r *runner.Runner, certPath, passwordFile stri
 	if _, err := r.Run(ctx, "mokutil", "--import", derPath, "--hash-file", hashPath); err != nil {
 		return fmt.Errorf("enroll: mokutil --import: %w", err)
 	}
+	// By default MokManager gives up after 10 seconds and discards the
+	// request, and the installed system then does not start. -1 opens its menu
+	// without a countdown. MokManager uses this setting once, and the
+	// firmware's boot watchdog still restarts the machine after 5 minutes.
+	if _, err := r.Run(ctx, "mokutil", "--timeout", "-1"); err != nil {
+		return fmt.Errorf("enroll: mokutil --timeout: %w", err)
+	}
 	return nil
 }

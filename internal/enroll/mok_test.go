@@ -78,6 +78,7 @@ func TestStageMOK(t *testing.T) {
 	assertCall(t, rec, 1, "openssl", "x509", "-in", cert, "-outform", "DER", "-out", der)
 	hash := rec.calls[2].args[3]
 	assertCall(t, rec, 2, "mokutil", "--import", der, "--hash-file", hash)
+	assertCall(t, rec, 3, "mokutil", "--timeout", "-1")
 	if importedHash != "fakehash\n" {
 		t.Errorf("hash = %q", importedHash)
 	}

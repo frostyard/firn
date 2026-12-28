@@ -16,6 +16,7 @@ import (
 	"github.com/frostyard/firn/internal/pipeline"
 	"github.com/frostyard/firn/internal/progress"
 	"github.com/frostyard/firn/internal/runner"
+	"github.com/frostyard/firn/internal/secureboot"
 )
 
 // ADR-0014: staging both the ESP chain and the MOK import is required for a
@@ -80,6 +81,7 @@ func TestBootcSecureBootPipeline(t *testing.T) {
 				}
 			}
 			var imports int
+			var waits bool
 			commands := make(map[string][]string)
 			checkedTools := make(map[string]bool)
 			fake := runner.NewFake(func(ctx context.Context, name string, args ...string) ([]byte, error) {
@@ -116,6 +118,9 @@ func TestBootcSecureBootPipeline(t *testing.T) {
 							return nil, errors.New("MOK import did not use the requested password hash")
 						}
 						return nil, tc.importErr
+					case slices.Equal(args, []string{"--timeout", "-1"}):
+						waits = true
+						return nil, nil
 					default:
 						return nil, errors.New("unexpected mokutil invocation")
 					}
@@ -158,6 +163,9 @@ func TestBootcSecureBootPipeline(t *testing.T) {
 			if err != nil || last.Kind() != "done" {
 				t.Fatalf("secure installation did not complete: %v; terminal event = %#v", err, last)
 			}
+			if !waits {
+				t.Error("MokManager keeps its countdown, which discards the request")
+			}
 			// Preflight promises to check required host tools before any disk
 			// writes (architecture.md, "Preflight"). Check the commands the
 			// late, optional TPM and Secure Boot steps actually ran.
@@ -179,6 +187,9 @@ func TestBootcSecureBootPipeline(t *testing.T) {
 				if err != nil || string(data) != want {
 					t.Errorf("ESP %s = %q, %v; want its image artifact %q", name, data, err, want)
 				}
+			}
+			if data, err := os.ReadFile(filepath.Join(target, "boot/efi", secureboot.KeyFile)); err != nil || string(data) != der {
+				t.Errorf("ESP %s = %q, %v; want the certificate as DER", secureboot.KeyFile, data, err)
 			}
 		})
 	}
