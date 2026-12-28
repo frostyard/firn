@@ -244,11 +244,16 @@ func gradientFill(k frostui.ThemeColors) s.Attr {
 	return fill
 }
 
-// dangerButton is a primary button for an action that erases a disk, drawn
-// as the kit draws a destructive confirmation: the danger tone's face,
-// outline and text.
+// dangerButton keeps the danger fill on hover and press, with a stronger
+// outline as feedback. A primary accent fill makes the danger ink hard to read.
 func dangerButton(label, icon string) ui.Element {
-	return ui.PrimaryButton("").Label(label).Style(toneFace(frostui.Danger), s.TextColor(s.Palette.Danger)).
+	c := ui.Current()
+	feedback := s.Dynamic(func() s.Attr {
+		fill := s.Background(frostui.ToneFill(c.Theme(), frostui.Danger))
+		line := s.BorderColor(s.Palette.Danger)
+		return s.Of(s.Hover(fill, line), s.Pressed(fill, line))
+	})
+	return ui.Button("").Label(label).Style(toneFace(frostui.Danger), s.TextColor(s.Palette.Danger), feedback).
 		Children(func() {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				if icon != "" {
