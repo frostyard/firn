@@ -218,9 +218,11 @@ use the **Debian shim** (Microsoft-trusted) to chainload a
 MokManager (`mmx64.efi`). `internal/steps/assemble.go` inserts `esp-stage`
 after the bootc deployment to validate `/usr/lib/snosi/bootc-secure.json`
 and stage that chain, then runs `mok-stage` last to import the image's MOK
-with `mokutil`. MokManager prompts the user to complete enrollment on first
-boot; the image-owned `snosi-bootc-bootloader-reconcile.service` preserves
-the signed second stage across bootc updates.
+with `mokutil`. MokManager opens without its countdown for the user to
+complete enrollment on first boot, and the certificate on the ESP
+(`snosi-secure-boot-key.cer`) lets the user enroll it later; the image-owned
+`snosi-bootc-bootloader-reconcile.service` preserves the signed second stage
+across bootc updates.
 
 The implementation ports fisherman's `internal/secure` behavior into
 `internal/secureboot` and reuses the MOK helper (now `internal/enroll/mok.go`) through the bootc

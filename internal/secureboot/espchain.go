@@ -38,6 +38,12 @@ const (
 	imageSecondStage = "usr/lib/snosi/bootc/systemd-bootx64.efi"
 )
 
+// KeyFile is the image's MOK certificate at the top of the ESP, as DER: the
+// form MokManager's "Enroll key from disk" reads. It lets a person enroll the
+// key when the staged enrollment request is gone. The ESP is writable, so the
+// Secure Boot guide has that person compare the fingerprint first.
+const KeyFile = "snosi-secure-boot-key.cer"
+
 // StageESPChain writes the Secure Boot chain onto a freshly installed ESP.
 //
 // `bootc install --bootloader systemd` writes plain systemd-boot as
@@ -48,6 +54,8 @@ const (
 //	EFI/BOOT/BOOTX64.EFI   shim, Microsoft-signed -- what firmware runs
 //	EFI/BOOT/grubx64.efi   MOK-signed systemd-boot -- what shim chainloads
 //	EFI/BOOT/mmx64.efi     MokManager -- enrolls the MOK on first boot
+//
+// It also writes KeyFile, the way back when the enrollment was missed.
 //
 // This is the step that was missing entirely on firn's bootc path (ADR-0014):
 // on the native A/B path the chain is placed by mkosi/repart, and on the bootc
@@ -99,6 +107,10 @@ func StageESPChain(ctx context.Context, r *runner.Runner, targetDir, imageRoot, 
 		if err := assertPESigned(ctx, r, filepath.Join(imageRoot, component)); err != nil {
 			return err
 		}
+	}
+
+	if _, err := r.Run(ctx, "openssl", "x509", "-in", certificate, "-outform", "DER", "-out", filepath.Join(targetDir, "boot/efi", KeyFile)); err != nil {
+		return fmt.Errorf("secureboot: writing the MOK certificate to the ESP: %w", err)
 	}
 
 	// shim LAST: until it is in place the firmware entry point is still bootc's

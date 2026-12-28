@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "MOK enrollment staging",
+  "correction": "Set MokTimeout only when a request is pending. mokutil --import returns success without staging one when the key is already enrolled, and the setting then stays in the firmware until an unrelated MOK request.",
+  "evidence": "Review of 289bd9aa: issue_mok_request of mokutil 0.7.2 returns 0 when it skips every key.",
+  "promoted_to": "internal/enroll/mok_test.go"
+}

@@ -58,7 +58,7 @@ The outcome screen tells you to reboot into the live installer before trying aga
 ## Boot and GUI problems
 
 Firmware rejects the installed boot chain
-:   Check whether [MOK enrollment](../guides/secure-boot.md) completed in MokManager, and whether the image supports the secure-install chain. Staging enrollment is not the same as completing it.
+:   Check whether [MOK enrollment](../guides/secure-boot.md) completed in MokManager, and whether the image supports the secure-install chain. Staging enrollment is not the same as completing it. If you missed it, [recover the enrollment](../guides/secure-boot.md#recover-from-a-missed-enrollment).
 
 TPM auto-unlock fails
 :   Use the recovery material for the mode you selected: the generated recovery key for `tpm2-luks`, or your fallback passphrase for `tpm2-luks-passphrase`. Keep those outside the encrypted system.

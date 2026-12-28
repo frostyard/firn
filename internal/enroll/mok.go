@@ -2,6 +2,7 @@
 package enroll
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -59,6 +60,30 @@ func StageMOK(ctx context.Context, r *runner.Runner, certPath, passwordFile stri
 	}
 	if _, err := r.Run(ctx, "mokutil", "--import", derPath, "--hash-file", hashPath); err != nil {
 		return fmt.Errorf("enroll: mokutil --import: %w", err)
+	}
+	// mokutil also succeeds without staging a request, for example when the
+	// key is already enrolled. MokManager then does not open at the next boot,
+	// and the setting below would stay for a later, unrelated request.
+	pending, err := r.Run(ctx, "mokutil", "--list-new")
+	if err != nil {
+		return fmt.Errorf("enroll: mokutil --list-new: %w", err)
+	}
+	if len(bytes.TrimSpace(pending)) == 0 {
+		return nil
+	}
+
+	// MokManager deletes the request before it shows anything, and gives up
+	// after 10 seconds by default; the installed system then does not start.
+	// -1 opens its menu without a countdown. A restart at the menu still
+	// loses the request.
+	//
+	// MokManager clears the setting when it reads it. With a MokManager
+	// password it never does (shim 16.1), so the setting stays, and a later
+	// request opens without a countdown once that password is removed. firn
+	// cannot avoid this: the password is not visible from Linux. "mokutil
+	// --timeout 10" clears the setting; the Secure Boot guide says so.
+	if _, err := r.Run(ctx, "mokutil", "--timeout", "-1"); err != nil {
+		return fmt.Errorf("enroll: mokutil --timeout: %w", err)
 	}
 	return nil
 }

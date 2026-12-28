@@ -182,7 +182,18 @@ func (a *app) startupNotes() []string {
 		// it offers. The steps are those of the Secure Boot guide.
 		// mokutil skips a key that is already in a pending request, which then
 		// keeps the password of the install that made it.
-		notes = append(notes, "If a MOK management screen appears at startup, press a key within a few seconds. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot. If the password is refused, try the one from an earlier install.")
+		// The menu opens on Continue boot, which gives up the request, so a
+		// key press is right only for the countdown. MokManager deletes the
+		// request before it shows the menu, so a restart there loses it too: a
+		// test VM restarted after about 5 minutes. The way back is the key file
+		// on the ESP (secureboot.KeyFile). Anyone with root can replace that
+		// file, so the fingerprint check stays in front of Continue; the guide
+		// has the fingerprint, because it depends on the image.
+		notes = append(notes,
+			"If a blue MOK management screen appears at startup, press a key only if it counts down. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot. If the password is refused, try the one from an earlier install.",
+			"Answer the menu right away. If it is left alone, the machine may restart (a test machine did after about 5 minutes). The enrollment request is then lost, and startup stops at a Security Violation.",
+			"The way back is the key file on the EFI partition: choose OK, and press a key if it counts down. Choose Enroll key from disk, EFI-SYSTEM, snosi-secure-boot-key.cer, then View key 0. Check the fingerprint as the Secure Boot guide at frostyard.github.io/firn says. Only if it matches, press a key to go back, then choose Continue, Yes and Reboot.",
+		)
 	}
 	return notes
 }
@@ -204,7 +215,11 @@ func (a *app) outcome(tone frostui.Tone) {
 					if !strings.Contains(a.c.encryption, "luks") {
 						next = append([]string{"Restart when you are ready."}, next...)
 					}
-					frostui.Body(strings.Join(next, " "))
+					ui.Column().Style(s.Gap(frostui.SpaceS)).Children(func() {
+						for _, note := range next {
+							frostui.Body(note)
+						}
+					})
 				case st.stoppedByUser():
 					headline("The installation was stopped")
 					if st.currentName() == "release-disk" || strings.HasPrefix(st.currentName(), "preflight-") {

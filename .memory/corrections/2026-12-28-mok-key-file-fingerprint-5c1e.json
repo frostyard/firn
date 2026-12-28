@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "MOK enrollment instructions",
+  "correction": "Never tell a user to enroll a key from the EFI partition by its file name. That partition is writable and MokManager trusts any selected key: have them compare the View key fingerprint with a published one first.",
+  "evidence": "Review of e2418c0: the guide and the installer's last page named only snosi-secure-boot-key.cer.",
+  "promoted_to": "gui/internal/installer/keyreader_test.go"
+}

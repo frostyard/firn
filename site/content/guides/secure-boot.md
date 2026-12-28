@@ -39,11 +39,39 @@ Create the password file securely before validation. It must be an existing regu
 
 ## Complete the next boot
 
-After a successful install with enrollment staged, boot the target disk. Shim offers MOK management for a few seconds: press a key before the timeout, or the boot continues without enrollment. Select **Enroll MOK**, then **Continue** and **Yes**, then type the one-time password and reboot.
+After a successful install with enrollment staged, boot the target disk. MokManager opens its blue menu without a countdown. Select **Enroll MOK**, then **Continue** and **Yes**, then type the one-time password and reboot. Approve only a request you expect; if the menu shows anything else, choose **Continue boot**.
+
+Answer the menu right away. If it is left alone, the machine may restart: a test VM did after about 5 minutes. The request is then lost, because MokManager removes it from the firmware before it shows the menu. Selecting **Continue boot** loses it too. The way back is the key file on the EFI partition: [recover the enrollment](#recover-from-a-missed-enrollment).
+
+Installers with firn 0.14.0 or older show a 10-second countdown before the menu: press a key before it ends, or the request is lost. If this machine has a MokManager password, MokManager asks for that password first and shows no countdown.
+
+With a MokManager password, the "no countdown" setting also stays in the firmware after the enrollment. firn cannot see from Linux whether there is such a password, so it cannot avoid this. If you remove the password later, the next MokManager request waits at its menu instead of giving up after 10 seconds. To clear the setting, run `mokutil --timeout 10` as root in the installed system.
 
 This human step is required. A headless install can stage the request but cannot complete it unattended. Do not treat successful staging or a passed dry-run as proof of completed enrollment.
 
-If firmware refuses the boot chain, check whether MOK enrollment completed and whether you used a compatible secure image. See [troubleshooting](../reference/troubleshooting.md).
+## Recover from a missed enrollment
+
+Without the enrollment, the start stops at "Verification failed: (0x1A) Security Violation". You do not need to install again, and Secure Boot can stay on.
+
+firn puts the image's public key on the EFI System Partition as `snosi-secure-boot-key.cer`. MokManager trusts any key you select, and other software can write to that partition. Compare the fingerprint before you enroll the key:
+
+1. At "Security Violation", select **OK**. Press a key if a countdown appears, or type the MokManager password if this machine has one.
+2. Select **Enroll key from disk**, then the EFI System Partition (`EFI-SYSTEM`), then `snosi-secure-boot-key.cer`. If the menu also offers **Reset MOK**, do not select it: it deletes enrolled keys.
+3. Select **View key 0** and compare **Fingerprint** with the one your image's publisher gives. For the snosi images (Snow, Snowfield, Sundog and Floe) it is:
+
+    ```text
+    E6 E0 44 C0 19 2C 2B DA A5 D9
+    A0 CB 7D 57 25 14 49 7B 49 49
+    ```
+
+4. If it differs, do not enroll the key. Turn the machine off and follow your distribution's install guide.
+5. If it matches, press a key to go back. Select **Continue**, then **Yes**, then **Reboot**.
+
+This is the SHA-1 fingerprint of [snosi's public certificate](https://github.com/frostyard/snosi/blob/main/shared/native-ab/keys/mok-2026.crt). To check it yourself, download that file and run `openssl x509 -in mok-2026.crt -noout -fingerprint -sha1`.
+
+firn 0.14.0 and older did not write that file. For a system installed with those versions, follow your distribution's install guide to recover.
+
+If firmware still refuses the boot chain, check whether MOK enrollment completed and whether you used a compatible secure image. See [troubleshooting](../reference/troubleshooting.md).
 
 ## Do not use overrides to change firmware
 
