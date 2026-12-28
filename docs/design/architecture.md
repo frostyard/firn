@@ -424,7 +424,7 @@ pipeline in-process.
   availability and refusal reasons from `disk.PlanRelease`, filesystem, btrfs
   subvolumes) → Security (encryption modes, TPM modes disabled without a
   TPM; MOK enroll/skip only under Secure Boot) → Region (hostname, locale,
-  timezone, keyboard, root SSH keys) → Account (user, groups from
+  timezone searchable by city name, keyboard, root SSH keys) → Account (user, groups from
   `catalog.Groups` preselected by the entry's `default_groups`, user SSH
   keys) → Apps (core Flatpaks preview, extra Flatpak IDs) → Review →
   Install. Initial selections are the TUI's; optional fields are prefilled

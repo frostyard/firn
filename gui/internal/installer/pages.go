@@ -534,7 +534,7 @@ func (a *app) regionPage() {
 			ui.Autocomplete(a.text(&a.c.locale), a.lists.locales).Placeholder("Image default")
 		}).Description("A glibc locale such as en_US.UTF-8."))
 		a.field("system.timezone", ui.Field("Time zone", func() {
-			ui.Autocomplete(a.text(&a.c.timezone), a.lists.timezones).Placeholder("Image default")
+			timeZoneInput(a.text(&a.c.timezone), a.lists.timezones).Placeholder("Image default")
 		}).Description(a.live(a.zoneDescription)))
 		a.field("system.keyboard", ui.Field("Keyboard layout", func() {
 			ui.Autocomplete(a.text(&a.c.keyboard), a.lists.keyboards).Placeholder("Image default")
@@ -551,14 +551,14 @@ func (a *app) regionPage() {
 }
 
 func (a *app) zoneDescription() string {
+	const hint = "Type a city name and select a time zone, or enter an IANA zone such as America/Chicago."
 	tz := strings.TrimSpace(a.c.timezone)
-	if tz == "" {
-		return "An IANA zone such as America/Chicago."
+	if tz != "" {
+		if loc, err := loadZone(a.machine.env.ZoneinfoDir, tz); err == nil {
+			return hint + " It is " + time.Now().In(loc).Format("15:04 on Monday") + " there."
+		}
 	}
-	if loc, err := loadZone(a.machine.env.ZoneinfoDir, tz); err == nil {
-		return "It is " + time.Now().In(loc).Format("15:04 on Monday") + " there."
-	}
-	return "An IANA zone such as America/Chicago."
+	return hint
 }
 
 func loadZone(dir, name string) (*time.Location, error) {
