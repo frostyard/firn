@@ -171,6 +171,11 @@ func TestTypedConfirmationStartsTheInstall(t *testing.T) {
 	if !a.beforeQuitPrevented() || a.inst.canceling {
 		t.Fatal("ordinary quit must leave the key and pipeline waiting")
 	}
+	a.changed()
+	tt.Frame()
+	if !tt.HasText("Confirm you have stored the key, then select Continue to resume the installation. Wait for the installation to finish before leaving the installer.") {
+		t.Fatal("quit refusal did not explain that acknowledging the key resumes the install")
+	}
 	a.closeDenied = false
 	a.onSignal()
 	if !a.closeDenied || a.inst.canceling || a.quitWhenDone {

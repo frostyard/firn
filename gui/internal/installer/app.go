@@ -328,8 +328,9 @@ func (a *app) closeAllowed() bool {
 func (a *app) kioskHolds() bool { return a.kiosk && !a.leaving && !a.forceQuit }
 
 // beforeQuitPrevented decides a quit of the whole application. Kiosk mode
-// refuses it without a word. Otherwise a running install is canceled, and
-// the quit waits until its cleanups have unwound.
+// refuses ordinary quit requests silently. Outside kiosk mode a pending key
+// holds an ordinary quit; otherwise a running install is canceled and the
+// quit waits until its cleanups have unwound.
 func (a *app) beforeQuitPrevented() bool {
 	if a.kioskHolds() {
 		return true
@@ -1479,6 +1480,9 @@ func (a *app) dialogs() {
 		},
 		func() string {
 			if keyFirst() {
+				if a.installing() {
+					return "Confirm you have stored the key, then select Continue to resume the installation. Wait for the installation to finish before leaving the installer."
+				}
 				then := "close the installer"
 				if a.kiosk {
 					then = "restart, power off or use the console installer"

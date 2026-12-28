@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "ADR status dates",
+  "correction": "Keep an ADR's acceptance date next to Accepted when noting a partial supersession, and date the superseding decision separately.",
+  "evidence": "Review of 90b25e92 found that moving the supersession text before ADR-0021's original acceptance date made it read as if ADR-0025 took effect on 2026-10-26 rather than 2026-12-28.",
+  "promoted_to": "AGENTS.md"
+}

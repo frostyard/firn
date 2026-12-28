@@ -258,6 +258,8 @@ anchors valid) and add the back-links on the targets. Use relative paths.
 - New significant decision ⇒ new ADR *first*, then update the affected design
   docs/specs in the same change.
 - Convert relative dates ("next weekend") to absolute dates in all docs.
+  When an ADR status notes a partial supersession, keep the acceptance
+  date next to "Accepted" and date the superseding decision separately.
 - Before a README rewrite drops a fact, move it to `docs/` or `AGENTS.md`,
   checked against the code, and list where each old section went (core
   ADR-0072). A flag reference names every flag the code registers, or says
