@@ -58,6 +58,7 @@ func (a *app) welcomePage() {
 			"Answer a few questions, review every choice, and only then does anything touch your disk. Defaults are filled in for you; change whatever you like.")
 
 		if a.networkRef != "" {
+			a.retryNetworkWhileOffline()
 			a.follow(a.welcomeNetwork)
 		}
 
@@ -111,18 +112,20 @@ func (a *app) welcomeFooter() {
 		gradientButton("Get started", iconArrowRight).Style(s.Padding(10, 20)).
 			Disabled(a.shows(func() bool { return !a.machine.uefi || a.networkBlocker() != "" })).OnClick(a.act(a.next))
 		if a.networkRef != "" {
-			a.control(ghostButton("Check again").Disabled(a.shows(func() bool { return a.network == networkChecking })).
+			a.control(ghostButton("Check again").Disabled(a.shows(func() bool { return a.networkBusy })).
 				OnClick(a.act(a.checkNetwork)), fieldNetwork)
 		}
-		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-			frostui.Caption("or press")
-			frostui.Shortcut("Enter")
+		size := ui.Current().Size()
+		ui.Show(a.shows(func() bool { return size.Get().Width >= compactWizardWidth && a.networkBlocker() == "" }), func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				frostui.Caption("or press")
+				frostui.Shortcut("Enter")
+			})
 		})
 		ui.Spacer()
 		if a.kiosk {
 			ghostButton("Use the console installer").Tooltip("Use the console installer (Ctrl+Shift+T)").OnClick(a.act(a.useConsole))
 		}
-		size := ui.Current().Size()
 		ui.Show(func() bool { return size.Get().Width >= compactWizardWidth }, func() {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				frostui.Shortcut("F1")
@@ -134,14 +137,21 @@ func (a *app) welcomeFooter() {
 
 func (a *app) welcomeNetwork() {
 	switch a.network {
-	case networkUnchecked, networkChecking:
+	case networkUnchecked:
 		frostui.Loading(a.networkMessage())
 	case networkOffline, networkRegistryUnavailable:
-		callout(frostui.Warning, a.networkMessage(), networkRequired)
+		detail := networkRequired
+		if a.network == networkOffline {
+			detail += " The installer checks again automatically."
+		}
+		callout(frostui.Warning, a.networkMessage(), detail)
 		frostui.Card().Children(func() {
 			cardHeader(iconGlobe, "Connect to the internet", "Plug in an Ethernet cable, or connect to Wi-Fi:")
+			if a.screenReaderBoot {
+				frostui.Body("The text console does not speak. Use Ethernet if you need speech, or ask for help connecting to Wi-Fi.")
+			}
 			frostui.Body("Press Ctrl+Alt+F2 and log in as root. Run nmtui and choose Activate a connection. Choose your Wi-Fi network and enter its password if needed.")
-			frostui.Body("Quit nmtui and run chvt 1 to return here. Choose Check again.")
+			frostui.Body("Quit nmtui and run chvt 1 to return here. Choose Check again to retry now.")
 		})
 	default:
 		callout(frostui.Neutral, a.networkMessage(), "The installer needs internet access to download the system.")

@@ -115,6 +115,7 @@ type app struct {
 
 	networkRef   string
 	network      networkState
+	networkBusy  bool
 	networkProbe bootcimg.Prober
 
 	disks        []diskInfo

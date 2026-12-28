@@ -431,12 +431,14 @@ pipeline in-process.
   from the session (`$LC_ALL`/`$LANG`, `/etc/localtime`,
   `/etc/default/keyboard`) and the hostname from the image name, only when
   the schema accepts the value.
-- **Network on Welcome.** In kiosk mode with the signed Frostyard catalog,
-  the GUI probes the shared registry before scanning disks. A failed transport
+- **Network on Welcome.** In kiosk mode, if every catalog entry is under
+  `ghcr.io/frostyard/` and uses the built-in signing-key path, the GUI probes
+  the shared registry before scanning disks. A failed transport
   check with no routable network address keeps the user on Welcome; the screen
   explains Ethernet and `nmtui`, the live system console tool for NetworkManager,
-  and offers **Check again**. Other transport failures are advisory because the
-  direct registry check does not know about Skopeo mirrors. The normal image
+  and retries every two seconds after an offline result while Welcome is open.
+  **Check again** retries without waiting. Other transport failures are advisory
+  because the direct registry check does not know about Skopeo mirrors. The normal image
   checks still run before disk writes.
 - **Validation.** `validateChoices` (`gui/internal/installer/validate.go`)
   assembles a recipe from the current answers with every secret pointing

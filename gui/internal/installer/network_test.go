@@ -42,7 +42,7 @@ func TestWelcomeChecksNetworkBeforeDiskScan(t *testing.T) {
 	results <- fmt.Errorf("registry connection refused: %w", bootcimg.ErrNoNetwork)
 	waitForNetwork(t, a, q, networkOffline)
 	tt.Frame()
-	for _, text := range []string{"No network connection detected.", "An internet connection is needed to download the system.", "Plug in an Ethernet cable, or connect to Wi-Fi:", "Check again"} {
+	for _, text := range []string{"No network connection detected yet.", networkRequired + " The installer checks again automatically.", "Plug in an Ethernet cable, or connect to Wi-Fi:", "Check again"} {
 		if !tt.HasText(text) {
 			t.Errorf("offline Welcome does not show %q: %q", text, tt.Texts())
 		}
@@ -72,6 +72,62 @@ func TestWelcomeChecksNetworkBeforeDiskScan(t *testing.T) {
 	}
 }
 
+func TestWelcomeAutomaticallyRechecksUntilNetworkArrives(t *testing.T) {
+	a, q := newTestApp(t, Options{Kiosk: true})
+	a.networkRef = stockRegistryRef(catalog.Builtin())
+	results := make(chan error, 3)
+	results <- bootcimg.ErrNoNetwork
+	results <- bootcimg.ErrNoNetwork
+	results <- nil // the cable had been plugged in all along; DHCP completed
+	a.networkProbe = func(ctx context.Context, _ string) error {
+		select {
+		case err := <-results:
+			return err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
+	a.act(a.checkNetwork)()
+	waitForNetwork(t, a, q, networkOffline)
+	tt := ui.NewTester(a.view, 760, 520)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	for _, want := range []networkState{networkOffline, networkNoProblem} {
+		tt.Advance(networkRetryDelay)
+		if !a.networkBusy || a.network != networkOffline {
+			t.Fatal("did not start the next check while keeping the offline message")
+		}
+		waitForNetwork(t, a, q, want)
+		tt.Frame()
+	}
+	tt.Advance(2 * networkRetryDelay)
+	if a.networkBusy {
+		t.Fatal("automatic checks continued after the network came up")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if a.page != pageImage {
+		t.Fatal("Welcome stayed blocked after DHCP completed")
+	}
+}
+
+func TestOfflineWelcomeFooterAndSpeechAtMinimumSize(t *testing.T) {
+	a, _ := newTestApp(t, Options{Kiosk: true})
+	a.screenReaderBoot = true
+	a.networkRef, a.network = stockRegistryRef(catalog.Builtin()), networkOffline
+	a.changed()
+	const width, height = 760, 520
+	tt := ui.NewTester(a.view, width, height)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	for _, label := range []string{"Get started", "Check again", "Use the console installer"} {
+		insideViewport(t, tt, label, width, height)
+	}
+	if !tt.HasText("The text console does not speak. Use Ethernet if you need speech, or ask for help connecting to Wi-Fi.") {
+		t.Fatal("speech boot did not warn that Wi-Fi setup switches to a non-speaking console")
+	}
+}
+
 func TestWelcomeRegistryFailureWithNetworkIsAdvisory(t *testing.T) {
 	a, q := newTestApp(t, Options{Kiosk: true})
 	a.networkRef = stockRegistryRef(catalog.Builtin())
@@ -80,7 +136,7 @@ func TestWelcomeRegistryFailureWithNetworkIsAdvisory(t *testing.T) {
 	waitForNetwork(t, a, q, networkRegistryUnavailable)
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
-	if !tt.HasText("Could not reach the download server.") || tt.HasText("No network connection detected.") {
+	if !tt.HasText("Could not reach the download server.") || tt.HasText("No network connection detected yet.") {
 		t.Fatalf("wrong warning when only registry reachability failed: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -111,7 +167,7 @@ func waitForNetwork(t *testing.T, a *app, q *testQueue, want networkState) {
 	t.Helper()
 	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); {
 		q.drain()
-		if a.network == want {
+		if a.network == want && !a.networkBusy {
 			return
 		}
 		time.Sleep(time.Millisecond)

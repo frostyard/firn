@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/frostyard/firn/internal/bootcimg"
 	"github.com/frostyard/firn/internal/catalog"
 )
@@ -14,7 +16,6 @@ type networkState int
 
 const (
 	networkUnchecked networkState = iota
-	networkChecking
 	networkNoProblem
 	networkOffline
 	networkRegistryUnavailable
@@ -35,16 +36,19 @@ func stockRegistryRef(entries []catalog.Entry) string {
 	return entries[0].Ref
 }
 
-const networkCheckTimeout = 5 * time.Second
+const (
+	networkCheckTimeout = 5 * time.Second
+	networkRetryDelay   = 2 * time.Second
+)
 
 const networkRequired = "An internet connection is needed to download the system."
 
 func (a *app) checkNetwork() {
-	if a.networkRef == "" || a.network == networkChecking {
+	if a.networkRef == "" || a.networkBusy {
 		return
 	}
 	first := a.network == networkUnchecked
-	a.network = networkChecking
+	a.networkBusy = true
 	go func() {
 		ctx, cancel := context.WithTimeout(a.ctx, networkCheckTimeout)
 		defer cancel()
@@ -56,6 +60,7 @@ func (a *app) checkNetwork() {
 			state = networkRegistryUnavailable
 		}
 		a.post(func() {
+			a.networkBusy = false
 			a.network = state
 			if first {
 				a.rescan()
@@ -64,12 +69,36 @@ func (a *app) checkNetwork() {
 	}()
 }
 
+// retryNetworkWhileOffline belongs to the Welcome view. Waiting for a probe
+// to finish before scheduling another keeps retries from overlapping. A
+// manual recheck cancels the pending timer, and leaving Welcome stops it.
+func (a *app) retryNetworkWhileOffline() {
+	c := ui.Current()
+	var stop func()
+	cancel := func() {
+		if stop != nil {
+			stop()
+			stop = nil
+		}
+	}
+	ui.Watch(a.shows(func() bool { return a.network == networkOffline && !a.networkBusy }), func(retry, _ bool) {
+		cancel()
+		if retry {
+			stop = c.After(networkRetryDelay, func() {
+				stop = nil
+				a.act(a.checkNetwork)()
+			})
+		}
+	})
+	ui.OnCleanup(cancel)
+}
+
 func (a *app) networkMessage() string {
 	switch a.network {
-	case networkUnchecked, networkChecking:
+	case networkUnchecked:
 		return "Checking the connection…"
 	case networkOffline:
-		return "No network connection detected."
+		return "No network connection detected yet."
 	case networkRegistryUnavailable:
 		return "Could not reach the download server."
 	default:
@@ -82,10 +111,10 @@ func (a *app) networkBlocker() string {
 		return ""
 	}
 	switch a.network {
-	case networkUnchecked, networkChecking:
+	case networkUnchecked:
 		return a.networkMessage()
 	case networkOffline:
-		return networkRequired + " Connect, then choose Check again."
+		return networkRequired + " Connect, then wait for the installer to check again."
 	default:
 		// The direct check does not know about Skopeo registry mirrors.
 		return ""

@@ -48,13 +48,17 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 
 On the graphical snosi ISO, the Welcome page checks the connection before
 letting you choose a system. The installer needs internet access to download
-the system. If no connection is detected, plug in an Ethernet cable or connect
+the system. While no connection is detected, Firn checks again automatically. If no connection is detected, plug in an Ethernet cable or connect
 to Wi-Fi:
 
 1. Press **Ctrl+Alt+F2** to open a text console. Log in as `root`.
 2. Run `nmtui`. Choose **Activate a connection**, select your Wi-Fi network,
    and enter its password if prompted.
-3. Quit `nmtui` and run `chvt 1` to return to Firn. Choose **Check again**.
+3. Quit `nmtui` and run `chvt 1` to return to Firn. Wait for the next check or
+   choose **Check again**.
+
+The text console does not speak. If you need speech, use Ethernet or ask for
+help connecting to Wi-Fi.
 
 If Firn could not reach the download server but detected a network, check that
 your connection has internet access. You can still continue; the installer
@@ -119,7 +123,7 @@ In [kiosk mode](#kiosk-mode) there are three more shortcuts:
 firn-gui --kiosk
 ```
 
-Kiosk mode is for installer media, where `firn-gui` runs full screen and the console installer waits behind it. Closing the window would drop the user to the console installer with no explanation, so in kiosk mode Close and Ctrl+Q do nothing. The Welcome page also checks the network when the catalog lists signed Frostyard images from `ghcr.io`.
+Kiosk mode is for installer media, where `firn-gui` runs full screen and the console installer waits behind it. Closing the window would drop the user to the console installer with no explanation, so in kiosk mode Close and Ctrl+Q do nothing. The Welcome page checks the network when every catalog entry is under `ghcr.io/frostyard/` and uses the standard Snosi signing key.
 
 The window has these ends:
 
