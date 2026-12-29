@@ -94,15 +94,38 @@ func (a *app) announceChanges(c *ui.Context) {
 		}
 	})
 
-	watchChange(a.shows(func() bool {
-		return a.keyPending() && a.keySave.step == recoveryUSBVerified
-	}), func(verified, _ bool) {
-		if verified {
-			c.Announce(usbCheckedTitle + ". " + usbCheckedDetail)
-		}
-	})
-
+	a.announceRecovery(c)
 	a.announceInstall(c)
+}
+
+// announceRecovery speaks the page's instructions even when focus moves
+// inside an already open dialog. Only public copy and USB status go here.
+func (a *app) announceRecovery(c *ui.Context) {
+	type recoveryView struct {
+		pending bool
+		step    recoveryStep
+		status  string
+	}
+	watchChange(func() recoveryView {
+		a.rev.Get()
+		return recoveryView{a.keyPending(), a.keySave.step, a.keySave.usbStatus}
+	}, func(now, prev recoveryView) {
+		if !now.pending {
+			return
+		}
+		var parts []string
+		if !prev.pending {
+			parts = append(parts, recoveryPaused+".")
+		}
+		if !prev.pending || now.step != prev.step {
+			title, detail := now.step.heading()
+			parts = append(parts, title+".", detail)
+		}
+		if now.step == recoveryPickUSB && now.status != "" && now.status != prev.status {
+			parts = append(parts, now.status)
+		}
+		c.Announce(strings.Join(parts, " "))
+	})
 }
 
 // announceSecretConfirmation speaks each change in the result once. A mismatch

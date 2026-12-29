@@ -44,17 +44,19 @@ func toned(tone frostui.Tone) func() s.Color {
 	return themed(func(t *ui.Theme) s.Color { return frostui.ToneColor(t, tone) })
 }
 
-// cardHeader titles a card with an icon tile.
-func cardHeader(icon, title, subtitle string) {
+// cardHeader titles a card with an icon tile and returns the title element.
+func cardHeader(icon, title, subtitle string) ui.Element {
+	var heading ui.Element
 	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
 		frostui.IconTile(icon, frostui.Accent, 36).Style(s.NoShrink(true))
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1)).Children(func() {
-			frostui.Heading(title)
+			heading = frostui.Heading(title)
 			if subtitle != "" {
 				frostui.Muted(subtitle)
 			}
 		})
 	})
+	return heading
 }
 
 // cardHeaderWith is cardHeader with a control at its end, as a switch.
