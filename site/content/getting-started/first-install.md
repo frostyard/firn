@@ -27,7 +27,7 @@ Follow the [terminal walkthrough](../guides/terminal-wizard.md) or the [graphica
 5. A user account and supplementary groups, if wanted.
 6. The image's core Flatpaks and any extra app IDs.
 
-The terminal wizard starts at btrfs without subvolumes and no encryption. These are initial selections, not recommendations for your data. Check every security choice explicitly. The graphical installer starts with the same choices.
+Both installers start at btrfs without subvolumes. The terminal wizard starts with no encryption. The graphical installer starts with TPM2 auto-unlock when it detects a TPM 2.0, and with no encryption otherwise. In the graphical installer, select **No encryption** on **Security** to turn it off. Check every security choice before confirming.
 
 ## Review and confirm
 
@@ -43,7 +43,7 @@ To start, type the exact target disk path requested by the confirmation screen. 
 
 Read the final summary before leaving the installer. Warnings can report apps that were not reachable or groups absent from the image.
 
-If a recovery key appears, store it securely before acknowledging it. The interactive installer shows it only once and does not repeat it into ordinary logs.
+If a recovery key appears during installation, store it securely outside the target before acknowledging it. The graphical install waits at that prompt before formatting the encrypted partition. The interactive installer shows the key only once and does not repeat it into ordinary logs.
 
 After a successful install, boot from the target disk. With passphrase-only LUKS, enter your encryption passphrase when asked at boot.
 

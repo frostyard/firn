@@ -407,6 +407,17 @@ func keyGroups(key string, n int) []string {
 	return out
 }
 
+func (a *app) acknowledgeRecoveryKey() {
+	if !a.keyPending() || !a.keySaved {
+		return
+	}
+	a.inst.recoveryKey = ""
+	if a.keyAck != nil {
+		close(a.keyAck)
+		a.keyAck = nil
+	}
+}
+
 // recoveryKeyDialog shows a generated recovery key until the user says it
 // is stored, then forgets it (progress protocol, recovery-key disclosure).
 func (a *app) recoveryKeyDialog() {
@@ -426,7 +437,7 @@ func (a *app) recoveryKeyDialog() {
 			frostui.IconTile(iconKey, frostui.Warning, 44).Style(s.NoShrink(true))
 			ui.Column().Style(s.Gap(6), s.Grow(1), s.Shrink(1)).Children(func() {
 				ui.Text("Save your recovery key").Style(s.FontSize(frostui.TextSize(17)), s.FontWeight(s.Bold))
-				frostui.Body("If the TPM ever cannot unlock the disk — after a firmware update or on another computer — this key is the only way in. Write it down or photograph it now; it will not be shown again.").
+				frostui.Body("The install is paused. Write it down or photograph it, and keep it somewhere other than this disk. You will need the key if the TPM cannot unlock the disk. It will not be shown again.").
 					Style(s.TextColor(s.Palette.TextMuted))
 			})
 		})
@@ -442,11 +453,7 @@ func (a *app) recoveryKeyDialog() {
 		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 			ui.Checkbox(saved, fmt.Sprintf("I wrote down or photographed all %d key groups", len(groups)))
 			ui.Spacer()
-			gradientButton("Continue", iconArrowRight).Disabled(func() bool { return !saved.Get() }).OnClick(a.act(func() {
-				if a.keySaved {
-					a.inst.recoveryKey = ""
-				}
-			}))
+			gradientButton("Continue", iconArrowRight).Disabled(func() bool { return !saved.Get() }).OnClick(a.act(a.acknowledgeRecoveryKey))
 		})
 	})
 }

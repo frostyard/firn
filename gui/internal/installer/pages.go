@@ -460,12 +460,16 @@ func fsCard(fs *ui.Signal[string], value, title, body string) {
 func (a *app) securityPage() {
 	m := a.machine
 	frostui.Card().Children(func() {
-		cardHeader(iconLock, "Disk encryption", "Choose explicitly; the installer starts at no encryption.")
+		hint := "No TPM 2.0 detected. Encryption is off by default. Choose Passphrase to encrypt without a TPM."
+		if m.env.TPM {
+			hint = "TPM 2.0 detected. Encryption is on by default. Choose No encryption to turn it off."
+		}
+		cardHeader(iconLock, "Disk encryption", hint)
 		noTPM := "Needs a TPM 2.0 chip, and none was found."
 		enc := a.text(&a.c.encryption)
 		ui.RadioGroup(func() {
 			a.control(choiceCard(enc, "none", iconUnlock, "No encryption",
-				"Simplest. Anyone with physical access to the disk can read it.", nil), "security.encryption")
+				"Turn disk encryption off. Anyone with physical access to the disk can read it.", nil), "security.encryption")
 			choiceCard(enc, "luks-passphrase", iconLock, "Passphrase",
 				"LUKS2 encryption. Type the passphrase each time the computer starts.", nil)
 			needsTPM := func() {

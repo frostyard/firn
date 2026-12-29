@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // ErrUEFIRequired is the shared hardware-floor diagnostic for every
@@ -47,6 +48,17 @@ func SecureBoot() bool {
 		}
 	}
 	return false
+}
+
+// TPM2 reports whether the kernel exposes a TPM device of major version 2.
+// TPM 1.2 can also expose /dev/tpm0, so the device alone is not enough.
+func TPM2() bool {
+	return TPM() && tpmVersionIs2("/sys/class/tpm/tpm0/tpm_version_major")
+}
+
+func tpmVersionIs2(path string) bool {
+	data, err := os.ReadFile(path)
+	return err == nil && strings.TrimSpace(string(data)) == "2"
 }
 
 // TPM reports whether a TPM character device is present.

@@ -19,17 +19,17 @@ func testEntry() catalog.Entry {
 
 func completeChoices(t *testing.T) choices {
 	t.Helper()
-	c := defaultChoices(testEntry(), sessionDefaults{})
+	c := defaultChoices(testEntry(), sessionDefaults{}, false)
 	c.disk = "/dev/vda"
 	c.password, c.passwordConfirm = "pw", "pw"
 	c.fullname, c.username = "Zoë Ångström", "zoe"
 	return c
 }
 
-func TestDefaultChoicesMirrorTUIInitialSelections(t *testing.T) {
-	c := defaultChoices(testEntry(), sessionDefaults{locale: "de_DE.UTF-8", timezone: "Europe/Berlin", keyboard: "de"})
+func TestDefaultChoicesWithoutTPM(t *testing.T) {
+	c := defaultChoices(testEntry(), sessionDefaults{locale: "de_DE.UTF-8", timezone: "Europe/Berlin", keyboard: "de"}, false)
 	if c.encryption != "none" || c.mok != "enroll" || c.filesystem != "btrfs" || c.btrfsSubvolumes || c.bootloader != "systemd" || !c.createUser {
-		t.Fatalf("initial selections differ from the TUI's: %+v", c)
+		t.Fatalf("unexpected initial selections: %+v", c)
 	}
 	if c.hostname != "snow" || !c.hostnameAuto {
 		t.Errorf("hostname prefill = %q (auto %v), want snow", c.hostname, c.hostnameAuto)
@@ -43,7 +43,7 @@ func TestDefaultChoicesMirrorTUIInitialSelections(t *testing.T) {
 }
 
 func TestSetEntryRefillsOnlyAutomaticValues(t *testing.T) {
-	c := defaultChoices(testEntry(), sessionDefaults{})
+	c := defaultChoices(testEntry(), sessionDefaults{}, false)
 	floe := catalog.Entry{Family: recipe.FamilyBootc, Name: "floe", Ref: "ghcr.io/frostyard/floe:latest"}
 	c.setEntry(floe)
 	if c.hostname != "floe" {

@@ -1,12 +1,33 @@
 package installer
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/frostyard/firn/internal/progress"
 )
+
+// waitForKeyAcknowledgement pauses the producer, not just its progress view.
+// The real pipeline emits RecoveryKey before LUKS formatting. A canceled
+// context releases the wait even when the window can no longer acknowledge.
+func waitForKeyAcknowledgement(ctx context.Context, out progress.Emitter, ack <-chan struct{}) progress.Emitter {
+	return progress.EmitterFunc(func(e progress.Event) error {
+		if err := out.Emit(e); err != nil {
+			return err
+		}
+		if _, ok := e.(progress.RecoveryKey); !ok {
+			return nil
+		}
+		select {
+		case <-ack:
+			// If cancel and acknowledgement race, honor the cancellation.
+		case <-ctx.Done():
+		}
+		return ctx.Err()
+	})
+}
 
 type installPhase int
 

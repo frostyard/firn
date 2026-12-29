@@ -45,6 +45,7 @@ func TestAnnouncePageChanges(t *testing.T) {
 
 func TestAnnounceDemoInstall(t *testing.T) {
 	a, _, tt := reviewReady(t)
+	a.c.encryption = "none" // uninterrupted install; key announcements have their own tests
 	events := recordEvents(t, a)
 	tt.UseScreenReader()
 	a.page, a.inst.phase = pageInstall, phaseRunning

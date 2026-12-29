@@ -39,7 +39,7 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 | Welcome | Network check on the graphical snosi ISO, machine capabilities, and catalog notices. |
 | System | The image; optional advanced update reference and bootloader. GRUB 2 is offered only with Secure Boot inactive. |
 | Storage | The disk's path, size, transport, labels, serial and WWN; refusal reasons; filesystem and optional btrfs subvolumes. |
-| Security | Encryption, passphrase confirmation, and MOK enrollment when Secure Boot is active. TPM modes need a TPM. |
+| Security | Encryption is on by default if a TPM 2.0 is detected. Select **No encryption** to turn it off. Check any passphrase or MOK choices here too. |
 | Region | Hostname, locale, timezone, keyboard and optional root SSH public keys. |
 | Account | User, password, groups and optional user SSH public keys. |
 | Apps | The image's core Flatpaks preview and extra app IDs. |
@@ -71,6 +71,14 @@ In **Time zone**, start typing a city name, then select a matching zone. For exa
 An unavailable disk shows a “Can’t use” explanation on its card, including when it holds the running installer.
 
 Rescanning disks never switches the chosen disk automatically. If the chosen disk disappears or becomes refused, the selection clears and a notice explains why. While a rescan runs, or after it fails, no page after Storage continues: the installer returns to Storage and says why.
+
+## Choose whether to encrypt
+
+If the installer detects a TPM 2.0, **Automatic unlock with the TPM** is selected on the **Security** page. It encrypts the root partition and gives you a recovery key to save. To install without disk encryption, select **No encryption** before you continue.
+
+Without a detected TPM 2.0, **No encryption** is selected. Choose **Passphrase** to encrypt without a TPM. Review the selected mode before confirming the install. See [Disks and encryption](disks-and-encryption.md#choose-an-encryption-mode) for all four modes.
+
+![Demo Security page with TPM auto-unlock selected and No encryption available](../assets/04d-security-tpm-default-light.png)
 
 ## Screen reader
 
@@ -142,7 +150,7 @@ During an install, and while a recovery key waits to be acknowledged, none of th
 firn-gui --tpm off
 ```
 
-These flags change firn's probes, not the hardware or firmware. `--uefi on` does not add BIOS support, and `--secure-boot off` does not disable firmware Secure Boot.
+These flags change firn's probes, not the hardware or firmware. The TPM result controls the initial encryption choice and whether the TPM modes are available. `--uefi on` does not add BIOS support, and `--secure-boot off` does not disable firmware Secure Boot.
 
 The GUI accepts flags only. A recipe path or any other positional argument is an error. Use [headless installation](headless-install.md) for an existing recipe.
 
@@ -152,6 +160,8 @@ Review the recipe, then type the exact disk path in the confirmation dialog. Thi
 
 If a rescan finds a different disk at the same path, choose the target disk again. The installer checks the chosen disk in preflight, before initial partitioning writes, and before writing the root partition type on systemd-boot installs. For the last check it also compares the disk with the device opened before unmounting. If it cannot verify the disk, it stops without making that write. The checks do not cover other later writes or undo any writes already made. Select **Choose disk again** to rescan and make a new choice.
 
-A recovery key opens a blocking acknowledgement dialog. Write it down securely before confirming. It is not selectable and has no Copy button, so it does not enter the desktop clipboard. The installer clears it after acknowledgement.
+With **Automatic unlock with the TPM**, the install pauses before formatting the encrypted partition and shows **Save your recovery key**. The disk may already have been repartitioned. Write down or photograph all eight groups, keep the key somewhere other than the target disk, check the acknowledgement box, then select **Continue**. The installer clears the key and resumes. The key is not selectable and has no Copy button.
+
+![Demo recovery-key dialog showing eight sample groups and requiring acknowledgement before Continue](../assets/09c-recovery-key-800x600-light.png)
 
 After completion, read warnings and the summary. When shown, the headless command refers to a private session below `/run/firn`, retained until reboot. If a disk check fails (`disk_choice_changed`), including during root retagging, the installer offers **Choose disk again** instead of this command. If a confirmed release fails or the plan changes (`disk_release_blocked`), **Try again** rescans disks and requires a new review and typed confirmation. See [troubleshooting](../reference/troubleshooting.md) for failures and diagnostics.

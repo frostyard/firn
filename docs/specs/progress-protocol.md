@@ -92,11 +92,15 @@ version-1 wire contract.
 Recovery keys deliberately have different presentation boundaries for the
 two frontends:
 
-- **Interactive:** the `recovery_key` event remains in-process. The TUI (and
-  the graphical installer, likewise) shows
-  the literal key on a blocking acknowledgement screen, clears it from the
-  returned result after acknowledgement, and MUST NOT repeat it to stdout,
-  stderr, console scrollback, or ordinary logs after the TUI exits.
+- **Interactive:** the `recovery_key` event remains in-process. Both
+  installers show the literal key on a blocking acknowledgement screen and
+  clear it on acknowledgement. The TUI MUST NOT repeat it to stdout,
+  stderr, console scrollback, or ordinary logs after it exits. The
+  [graphical installer](../design/architecture.md#graphical-installer-gui)
+  also holds the producer at the event until the key is acknowledged or the
+  run is canceled ([ADR-0025](../adr/0025-default-graphical-encryption-to-tpm2.md)).
+  This does not change the event or its timing for the TUI or headless
+  consumers.
 - **Headless with `--json-progress`:** the literal key is the `key` field of
   the `recovery_key` NDJSON event on stdout. Consumers MUST treat the stream
   as secret-bearing and keep it out of ordinary logs.
@@ -114,7 +118,7 @@ contain the key.
 | Artifact | Derivation |
 | --- | --- |
 | TUI progress view | Renders the same event structs pre-serialization. Warning and error stable codes remain visible alongside their messages; `flatpak_unreachable` is expanded into an intelligible sentence without dropping the code, and `install_in_progress` heads the final screen "install not started" with a sentence saying another install is running and that nothing was touched, keeping the code and the message. A closed channel without a terminal event becomes `stream_truncated`. |
-| GUI progress view | The graphical installer ([ADR-0021](../adr/0021-graphical-installer-separate-executable.md)) renders the same event structs in-process: weighted overall progress from `start` weights, per-step `step_progress`, warnings with their stable codes, `summary` items on the outcome screen, and `recovery_key` behind a blocking acknowledgement that clears the key afterwards; the key is never copied to the clipboard, and the window cannot close before the acknowledgement (in kiosk mode, no restart, power off or exit to the console installer happens before it either); `install_in_progress` becomes "Another installation is already running", a "Not started" step line, and a sentence saying nothing was touched, with the code chip kept. A closed channel without a terminal event becomes `stream_truncated`. |
+| GUI progress view | The graphical installer ([ADR-0021](../adr/0021-graphical-installer-separate-executable.md)) renders the same event structs in-process: weighted overall progress from `start` weights, per-step `step_progress`, warnings with their stable codes, `summary` items on the outcome screen, and `recovery_key` behind an acknowledgement that holds the pipeline before LUKS formatting and clears the key afterwards; the key is never copied to the clipboard, and the window cannot close before the acknowledgement (in kiosk mode, no restart, power off or exit to the console installer happens before it either); `install_in_progress` becomes "Another installation is already running", a "Not started" step line, and a sentence saying nothing was touched, with the code chip kept. A closed channel without a terminal event becomes `stream_truncated`. |
 | Headless human renderer | Renders every event kind to stderr, including fraction- and byte-based `step_progress`; the NDJSON stdout contract is unchanged. |
 | E2E test assertions | Tests assert on `code` values and terminal events. |
 

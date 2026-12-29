@@ -120,6 +120,11 @@ func (b *demoBackend) Install(ctx context.Context, l *recipe.Loaded, _ disk.Sele
 		if err := emit.Emit(progress.StepStart{Index: i, Name: s.Name}); err != nil {
 			return err
 		}
+		if s.Name == "luks-format" && l.Recipe.Security.Encryption == "tpm2-luks" {
+			if err := emit.Emit(progress.RecoveryKey{Key: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"}); err != nil {
+				return err
+			}
+		}
 		if msg := demoNarration[s.Name]; msg != "" {
 			_ = emit.Emit(progress.Info{Message: msg})
 		}
@@ -139,11 +144,6 @@ func (b *demoBackend) Install(ctx context.Context, l *recipe.Loaded, _ disk.Sele
 				}
 				_ = emit.Emit(progress.StepProgress{Index: i, Fraction: float64(n) / 10})
 			}
-		case "luks-format":
-			if l.Recipe.Security.Encryption == "tpm2-luks" {
-				_ = emit.Emit(progress.RecoveryKey{Key: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"})
-			}
-			fallthrough
 		default:
 			if err := b.sleep(ctx, 450); err != nil {
 				return fail(s.Name, fmt.Errorf("canceled: %w", err))

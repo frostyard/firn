@@ -82,11 +82,10 @@ const (
 
 var generatedSecretNames = []string{passphraseSecretName, mokSecretName, userSecretName}
 
-// defaultChoices returns the wizard's initial selections: the TUI's
-// documented ones (encryption none, MOK enroll, a user with the image's
-// default groups, btrfs without subvolumes, systemd-boot), plus prefills of
-// optional fields from the running session (ADR-0021).
-func defaultChoices(entry catalog.Entry, s sessionDefaults) choices {
+// defaultChoices returns the wizard's initial selections and session prefills
+// (ADR-0021), with TPM-only encryption initially selected on a TPM 2.0
+// machine (ADR-0025).
+func defaultChoices(entry catalog.Entry, s sessionDefaults, tpm2 bool) choices {
 	c := choices{
 		bootloader: "systemd",
 		filesystem: "btrfs",
@@ -96,6 +95,9 @@ func defaultChoices(entry catalog.Entry, s sessionDefaults) choices {
 		locale:     s.locale,
 		timezone:   s.timezone,
 		keyboard:   s.keyboard,
+	}
+	if tpm2 {
+		c.encryption = "tpm2-luks"
 	}
 	c.setEntry(entry)
 	return c

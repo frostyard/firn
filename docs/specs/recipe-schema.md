@@ -53,6 +53,10 @@ The interactive TUI still needs an initial cursor selection: it starts
 `encryption` at `"none"` and, when Secure Boot is active, `mok` at `"enroll"`.
 The screen identifies both initial selections and the user must explicitly
 advance past each prompt; the recipe always serializes the accepted values.
+The [graphical installer](../design/architecture.md#graphical-installer-gui)
+starts at `"tpm2-luks"` when it detects TPM 2.0 and `"none"` otherwise
+([ADR-0025](../adr/0025-default-graphical-encryption-to-tpm2.md)). Both
+frontends serialize an explicit mode; there is no recipe default.
 
 | Field | Type | Required | Constraints |
 | --- | --- | --- | --- |
