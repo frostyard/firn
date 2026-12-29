@@ -630,14 +630,22 @@ func (a *app) accountPage() {
 		})
 		ui.Show(createUser, func() {
 			grid(2).Style(s.GapX(14), s.GapY(12)).Children(func() {
-				fullname := a.text(&a.c.fullname)
+				fullname := bind(a, func() string { return a.c.fullname }, func(v string) {
+					a.c.fullname = v
+					if !a.c.usernameEdited {
+						a.c.username = suggestUsername(v)
+					}
+				})
 				a.field("system.user.fullname", ui.Field("Full name", func() {
 					ui.TextInput(fullname).Placeholder("Ada Lovelace").AutoFocus()
 				}).Description("Optional; shown on the sign-in screen."))
-				username := a.text(&a.c.username)
+				username := bind(a, func() string { return a.c.username }, func(v string) {
+					a.c.username = v
+					a.c.usernameEdited = true
+				})
 				a.field("system.user.name", ui.Field("Username", func() {
-					ui.TextInput(username).Placeholder("ada")
-				}).Description("Lowercase letters, digits, - and _."))
+					ui.TextInput(username)
+				}).Description("Suggested until edited. Use lowercase letters, digits, - and _."))
 			})
 			frostui.RowDivider().Style(s.Margin(2, 0))
 			a.secretPair("Password", &a.c.password, &a.c.passwordConfirm, fieldPassword, fieldPasswordConfirm,

@@ -9,6 +9,7 @@ require (
 	github.com/egoist/mygo v1.0.0-beta.13
 	github.com/frostyard/firn v0.0.0-00010101000000-000000000000
 	github.com/frostyard/frostui v0.12.0
+	golang.org/x/text v0.43.0
 )
 
 require (
@@ -20,7 +21,6 @@ require (
 	golang.org/x/image v0.46.0 // indirect
 	golang.org/x/net v0.59.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
 )
 
 replace github.com/frostyard/firn => ../
