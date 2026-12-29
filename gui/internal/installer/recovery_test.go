@@ -25,7 +25,7 @@ func clickRecovery(t *testing.T, tt *ui.Tester, name string) {
 func verifyFromCopy(t *testing.T, a *app, tt *ui.Tester, copy string) {
 	t.Helper()
 	for i, n := range a.keySave.groups {
-		label := fmt.Sprintf("Group %d of 4", n)
+		label := fmt.Sprintf("Group %d of 4, hidden input", n)
 		if focus := focusedName(tt); focus != label || n < 1 || n > 4 {
 			t.Fatalf("focus before answer %d = %q, want %q", i+1, focus, label)
 		}
@@ -34,6 +34,10 @@ func verifyFromCopy(t *testing.T, a *app, tt *ui.Tester, copy string) {
 			t.Fatalf("%s is not an accessible masked input", label)
 		}
 		tt.Type(copy[(n-1)*8 : n*8])
+		filled, ok := tt.AccessByRole(ui.RoleTextField, label+", entry present")
+		if !ok || !filled.Focused || !filled.Password || filled.Value != "" {
+			t.Fatal("typing did not update the focused input's protected status")
+		}
 		assertKeyHidden(t, tt)
 		tt.Key(0, ui.KeyEnter)
 	}
@@ -102,6 +106,11 @@ func TestRecoveryCheckHidesTheKeyAndRequiresTwoMatchingGroups(t *testing.T) {
 	}
 	mustHoldRecovery(t, ack)
 	assertKeyHidden(t, tt)
+	for _, n := range pair {
+		if _, ok := tt.AccessByRole(ui.RoleTextField, fmt.Sprintf("Group %d of 4, hidden input", n)); !ok {
+			t.Fatal("mismatch left a stale entry-present status")
+		}
+	}
 	clickRecovery(t, tt, backToKey)
 	if focusedName(tt) != keyPanelName(4) {
 		t.Fatalf("return to key focused %q", focusedName(tt))
@@ -120,6 +129,49 @@ func TestRecoveryCheckHidesTheKeyAndRequiresTwoMatchingGroups(t *testing.T) {
 	if a.keyPending() || a.keySave.answers != [2]string{} {
 		t.Fatal("successful check retained recovery material")
 	}
+	assertKeyHidden(t, tt)
+}
+
+func TestRecoveryNavigationAnnouncesPageAndOrderedSteps(t *testing.T) {
+	a, tt := keyDialog(t)
+	want := func(title, steps string) {
+		t.Helper()
+		if n, ok := tt.AccessByRole(ui.RoleHeading, title); !ok || n.Level != 1 {
+			t.Errorf("%q is not a level-one heading", title)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleText, steps); !ok {
+			t.Errorf("missing ordered recovery steps %q", steps)
+		}
+		for _, n := range tt.AccessAll() {
+			if strings.HasPrefix(n.Name, "1  Save key") || strings.HasPrefix(n.Name, "2  Check your copy") {
+				t.Error("separate step badges can be read out of order")
+			}
+		}
+	}
+	const save = "Step 1: Save key (current). Step 2: Check your copy. Install paused."
+	const check = "Step 1: Save key. Step 2: Check your copy (current). Install paused."
+	want("Save your recovery key", save)
+	tt.Announcements() // the pause itself is tested in TestRecoveryKeyIsNotReadByItself
+
+	clickRecovery(t, tt, showRecoveryQR)
+	want("Scan to save the key", save)
+	wantAnnouncements(t, tt, "Scan to save the key. Use a private offline scanner. The QR code contains the full key, not a website. You will type the key at boot, not scan it.")
+	clickRecovery(t, tt, checkRecovery)
+	want("Check your saved copy", check)
+	wantAnnouncements(t, tt, "Check your saved copy. The key is hidden. From your copy, type the two groups below in lowercase. If you saved one line, count eight letters per group from the start.")
+	tt.Type(testRecoveryKey[:8])
+	a.changed()
+	wantAnnouncements(t, tt)
+	assertKeyHidden(t, tt)
+
+	clickRecovery(t, tt, backToKey)
+	want("Save your recovery key", save)
+	wantAnnouncements(t, tt, "Save your recovery key. If automatic unlock fails, enter this key at the disk unlock prompt. Keep your copy somewhere you can reach without this computer.")
+	clickRecovery(t, tt, usbSave)
+	want("Save to a separate USB drive", save)
+	wantAnnouncements(t, tt, "Save to a separate USB drive. The installer writes a plain-text key file and reads it back. Keep the drive private; anyone with the file can use the key. No USB drive is available in the demo.")
+	a.changed()
+	wantAnnouncements(t, tt)
 	assertKeyHidden(t, tt)
 }
 
@@ -241,8 +293,8 @@ func TestRecoveryUSBOnlyContinuesAfterVerifiedCopy(t *testing.T) {
 	wantAnnouncements(t, tt, "USB copy checked. The installer read back firn-recovery-key.txt and it matched. You can remove the drive now. Keep it somewhere safe.")
 	wantAnnouncements(t, tt) // do not repeat on redraw
 	assertKeyHidden(t, tt)
-	if !tt.HasText("USB copy checked") {
-		t.Fatal("no USB success feedback")
+	if n, ok := tt.AccessByRole(ui.RoleHeading, "USB copy checked"); !ok || n.Level != 1 {
+		t.Fatal("no USB success heading")
 	}
 	mustHoldRecovery(t, ack)
 	tt.Key(0, ui.KeyTab)

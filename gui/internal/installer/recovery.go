@@ -32,7 +32,30 @@ const (
 	checkRecovery    = "Check my copy"
 	backToKey        = "Back to key"
 	continueRecovery = "Continue installation"
+	recoveryPaused   = "Install paused"
 )
+
+// heading is shared between the visible page and its announcement. It must
+// not include the key, QR payload, or anything typed into the check fields.
+func (step recoveryStep) heading() (string, string) {
+	switch step {
+	case recoveryShowQR:
+		return "Scan to save the key", "Use a private offline scanner. The QR code contains the full key, not a website. You will type the key at boot, not scan it."
+	case recoveryPickUSB:
+		return "Save to a separate USB drive", "The installer writes a plain-text key file and reads it back. Keep the drive private; anyone with the file can use the key."
+	case recoveryCheckGroups:
+		return "Check your saved copy", "The key is hidden. From your copy, type the two groups below in lowercase. If you saved one line, count eight letters per group from the start."
+	case recoveryUSBVerified:
+		return "USB copy checked", "The installer read back " + recoveryFilename + " and it matched. You can remove the drive now. Keep it somewhere safe."
+	default:
+		return "Save your recovery key", "If automatic unlock fails, enter this key at the disk unlock prompt. Keep your copy somewhere you can reach without this computer."
+	}
+}
+
+func recoveryHeading(step recoveryStep, icon string) {
+	title, detail := step.heading()
+	cardHeader(icon, title, detail).Role(ui.RoleHeading).Level(1)
+}
 
 type recoverySave struct {
 	step      recoveryStep
@@ -258,21 +281,31 @@ func (a *app) recoveryKeyDialog() {
 }
 
 func keySteps(check bool) {
-	ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center), s.Wrap(true)).Children(func() {
+	const save, verify = "Save key", "Check your copy"
+	first, second := "Step 1: "+save, "Step 2: "+verify
+	if check {
+		second += " (current)"
+	} else {
+		first += " (current)"
+	}
+	// Present the steps as one text. Orca can read the pill and the plain
+	// caption out of visual order when they are separate nodes.
+	ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center), s.Wrap(true)).
+		Role(ui.RoleText).Label(first + ". " + second + ". " + recoveryPaused + ".").Children(func() {
 		if check {
-			frostui.Caption("1  Save key")
-			frostui.Pill("2  Check your copy", frostui.Accent)
+			frostui.Caption("1  " + save).AccessHidden(true)
+			frostui.Pill("2  "+verify, frostui.Accent).AccessHidden(true)
 		} else {
-			frostui.Pill("1  Save key", frostui.Accent)
-			frostui.Caption("2  Check your copy")
+			frostui.Pill("1  "+save, frostui.Accent).AccessHidden(true)
+			frostui.Caption("2  " + verify).AccessHidden(true)
 		}
 		ui.Spacer()
-		frostui.Pill("Install paused", frostui.Warning)
+		frostui.Pill(recoveryPaused, frostui.Warning).AccessHidden(true)
 	})
 }
 
 func (a *app) recoveryKeySavePage() {
-	cardHeader(iconKey, "Save your recovery key", "If automatic unlock fails, enter this key at the disk unlock prompt. Keep your copy somewhere you can reach without this computer.")
+	recoveryHeading(recoverySaveKey, iconKey)
 	groups := luks.RecoveryKeyGroups(a.inst.recoveryKey)
 	ui.Column().Style(s.Gap(frostui.SpaceS), s.Padding(frostui.SpaceM), codeFace()).Unselectable().Children(func() {
 		a.keyReader(groups)
@@ -295,7 +328,7 @@ func (a *app) recoveryKeySavePage() {
 }
 
 func (a *app) recoveryQRPage() {
-	cardHeader(iconKey, "Scan to save the key", "Use a private offline scanner. The QR code contains the full key, not a website. You will type the key at boot, not scan it.")
+	recoveryHeading(recoveryShowQR, iconKey)
 	ui.Image(a.keySave.qr).Label("Recovery key QR code").Style(s.AlignSelf(s.Center))
 	ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.End)).Children(func() {
 		ghostButton(backToKey).AutoFocus().OnClick(a.act(a.backToRecoveryKey))
@@ -304,15 +337,8 @@ func (a *app) recoveryQRPage() {
 }
 
 func (a *app) recoveryUSBPage() {
-	cardHeader(iconKey, "Save to a separate USB drive", "The installer writes a plain-text key file and reads it back. Keep the drive private; anyone with the file can use the key.")
-	c := ui.Current()
-	status := a.live(func() string { return a.keySave.usbStatus })
-	ui.Watch(status, func(msg, _ string) {
-		if msg != "" {
-			c.Announce(msg)
-		}
-	})
-	ui.Text(status)
+	recoveryHeading(recoveryPickUSB, iconKey)
+	ui.Text(a.live(func() string { return a.keySave.usbStatus }))
 	a.follow(func() {
 		for _, v := range a.keySave.volumes {
 			ui.Button(v.title()).OnClick(a.act(func() { a.saveRecoveryUSB(v) }))
@@ -325,13 +351,8 @@ func (a *app) recoveryUSBPage() {
 	})
 }
 
-const (
-	usbCheckedTitle  = "USB copy checked"
-	usbCheckedDetail = "The installer read back " + recoveryFilename + " and it matched. You can remove the drive now. Keep it somewhere safe."
-)
-
 func (a *app) recoveryUSBVerifiedPage() {
-	cardHeader(iconCheck, usbCheckedTitle, usbCheckedDetail)
+	recoveryHeading(recoveryUSBVerified, iconCheck)
 	ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.End)).Children(func() {
 		ghostButton(backToKey).AutoFocus().OnClick(a.act(a.backToRecoveryKey))
 		gradientButton(continueRecovery, iconArrowRight).OnClick(a.act(func() {
@@ -343,15 +364,16 @@ func (a *app) recoveryUSBVerifiedPage() {
 }
 
 func (a *app) recoveryCheckPage() {
-	cardHeader(iconKey, "Check your saved copy", "The key is hidden. From your copy, type the two groups below in lowercase. If you saved one line, count eight letters per group from the start.")
+	recoveryHeading(recoveryCheckGroups, iconKey)
 	st := &a.keySave
 	var fields [2]ui.Element
 	submit := a.act(a.verifyRecoveryGroups)
 	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Start)).Children(func() {
 		for i, n := range st.groups {
 			label := fmt.Sprintf("Group %d of 4", n)
+			answer := a.text(&st.answers[i])
 			ui.Field(label, func() {
-				fields[i] = ui.TextInput(a.text(&st.answers[i])).Password(true).MaxLength(9).Placeholder("8 letters").
+				fields[i] = ui.TextInput(answer).Password(true).MaxLength(9).Placeholder("8 letters").
 					OnPaste(func(string) bool { return true }).OnSubmit(func() {
 					if i == 0 {
 						fields[1].Focus(ui.FocusOptions{FocusVisible: true})
@@ -361,11 +383,21 @@ func (a *app) recoveryCheckPage() {
 					if a.keyPending() {
 						fields[0].Focus(ui.FocusOptions{FocusVisible: true})
 					}
-				}).Label(label)
+				}).Element
 				if i == 0 {
 					fields[i].AutoFocus()
 				}
 			}).Style(s.MinWidth(0), s.Grow(1), s.Shrink(1))
+			// Set this after Field supplies its visual label. MyGo's GTK
+			// bridge reads a masked input as an ordinary entry with no text.
+			// Report presence only, never the value or its length.
+			fields[i].Label(func() string {
+				name := label + ", hidden input"
+				if answer.Get() != "" {
+					name += ", entry present"
+				}
+				return name
+			})
 		}
 	})
 	ui.Show(a.shows(func() bool { return st.mismatch }), func() {

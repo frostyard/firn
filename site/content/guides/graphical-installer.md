@@ -96,12 +96,14 @@ If **Show passwords** is on when a page cannot continue, the installer hides the
 
 When a screen reader is active, the wizard announces page changes, install steps and milestones, and how the installation ended, with what the new system may ask for at its first start, such as MOK enrollment. The disk confirmation dialog announces when the exact path you typed makes **Erase and install** available.
 
-A screen reader does not read the [recovery key](#confirm-and-finish) aloud by itself, because others may be listening. When the dialog opens, it says that there is a key to write down and how to hear it:
+A screen reader does not read the [recovery key](#confirm-and-finish) aloud by itself, because others may be listening. When the dialog opens, the installer announces that installation is paused and explains why to save the key. The dialog tells you how to hear it:
 
 - Tab and Shift+Tab, or Down and Up, move through the groups of the key. Each group is read one character at a time.
 - Right and Left read one character for each press, and go on into the next or previous group without saying so. Letters are also spelled as words, such as "c, charlie".
 
-You can go through the key as often as you like. After the last group, Tab reaches **Save to USB**, **Show QR code**, and **Check my copy**. Install announcements wait until the copy is checked. If you leave the window while the focus is on the key, it is before the first group when you return, so the key is not read again by itself. On the check step, the group fields are named by number and their values are not spoken. If the groups do not match, Firn announces the error without repeating what you typed.
+You can go through the key as often as you like. After the last group, Tab reaches **Save to USB**, **Show QR code**, and **Check my copy**. Progress announcements wait until the copy is checked. If you leave the window while the focus is on the key, it is before the first group when you return, so the key is not read again by itself.
+
+The QR, USB, and check screens announce their title and instructions when you open them. On the check screen, each field's name includes its group number and **hidden input**. Once you've typed something, its name also includes **entry present**. Orca may still call the entry empty because the toolkit withholds the field's text. Nothing you type into these fields is spoken. If the groups do not match, the installer announces the error without repeating what you typed.
 
 With `FIRN_SCREEN_READER` set, **Use the console installer** always asks first and says that speech will stop. The console installer has no speech.
 

@@ -56,8 +56,9 @@ func TestRecoveryKeyIsNotReadByItself(t *testing.T) {
 	if tellsKey(focus) {
 		t.Errorf("the focus reads the key: %q", focus)
 	}
-	for _, said := range append(tt.Announcements(), tt.Alerts()...) {
-		t.Errorf("said over the dialog: %q", said)
+	wantAnnouncements(t, tt, "Install paused. Save your recovery key. If automatic unlock fails, enter this key at the disk unlock prompt. Keep your copy somewhere you can reach without this computer.")
+	if got := tt.Alerts(); len(got) != 0 {
+		t.Errorf("alerts interrupt the recovery dialog: %q", got)
 	}
 	written, how := false, false
 	for _, n := range tt.AccessAll() {
@@ -217,6 +218,7 @@ func TestInstallIsQuietWhileTheRecoveryKeyWaits(t *testing.T) {
 	a.inst.recoveryKey = testRecoveryKey
 	a.changed()
 	tt.Frame()
+	tt.Announcements() // discard the new pause announcement
 	a.inst.phase = phaseDone
 	a.changed()
 	wantAnnouncements(t, tt)
