@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/frostui"
 
+	"github.com/frostyard/firn/internal/luks"
 	"github.com/frostyard/firn/internal/progress"
 )
 
@@ -394,19 +395,6 @@ func (a *app) confirmDialog() {
 	})
 }
 
-// keyGroups splits a recovery key into groups of n characters for reading.
-func keyGroups(key string, n int) []string {
-	var out []string
-	for len(key) > n {
-		out = append(out, key[:n])
-		key = key[n:]
-	}
-	if key != "" {
-		out = append(out, key)
-	}
-	return out
-}
-
 func (a *app) acknowledgeRecoveryKey() {
 	if !a.keyPending() || !a.keySaved {
 		return
@@ -441,7 +429,7 @@ func (a *app) recoveryKeyDialog() {
 					Style(s.TextColor(s.Palette.TextMuted))
 			})
 		})
-		groups := keyGroups(a.inst.recoveryKey, 8)
+		groups := luks.RecoveryKeyGroups(a.inst.recoveryKey)
 		ui.Column().Style(s.Gap(10), s.Padding(16), codeFace()).Unselectable().Children(func() {
 			a.keyReader(groups)
 			frostui.Caption(keyNote).Label(keyNoteSpoken).Style(s.TextAlign(s.Center))

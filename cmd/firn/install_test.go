@@ -396,10 +396,10 @@ func TestReleaseDiskFlagRequiresRecipeAndKeepsDefaultStrict(t *testing.T) {
 func TestPrintEventDisclosesLiteralRecoveryKey(t *testing.T) {
 	// The progress protocol makes headless human stderr an intentional
 	// disclosure surface. The user must be able to copy the complete key.
-	const key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	const key = "cbdefghijklnrtuvvutrnlkjihgfedbc"
 	var out bytes.Buffer
 	printEventTo(&out, progress.RecoveryKey{Key: key})
-	if !strings.Contains(out.String(), key) {
-		t.Fatal("human progress output did not disclose the literal recovery key")
+	if out.String() != "RECOVERY KEY (store it safely): "+key+"\n" {
+		t.Fatal("headless human output did not print the exact key on its own line")
 	}
 }

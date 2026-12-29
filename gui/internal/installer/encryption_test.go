@@ -1,11 +1,8 @@
 package installer
 
 import (
-	"context"
-	"errors"
 	"strings"
 	"testing"
-	"testing/synctest"
 
 	"github.com/egoist/mygo/ui"
 
@@ -49,51 +46,6 @@ func TestGraphicalEncryptionChoice(t *testing.T) {
 					t.Fatalf("unencrypted install ran %s", st.Name)
 				}
 			}
-		})
-	}
-}
-
-func TestRecoveryKeyGateWaitsForAcknowledgementOrCancellation(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		stop bool
-	}{
-		{"acknowledgement", false}, {"cancellation", true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				ctx, cancel := context.WithCancel(context.Background())
-				defer cancel()
-				ack := make(chan struct{})
-				out := progress.NewChannel(1)
-				emit := waitForKeyAcknowledgement(ctx, out, ack)
-				result := make(chan error, 1)
-				go func() { result <- emit.Emit(progress.RecoveryKey{Key: testRecoveryKey}) }()
-				synctest.Wait()
-				select {
-				case event := <-out.Events():
-					if event != (progress.RecoveryKey{Key: testRecoveryKey}) {
-						t.Fatal("the dialog did not receive the recovery-key event")
-					}
-				default:
-					t.Fatal("the key was not delivered before the wait")
-				}
-				select {
-				case <-result:
-					t.Fatal("the pipeline advanced before acknowledgement")
-				default:
-				}
-				var want error
-				if tc.stop {
-					cancel()
-					want = context.Canceled
-				} else {
-					close(ack)
-				}
-				if err := <-result; !errors.Is(err, want) {
-					t.Fatalf("ending the wait returned %v, want %v", err, want)
-				}
-			})
 		})
 	}
 }

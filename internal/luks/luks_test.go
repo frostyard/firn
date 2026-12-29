@@ -434,14 +434,17 @@ func TestGenerateRecoveryKey(t *testing.T) {
 		t.Fatalf("GenerateRecoveryKey: %v", err)
 	}
 
-	// Must be 64 hex characters (32 bytes encoded as hex).
-	if len(k1) != 64 {
-		t.Errorf("key length = %d, want 64", len(k1))
-	}
-	for i, c := range k1 {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			t.Errorf("key[%d] = %q is not lowercase hex", i, c)
-			break
+	for _, k := range []string{k1, k2} {
+		if len(k) != 32 || strings.Trim(k, "cbdefghijklnrtuv") != "" {
+			t.Fatal("expected exactly 32 lowercase modhex letters")
+		}
+		var sizes []int
+		groups := RecoveryKeyGroups(k)
+		for _, group := range groups {
+			sizes = append(sizes, len(group))
+		}
+		if !slices.Equal(sizes, []int{8, 8, 8, 8}) || strings.Join(groups, "") != k {
+			t.Fatal("display must split the literal key into four groups of eight")
 		}
 	}
 	// Two calls must not return the same value.

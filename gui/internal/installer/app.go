@@ -796,7 +796,7 @@ func (a *app) startInstall() {
 	ch := progress.NewChannel(64)
 	ack := make(chan struct{})
 	a.keyAck = ack
-	emit := waitForKeyAcknowledgement(ctx, ch, ack)
+	emit := progress.WaitForKeyAcknowledgement(ctx, ch, ack)
 	var pipeErr error
 	go func() {
 		defer close(done)

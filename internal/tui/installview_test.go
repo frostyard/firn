@@ -1,7 +1,11 @@
 package tui
 
 import (
+	"context"
+	"errors"
 	"math"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -10,7 +14,11 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/frostyard/firn/internal/pipeline"
 	"github.com/frostyard/firn/internal/progress"
+	"github.com/frostyard/firn/internal/recipe"
+	"github.com/frostyard/firn/internal/runner"
+	"github.com/frostyard/firn/internal/steps"
 )
 
 func TestFailureMessageWrapsToTerminalWidth(t *testing.T) {
@@ -216,52 +224,109 @@ func TestWeightsToPercent(t *testing.T) {
 }
 
 func TestRecoveryKeyGateBlocksUntilKeypress(t *testing.T) {
-	const theKey = "1234-ABCD-5678-EFGH"
+	const theKey = "cbdefghijklnrtuvvutrnlkjihgfedbc"
+	const grouped = "cbdefghi jklnrtuv vutrnlkj ihgfedbc"
 	m := startedModel(t)
-	m, _ = apply(t, m, progress.StepStart{Index: 0, Name: "fetch"})
+	acks := 0
+	m.acknowledge = func() { acks++ }
 
 	m, _ = apply(t, m, progress.RecoveryKey{Key: theKey})
-	if !m.gated {
-		t.Fatal("recovery key did not gate the view")
-	}
 	view := m.View()
-	if !strings.Contains(view, theKey) {
-		t.Fatalf("gate view missing the key, got:\n%s", view)
+	if !strings.Contains(view, grouped) || strings.Contains(view, theKey) {
+		t.Fatal("expected only the grouped key on screen")
 	}
-	if !strings.Contains(view, "WRITE THIS DOWN") {
-		t.Fatalf("gate view missing WRITE THIS DOWN, got:\n%s", view)
-	}
-
-	// A terminal event while gated must not quit past the gate.
-	m, cmd := apply(t, m, progress.Done{OK: true})
-	if cmd != nil {
-		t.Fatal("Done while gated should not produce a command")
-	}
-	if !m.gated || !strings.Contains(m.View(), theKey) {
-		t.Fatal("gate dropped by terminal event")
+	if !strings.Contains(view, "lowercase, without spaces") {
+		t.Fatal("the screen does not tell the user how to type the key")
 	}
 
-	// Non-Enter keys do not dismiss the gate.
 	m, _ = key(t, m, tea.KeySpace)
-	if !m.gated {
-		t.Fatal("gate dismissed by a non-Enter key")
+	if acks != 0 || m.recoveryKey == "" {
+		t.Fatal("a non-Enter key acknowledged the recovery key")
 	}
 
-	m, cmd = key(t, m, tea.KeyEnter)
-	if m.gated {
-		t.Fatal("Enter did not dismiss the gate")
-	}
-	if m.result.RecoveryKey != "" {
-		t.Fatal("acknowledged recovery key was retained for the command layer")
-	}
-	// Dismissing the gate reveals the final screen — it does not quit yet.
+	m, cmd := key(t, m, tea.KeyEnter)
 	requireNoQuit(t, cmd)
-	if !m.result.Done {
-		t.Fatalf("result = %+v, want Done", m.result)
+	if acks != 1 || m.recoveryKey != "" || strings.Contains(m.View(), grouped) {
+		t.Fatal("Enter did not acknowledge and clear the recovery key")
 	}
-	// The final success screen then dismisses on Enter.
-	_, cmd = key(t, m, tea.KeyEnter)
-	requireQuit(t, cmd)
+	m, _ = key(t, m, tea.KeyEnter)
+	if acks != 1 {
+		t.Fatal("the recovery key was acknowledged twice")
+	}
+}
+
+func TestCancelAtRecoveryKeyShowsPipelineCancellation(t *testing.T) {
+	// Run the actual LUKS step through the pipeline and the terminal model
+	// without running any disk tools or launching Bubble Tea on a TTY.
+	l := &recipe.Loaded{Recipe: recipe.Recipe{Security: recipe.Security{Encryption: "tpm2-luks"}}}
+	p := steps.Assemble(l)
+	i := slices.IndexFunc(p.Steps, func(s pipeline.Step) bool { return s.Name == "luks-format" })
+	if i < 0 {
+		t.Fatal("missing LUKS format step")
+	}
+	p.Steps = p.Steps[i : i+1]
+	lock := filepath.Join(t.TempDir(), "install.lock")
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		ch := progress.NewChannel(4)
+		ack := make(chan struct{})
+		calls := 0
+		env := &pipeline.Env{
+			Recipe:          &l.Recipe,
+			InstallLockPath: lock,
+			Emitter:         progress.WaitForKeyAcknowledgement(ctx, ch, ack),
+			Runner: runner.NewFake(func(context.Context, string, ...string) ([]byte, error) {
+				calls++
+				return nil, errors.New("disk tools must not run after cancellation")
+			}, nil),
+		}
+		result := make(chan error, 1)
+		go func() {
+			defer ch.Close()
+			result <- p.Run(ctx, env, false)
+		}()
+
+		m := newInstallModel(ch.Events(), cancel)
+		m.acknowledge = func() { t.Fatal("cancellation acknowledged the key") }
+		sawKey := false
+		for ev := range ch.Events() {
+			m, _ = apply(t, m, ev)
+			if _, ok := ev.(progress.RecoveryKey); ok {
+				sawKey = true
+				var cmd tea.Cmd
+				m, cmd = key(t, m, tea.KeyCtrlC)
+				requireNoQuit(t, cmd)
+				if m.recoveryKey != "" || !strings.Contains(m.View(), "cleaning up") {
+					t.Fatal("Ctrl+C did not clear the key and wait for cleanup")
+				}
+				// A key arriving concurrently with cancellation must not re-open the screen.
+				m, _ = apply(t, m, ev)
+				if m.recoveryKey != "" {
+					t.Fatal("key shown after cancellation")
+				}
+			}
+		}
+		if !sawKey {
+			t.Fatal("did not reach the recovery-key screen")
+		}
+		if err := <-result; !errors.Is(err, context.Canceled) || calls != 0 {
+			t.Fatalf("must cancel before any disk tool (got error %v, calls %d)", err, calls)
+		}
+		// If no terminal event arrived, the program will handle the closed stream.
+		if !m.finished {
+			final, _ := m.Update(channelClosedMsg{})
+			m = final.(installModel)
+		}
+		if view := m.View(); !strings.Contains(view, "code: step_failed") ||
+			!strings.Contains(view, "step luks-format: context canceled") ||
+			strings.Contains(view, progress.CodeStreamTruncated) {
+			t.Fatalf("final screen did not show the pipeline cancellation:\n%s", view)
+		}
+		_, cmd := key(t, m, tea.KeyEnter)
+		requireQuit(t, cmd)
+	})
 }
 
 func TestWarningsAndInfoTail(t *testing.T) {
@@ -489,13 +554,16 @@ func TestCtrlCCancelsAndWaits(t *testing.T) {
 
 func TestChannelCloseWithoutTerminalEventHolds(t *testing.T) {
 	m := startedModel(t)
+	const theKey = "cbdefghijklnrtuvvutrnlkjihgfedbc"
+	m, _ = apply(t, m, progress.RecoveryKey{Key: theKey})
+	m.acknowledge = func() { t.Fatal("a closed stream acknowledged the key") }
 	nm, cmd := m.Update(channelClosedMsg{})
 	m = nm.(installModel)
 	// A producer disappearing with no terminal event is a stream failure, not
 	// user cancellation, and the failure screen still holds for acknowledgement.
 	requireNoQuit(t, cmd)
-	if !m.finished {
-		t.Fatal("channel close should mark the view finished")
+	if !m.finished || m.recoveryKey != "" {
+		t.Fatal("channel close should finish the view and clear the key")
 	}
 	if m.result.Done || !m.result.Failed || m.result.ErrorCode != progress.CodeStreamTruncated {
 		t.Fatalf("result = %+v, want stream_truncated failure", m.result)

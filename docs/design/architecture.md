@@ -648,10 +648,13 @@ versioned NDJSON for automation — the only supported external interface
 split preserves warning and error information: the TUI keeps and displays
 each stable code alongside a human-readable message. No ordinary
 event may contain secrets; recovery-key disclosure is the sole explicit
-exception. The interactive channel renders it once behind a blocking
-confirmation and never repeats it into logs after the TUI exits. Headless
-renderers deliberately expose it on their selected progress stream, whose
-caller must protect it; the exact boundaries are pinned by the
+exception. Both interactive channels render the 32-letter recovery key in
+four groups of eight and pause the emitting step before LUKS formatting
+until acknowledgement or cancellation
+([ADR-0026](../adr/0026-shorten-generated-recovery-keys.md)). The TUI does
+not repeat the key into logs after it exits. Headless renderers do not
+pause; they expose the ungrouped key on their selected progress stream.
+The caller must protect that stream; the exact boundaries are pinned by the
 [progress protocol](../specs/progress-protocol.md#recovery-key-disclosure).
 Catalog-selected bootc images carry their cosign public-key path into the
 same generated recipe reviewed by the user, so the interactive trust path

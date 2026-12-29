@@ -16,9 +16,12 @@ import (
 // how to hear the key.
 
 // keyWords tell apart letters that sound alike in speech. The key is
-// hexadecimal (luks.GenerateRecoveryKey).
+// modhex (luks.GenerateRecoveryKey).
 var keyWords = map[rune]string{
-	'a': "alpha", 'b': "bravo", 'c': "charlie", 'd': "delta", 'e': "echo", 'f': "foxtrot",
+	'b': "bravo", 'c': "charlie", 'd': "delta", 'e': "echo",
+	'f': "foxtrot", 'g': "golf", 'h': "hotel", 'i': "india",
+	'j': "juliett", 'k': "kilo", 'l': "lima", 'n': "november",
+	'r': "romeo", 't': "tango", 'u': "uniform", 'v': "victor",
 }
 
 // keyCharName is what a screen reader says for one character of the key.
@@ -38,8 +41,8 @@ func keyGroupName(group string, i, n int) string {
 // keyNote is the note under the key, and keyNoteSpoken what a screen reader
 // reads in its place as the dialog opens: also how to hear the key.
 const (
-	keyNote       = "Grouped for reading: type it as one string, without spaces."
-	keyNoteSpoken = keyNote + " All letters are lowercase. The key is read aloud only when you move to it. " +
+	keyNote       = "Type it at boot in lowercase, without spaces."
+	keyNoteSpoken = keyNote + " The key is read aloud only when you move to it. " +
 		"Press Tab to hear the next group, and Shift+Tab to go back. " +
 		"Press the right or left arrow key to hear one character at a time."
 )

@@ -6,7 +6,6 @@ package luks
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -35,14 +34,33 @@ func MapperPath(name string) string {
 	return mapperPrefix + name
 }
 
-// GenerateRecoveryKey generates a cryptographically random
-// 64-character hex passphrase.
+// GenerateRecoveryKey encodes 128 bits from crypto/rand as 32 lowercase
+// modhex letters. The enrolled key has no separators.
 func GenerateRecoveryKey() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
+	const modhex = "cbdefghijklnrtuv"
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
 		return "", fmt.Errorf("luks: crypto/rand unavailable: %w", err)
 	}
-	return hex.EncodeToString(b), nil
+	var key [2 * len(random)]byte
+	for i, b := range random {
+		key[2*i] = modhex[b>>4]
+		key[2*i+1] = modhex[b&0xf]
+	}
+	return string(key[:]), nil
+}
+
+// RecoveryKeyGroups splits the literal key into groups of eight for display
+// only. Join with no separators to get the exact key for LUKS.
+func RecoveryKeyGroups(key string) []string {
+	const groupSize = 8
+	var groups []string
+	for len(key) > 0 {
+		n := min(groupSize, len(key))
+		groups = append(groups, key[:n])
+		key = key[n:]
+	}
+	return groups
 }
 
 // Format creates a LUKS2 container on dev, reading the passphrase from

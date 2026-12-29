@@ -41,7 +41,7 @@ func kioskApp(t *testing.T) *app {
 	return a
 }
 
-const testRecoveryKey = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+const testRecoveryKey = "cbdefghijklnrtuvvutrnlkjihgfedbc"
 
 // outcomes are the ways an install ends, each put on screen by setOutcome.
 var outcomes = []string{"done", "failed", "stopped", "in-progress"}

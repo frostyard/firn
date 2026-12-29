@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/frostyard/firn/internal/pipeline"
@@ -133,6 +134,76 @@ func TestBootcLUKSUnlockMaterialOpensVolume(t *testing.T) {
 			if _, err := real.RunInput(ctx, unlock+"\n", cryptsetup, "open", "--test-passphrase", image); err != nil {
 				t.Fatalf("user's unlock secret did not open the file-backed LUKS volume: %v", err)
 			}
+		})
+	}
+}
+
+// Both interactive frontends wrap the emitter with this acknowledgement
+// gate. Exercise it at the LUKS step, not just at a display reducer: while
+// the user is saving the key neither cryptsetup command can run.
+func TestLUKSFormatWaitsForInteractiveRecoveryKey(t *testing.T) {
+	l := load(t, fmt.Sprintf(bootcBase, "tpm2-luks"))
+	for _, tc := range []struct {
+		name   string
+		cancel bool
+	}{
+		{name: "acknowledged"},
+		{name: "canceled", cancel: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				ch := progress.NewChannel(1)
+				ack := make(chan struct{})
+				var calls, keys []string
+				env := &pipeline.Env{
+					Recipe:  &l.Recipe,
+					Emitter: progress.WaitForKeyAcknowledgement(ctx, ch, ack),
+					Runner: runner.NewFake(func(ctx context.Context, name string, args ...string) ([]byte, error) {
+						if name == "cryptsetup" && len(args) != 0 && (args[0] == "luksFormat" || args[0] == "luksOpen") {
+							key, _ := runner.Stdin(ctx)
+							calls = append(calls, args[0])
+							keys = append(keys, key)
+						}
+						return nil, nil
+					}, bootcFixtureLookPath),
+				}
+				result := make(chan error, 1)
+				go func() { result <- runLuksFormat(ctx, env) }()
+				synctest.Wait()
+				var key string
+				select {
+				case e := <-ch.Events():
+					if ev, ok := e.(progress.RecoveryKey); ok {
+						key = ev.Key
+					}
+				default:
+				}
+				if len(key) != 32 || strings.Trim(key, "cbdefghijklnrtuv") != "" || len(calls) != 0 {
+					t.Fatal("the literal modhex key must be delivered before either cryptsetup command")
+				}
+				select {
+				case <-result:
+					t.Fatal("the LUKS step returned before acknowledgement")
+				default:
+				}
+
+				if tc.cancel {
+					cancel()
+					if err := <-result; !errors.Is(err, context.Canceled) || len(calls) != 0 {
+						t.Fatalf("cancellation must stop before either cryptsetup command (error %v, calls %v)", err, calls)
+					}
+					return
+				}
+				close(ack)
+				if err := <-result; err != nil {
+					t.Fatalf("format after acknowledgement: %v", err)
+				}
+				if !slices.Equal(calls, []string{"luksFormat", "luksOpen"}) || !slices.Equal(keys, []string{key, key}) {
+					t.Fatal("luksFormat then luksOpen must get the exact disclosed key via stdin")
+				}
+			})
 		})
 	}
 }

@@ -21,7 +21,7 @@ func TestNDJSONStream(t *testing.T) {
 		StepProgress{Index: 1, Fraction: 0.5, Bytes: 512, TotalBytes: 1024},
 		Info{Message: "writing image"},
 		Summary{Items: []SummaryItem{{Code: CodeFlatpakUnreachable, Detail: "org.mozilla.firefox"}}},
-		RecoveryKey{Key: "aaaa-bbbb"},
+		RecoveryKey{Key: "cbdefghijklnrtuvvutrnlkjihgfedbc"},
 		Done{OK: true},
 	}
 	for _, e := range events {
@@ -38,7 +38,7 @@ func TestNDJSONStream(t *testing.T) {
 		`{"event":"step_progress","index":1,"fraction":0.5,"bytes":512,"total_bytes":1024}`,
 		`{"event":"info","message":"writing image"}`,
 		`{"event":"summary","items":[{"code":"flatpak_unreachable","detail":"org.mozilla.firefox"}]}`,
-		`{"event":"recovery_key","key":"aaaa-bbbb"}`,
+		`{"event":"recovery_key","key":"cbdefghijklnrtuvvutrnlkjihgfedbc"}`,
 		`{"event":"done","ok":true}`,
 	}
 

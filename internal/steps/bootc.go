@@ -190,6 +190,11 @@ func runLuksFormat(ctx context.Context, env *pipeline.Env) error {
 	if err != nil {
 		return err
 	}
+	// Interactive emitters can wait for the user to save the key. Stop
+	// before formatting if that wait ended because the install was canceled.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	env.LuksKey = key
 	if err := luks.Format(ctx, env.Runner, env.Layout.Root, key); err != nil {
 		return err

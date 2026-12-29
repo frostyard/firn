@@ -18,6 +18,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/frostyard/firn/internal/luks"
 	"github.com/frostyard/firn/internal/progress"
 )
 
@@ -30,7 +31,6 @@ type InstallResult struct {
 	FailedStep   string
 	ErrorCode    string
 	ErrorMessage string
-	RecoveryKey  string
 	Summary      []progress.SummaryItem
 }
 
@@ -40,9 +40,12 @@ type InstallResult struct {
 // of ctx, not ctx itself, or cancellation would kill the UI before
 // cleanup finishes). Ctrl+C calls cancel and keeps the view alive —
 // showing "cleaning up" — until the pipeline reports its terminal
-// event; the install is never orphaned.
-func RunInstall(ctx context.Context, events <-chan progress.Event, cancel context.CancelFunc) (InstallResult, error) {
-	p := tea.NewProgram(newInstallModel(events, cancel), tea.WithContext(ctx))
+// event; the install is never orphaned. acknowledge releases the producer
+// only when the user confirms saving the displayed recovery key.
+func RunInstall(ctx context.Context, events <-chan progress.Event, cancel context.CancelFunc, acknowledge func()) (InstallResult, error) {
+	m := newInstallModel(events, cancel)
+	m.acknowledge = acknowledge
+	p := tea.NewProgram(m, tea.WithContext(ctx))
 	final, err := p.Run()
 	m, ok := final.(installModel)
 	if !ok {
@@ -96,8 +99,9 @@ func waitForEvent(ch <-chan progress.Event) tea.Cmd {
 }
 
 type installModel struct {
-	events <-chan progress.Event
-	cancel context.CancelFunc
+	events      <-chan progress.Event
+	cancel      context.CancelFunc
+	acknowledge func()
 
 	bar         pbar.Model
 	width       int
@@ -118,10 +122,10 @@ type installModel struct {
 	storeUnmountFailed bool
 	mokStageRan        bool // offer guidance only if the enrollment step ran
 
-	gated     bool // recovery-key screen is blocking the view
-	canceling bool // Ctrl+C seen; waiting for the pipeline to stop
-	finished  bool // terminal event seen, or a truncated channel detected
-	result    InstallResult
+	recoveryKey string // held only in the view, never in InstallResult
+	canceling   bool   // Ctrl+C seen; waiting for the pipeline to stop
+	finished    bool   // terminal event seen, or a truncated channel detected
+	result      InstallResult
 }
 
 func newInstallModel(events <-chan progress.Event, cancel context.CancelFunc) installModel {
@@ -153,7 +157,7 @@ func (m installModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// On the ISO, failed exits restart the kiosk; successful exits
 		// do not, and the service clears its VT. Keep the first-boot
 		// instructions visible until the user deliberately presses Enter.
-		if m.finished && !m.gated {
+		if m.finished && m.recoveryKey == "" {
 			if m.result.Done && msg.Type != tea.KeyEnter {
 				return m, nil
 			}
@@ -165,19 +169,18 @@ func (m installModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// until its terminal event (or channel close) arrives.
 			if !m.canceling {
 				m.canceling = true
+				m.recoveryKey = ""
 				if m.cancel != nil {
 					m.cancel()
 				}
 			}
 			return m, nil
 		}
-		if m.gated && msg.Type == tea.KeyEnter {
-			m.gated = false
-			// The recovery key has served its only interactive purpose.
-			// Clear it before RunInstall can return its result to the command
-			// layer, where ordinary diagnostics may be logged.
-			m.result.RecoveryKey = ""
-			return m, nil
+		if m.recoveryKey != "" && msg.Type == tea.KeyEnter {
+			m.recoveryKey = ""
+			if m.acknowledge != nil {
+				m.acknowledge()
+			}
 		}
 		return m, nil
 
@@ -192,6 +195,7 @@ func (m installModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tickElapsed()
 
 	case channelClosedMsg:
+		m.recoveryKey = ""
 		if !m.result.Done && !m.result.Failed {
 			m.result.Failed = true
 			m.result.FailedStep = m.currentName
@@ -249,14 +253,16 @@ func (m installModel) handleEvent(e progress.Event) (tea.Model, tea.Cmd) {
 		m.result.Summary = e.Items
 
 	case progress.RecoveryKey:
-		m.result.RecoveryKey = e.Key
-		m.gated = true
+		if !m.canceling {
+			m.recoveryKey = e.Key
+		}
 
 	case progress.Done:
 		m.result.Done = true
 		return m.finish()
 
 	case progress.Error:
+		m.recoveryKey = ""
 		m.result.Failed = true
 		m.result.FailedStep = e.Step
 		m.result.ErrorCode = e.Code
@@ -266,11 +272,8 @@ func (m installModel) handleEvent(e progress.Event) (tea.Model, tea.Cmd) {
 	return m, waitForEvent(m.events)
 }
 
-// finish records the terminal event and holds the view: the final
-// screen (success or failure) stays up until the user dismisses it with
-// a keypress, so the result is readable before firn exits. If the
-// recovery-key gate is still up, that screen shows
-// first; dismissing it reveals the final screen underneath.
+// finish marks the install finished so the result stays on screen until the
+// user dismisses it.
 func (m installModel) finish() (tea.Model, tea.Cmd) {
 	m.finished = true
 	return m, nil
@@ -308,7 +311,7 @@ func (m installModel) overallFraction() float64 {
 }
 
 func (m installModel) View() string {
-	if m.gated {
+	if m.recoveryKey != "" {
 		return m.recoveryView()
 	}
 	if m.finished {
@@ -362,10 +365,10 @@ func (m installModel) recoveryView() string {
 	var b strings.Builder
 	b.WriteString(titleStyle.Render("RECOVERY KEY — WRITE THIS DOWN"))
 	b.WriteString("\n\n\n")
-	b.WriteString("    " + m.result.RecoveryKey + "\n\n\n")
-	b.WriteString("This key unlocks your encrypted disk if all other credentials are lost.\n")
-	b.WriteString("It is shown once on this screen and is not copied to ordinary logs.\n")
-	b.WriteString("Save it now; Firn clears it from the TUI after confirmation.\n\n")
+	b.WriteString("    " + strings.Join(luks.RecoveryKeyGroups(m.recoveryKey), " ") + "\n\n\n")
+	b.WriteString("The install is paused. Save the key somewhere other than this disk.\n")
+	b.WriteString("At the disk unlock prompt, type the key in lowercase, without spaces.\n")
+	b.WriteString("Firn clears the key from this screen after confirmation.\n\n")
 	b.WriteString(titleStyle.Render("Press Enter to confirm: I have saved it"))
 	b.WriteString("\n")
 	return b.String()

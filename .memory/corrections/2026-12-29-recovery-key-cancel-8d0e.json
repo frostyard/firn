@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "Interactive recovery-key acknowledgement",
+  "correction": "Report cancellation after successful key delivery as a step error, not an emitter error. The installer must send the terminal cancellation diagnostic without running cryptsetup.",
+  "evidence": "Cross-review of 06055a02638925b9e0cef1a3b79f6b45310d2eac: Ctrl+C at the terminal key screen produced stream_truncated instead of the LUKS step's context canceled diagnostic.",
+  "promoted_to": "internal/tui/installview_test.go"
+}

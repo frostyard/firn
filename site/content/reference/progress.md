@@ -42,11 +42,11 @@ No wall-clock pacing is promised. A step without fine-grained updates can still 
 
 !!! danger "The stream can contain a secret"
 
-    A `recovery_key` event contains the literal key in its `key` field on stdout. Keep the stream out of ordinary logs, CI output and public issue attachments. Protect any captured file and terminal scrollback.
+    A `recovery_key` event contains the literal key in its `key` field on stdout. Save it verbatim: newer Firn versions emit 32 lowercase letters without separators; older versions emitted 64 lowercase hexadecimal characters. The event and field names are unchanged. Keep the stream out of ordinary logs, CI output and public issue attachments. Protect any captured file and terminal scrollback.
 
 Without `--json-progress`, headless output prints the key to stderr instead. Neither stream is automatically safe to archive.
 
-Interactive frontends receive events in-process. They show the key once on a blocking acknowledgement, clear it afterwards, and do not repeat it into logs when they exit. The GUI does not offer clipboard copying.
+Interactive frontends receive events in-process. They show the key once, pause before formatting the encrypted partition until acknowledgement, clear the key afterwards, and do not repeat it into logs when they exit. The GUI does not offer clipboard copying.
 
 ## Stable codes and diagnosis
 

@@ -89,21 +89,24 @@ version-1 wire contract.
 
 ## Recovery-key disclosure
 
-Recovery keys deliberately have different presentation boundaries for the
-two frontends:
+The `recovery_key.key` value is the exact string used to unlock the disk.
+For new `tpm2-luks` installs it is 32 lowercase modhex letters
+(`cbdefghijklnrtuv`), with no spaces or hyphens
+([ADR-0026](../adr/0026-shorten-generated-recovery-keys.md)). Older versions emitted
+64 lowercase hexadecimal characters. Consumers should save the value
+verbatim and not rely on a fixed length or alphabet across versions.
 
 - **Interactive:** the `recovery_key` event remains in-process. Both
-  installers show the literal key on a blocking acknowledgement screen and
-  clear it on acknowledgement. The TUI MUST NOT repeat it to stdout,
-  stderr, console scrollback, or ordinary logs after it exits. The
-  [graphical installer](../design/architecture.md#graphical-installer-gui)
-  also holds the producer at the event until the key is acknowledged or the
-  run is canceled ([ADR-0025](../adr/0025-default-graphical-encryption-to-tpm2.md)).
-  This does not change the event or its timing for the TUI or headless
-  consumers.
+  installers show the key in four groups of eight for readability and hold
+  the producer at the event before LUKS formatting. Acknowledgement clears
+  the key and resumes the install; cancellation stops it without formatting
+  the encrypted partition.
+  The TUI MUST NOT repeat it to stdout, stderr, console scrollback, or
+  ordinary logs after it exits.
 - **Headless with `--json-progress`:** the literal key is the `key` field of
   the `recovery_key` NDJSON event on stdout. Consumers MUST treat the stream
-  as secret-bearing and keep it out of ordinary logs.
+  as secret-bearing and keep it out of ordinary logs. The producer does
+  not wait for acknowledgement.
 - **Headless human output:** without `--json-progress`, the human renderer
   prints the literal key to stderr. This is deliberate because there is no
   interactive acknowledgement screen; callers are responsible for securing

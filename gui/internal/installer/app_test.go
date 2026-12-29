@@ -188,7 +188,7 @@ func TestTypedConfirmationStartsTheInstall(t *testing.T) {
 	if button, ok := tt.AccessByRole(ui.RoleButton, "Continue"); !ok || !button.Disabled {
 		t.Fatal("Continue must be disabled until the key is saved")
 	}
-	if err := tt.Click("I wrote down or photographed all 8 key groups"); err != nil {
+	if err := tt.Click("I wrote down or photographed all 4 key groups"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Continue"); err != nil {
@@ -285,17 +285,10 @@ func TestInstallReducer(t *testing.T) {
 	}
 }
 
-func TestKeyGroups(t *testing.T) {
-	got := keyGroups(strings.Repeat("ab", 32), 8)
-	if len(got) != 8 || strings.Join(got, "") != strings.Repeat("ab", 32) {
-		t.Errorf("keyGroups = %v", got)
-	}
-}
-
 func TestRecoveryKeyDialogShowsEveryGroup(t *testing.T) {
-	// Independent of keyGroups: every group is distinct and the last must
+	// Every group is distinct and the last must
 	// be shown in full, so the key can be typed back exactly as delivered.
-	groups := strings.Fields("01234567 89abcdef fedcba98 76543210 2468ace0 13579bdf 0f1e2d3c 4b5a6978")
+	groups := strings.Fields("cbdefghi jklnrtuv vutrnlkj ihgfedbc")
 	a, _ := newTestApp(t, Options{})
 	a.page = pageInstall
 	a.inst.phase = phaseRunning
@@ -309,6 +302,9 @@ func TestRecoveryKeyDialogShowsEveryGroup(t *testing.T) {
 	pos := slices.Index(texts, "Save your recovery key")
 	if pos < 0 {
 		t.Fatal("the recovery key dialog did not open")
+	}
+	if !tt.HasText("Type it at boot in lowercase, without spaces.") {
+		t.Fatal("the recovery key dialog is missing the typing instructions")
 	}
 	// Each character is a text of its own.
 	var shown string
