@@ -49,11 +49,12 @@ type Entry struct {
 // /etc/firn/catalog.json (frostyard/snosi#789): a fresh desktop user
 // otherwise lands in only [user, sudo] -- fine for the logind-managed seat,
 // but printer admin (lpadmin), log reading (adm), and non-seat device
-// access (video/input/render/plugdev) all break later. audio and dialout
-// are deliberately NOT preselected: audio group membership is discouraged
+// access (video/input/render/plugdev) need supplementary groups, as does
+// access to KVM devices. audio and dialout are deliberately NOT preselected:
+// audio group membership is discouraged
 // under logind, dialout is niche -- both stay offered for opting in.
 var (
-	desktopDefaultGroups = []string{"sudo", "adm", "video", "input", "render", "plugdev", "netdev", "lpadmin", "scanner"}
+	desktopDefaultGroups = []string{"sudo", "adm", "video", "input", "render", "plugdev", "netdev", "lpadmin", "scanner", "kvm"}
 	serverDefaultGroups  = []string{"sudo", "adm", "netdev"}
 )
 
@@ -140,6 +141,7 @@ func Groups() []Group {
 		{"sudo", "administrator"},
 		{"docker", "run containers without sudo"},
 		{"incus-admin", "manage incus VMs/containers"},
+		{"kvm", "run virtual machines"},
 		{"lpadmin", "manage printers"},
 		{"scanner", "use scanners"},
 		{"adm", "read system logs"},

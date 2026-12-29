@@ -3,6 +3,7 @@ package catalog
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -146,6 +147,10 @@ func TestBuiltinDefaultGroups(t *testing.T) {
 		}
 		if e.DefaultGroups[0] != "sudo" {
 			t.Errorf("builtin entry %q defaults must start with sudo, got %v", e.Name, e.DefaultGroups)
+		}
+		wantKVM := e.Name == "snow" || e.Name == "snowfield"
+		if slices.Contains(e.DefaultGroups, "kvm") != wantKVM {
+			t.Errorf("builtin entry %q defaults = %v, want kvm preselected: %t", e.Name, e.DefaultGroups, wantKVM)
 		}
 	}
 }
