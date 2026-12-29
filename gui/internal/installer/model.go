@@ -54,6 +54,7 @@ type choices struct {
 	createUser      bool
 	fullname        string
 	username        string
+	usernameEdited  bool   // a manual edit (including clearing) ends suggestions
 	password        string // secret
 	passwordConfirm string
 	groups          []groupChoice

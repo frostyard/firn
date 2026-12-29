@@ -64,7 +64,9 @@ If Firn could not reach the download server but detected a network, check that
 your connection has internet access. You can still continue; the installer
 checks the selected image again before writing to disk.
 
-Optional locale, timezone and keyboard fields can start with valid values from the running session. The hostname can start from the image name. If creating a user, choose a username yourself; Firn does not derive it from the full name. Change or clear these values as needed; empty optional fields keep the image default.
+Optional locale, timezone and keyboard fields can start with valid values from the running session. The hostname can start from the image name. Change or clear these values as needed; empty optional fields keep the image default.
+
+On **Account**, Firn suggests a lowercase username from the first part of your full name that contains Latin letters, dropping accents where possible. If it cannot make a suggestion, the field stays empty. Edit or clear the suggestion to take over; later changes to your full name will not change your username.
 
 In **Time zone**, start typing a city name, then select a matching zone. For example, `New York` finds `America/New_York`. You can also type the full IANA time zone ID.
 

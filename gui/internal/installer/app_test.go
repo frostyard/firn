@@ -459,16 +459,3 @@ func TestDiskIdentityShowsSerialAndWWN(t *testing.T) {
 		t.Errorf("confirmation lacks serial and WWN: %q", tt.Texts())
 	}
 }
-
-func TestFullNameNeverSetsUsername(t *testing.T) {
-	a, _ := newTestApp(t, Options{})
-	ready(t, a)
-	a.goTo(pageAccount)
-	a.changed()
-	tt := ui.NewTester(a.view, 1120, 1300)
-	// The account page autofocuses the full name input.
-	tt.Type("Bin Li")
-	if a.c.fullname != "Bin Li" || a.c.username != "" {
-		t.Fatalf("full name %q or login field %q did not match typed and unfilled fields", a.c.fullname, a.c.username)
-	}
-}
