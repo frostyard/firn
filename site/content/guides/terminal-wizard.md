@@ -56,4 +56,6 @@ The installer checks the chosen disk in preflight, before initial partitioning w
 
 The progress view shows steps, warnings with stable codes and the final summary. The elapsed time keeps updating even when the percentage stays the same, such as while writing the system image or installing Flatpaks. It does not estimate how much time is left. Ctrl+C during installation cancels the pipeline and keeps the view open while cleanup runs. It cannot undo disk changes. The final screen remains until you dismiss it.
 
+On success, the console tells you to restart and boot from the installed disk. If the install ran the MOK enrollment step, it also names the blue **MokManager** menu and explains how to complete an expected enrollment. Follow the [Secure Boot guide](secure-boot.md#complete-the-next-boot) if you need more detail. Press **Enter** to exit the installer; this does not restart the computer. On the live ISO, the console may go blank after you exit.
+
 For TPM-only encryption, save the displayed recovery key and press Enter to acknowledge it. The key is cleared after acknowledgement. The saved recipe and secret files stay in the run's private `/run/firn` session until reboot; see [headless reuse](headless-install.md#reuse-a-wizard-recipe).
