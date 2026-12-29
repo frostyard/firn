@@ -474,9 +474,13 @@ kiosk (snosi [ADR-0022](https://github.com/frostyard/snosi/blob/main/docs/adr/00
   `frostyard-firn-gui` package from a tagged release, installs Snow on real
   hardware, and the booted system matches the reviewed recipe. For
   [ADR-0025](../adr/0025-default-graphical-encryption-to-tpm2.md), also
-  check that the TPM-only run starts with encryption selected and waits
-  for recovery-key acknowledgement; check explicit opt-out with a TPM
-  present and the initial selection with no TPM.
+  check that the TPM-only run starts with encryption selected; check explicit
+  opt-out with a TPM present and the initial selection with no TPM. For
+  [ADR-0027](../adr/0027-check-graphical-recovery-key-copies.md), check USB
+  write and read-back on a separate drive, refusal of the target and live
+  storage, offline QR decoding, keyboard-only and Orca operation, wrong
+  groups and Back. Boot once with TPM automatic unlock and once by typing
+  from the saved copy in each supported boot prompt.
 
 ## Phase 12 — Release in-use storage
 

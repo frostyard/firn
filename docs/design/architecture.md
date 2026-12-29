@@ -490,18 +490,16 @@ pipeline in-process.
   pipeline's own returned error is kept on the outcome screen
   (`installState.finish`). For `tpm2-luks`, the GUI delivers the
   `recovery_key` event to the dialog and blocks the emitting pipeline
-  before it formats the LUKS partition. The dialog asks the user to save
-  the key outside the target; confirming clears it from GUI state and
-  releases the pipeline. Context cancellation also releases the wait,
-  without continuing the install. There is no Copy
+  before it formats the LUKS partition. Context cancellation ends the
+  wait without continuing the install. There is no Copy
   button and the key is not selectable: mygo hands the clipboard to the
   desktop's clipboard manager on quit, and the key must stay in-process.
 - **Closing and signals.** `app.closeAllowed` refuses to close the window
-  while an install runs or a recovery key awaits acknowledgement.
+  while an install runs or a recovery key is pending.
   `app.takeSignals` replaces mygo's SIGINT/SIGTERM handling (quit at once,
   `os.Exit` on a second signal): a signal during an install cancels it
-  and quits once the pipeline has unwound, except that an unacknowledged
-  key holds the first signal. A second signal can cancel and quit then too.
+  and quits once the pipeline has unwound, except that a pending key
+  holds the first signal. A second signal can cancel and quit then too.
   An `OnBeforeQuit` listener holds ordinary quits while a key is pending,
   or cancels and waits for a running pipeline otherwise, and `app.shutdown` cancels
   and waits for a pipeline still running when the event loop ends.
@@ -525,8 +523,8 @@ pipeline in-process.
   the Welcome page and in the rail, and a confirmation first when answers
   would be lost (mid-wizard; nothing is on disk yet). Restart, power off and
   the console installer follow the recovery-key rule: `app.exitHeld` refuses
-  them while an install runs or a recovery key awaits acknowledgement, as it
-  refuses `app.reboot` outside kiosk mode too. Signals follow the same
+  them while an install runs or a recovery key is pending, as it refuses
+  `app.reboot` outside kiosk mode too. Signals follow the same
   rules as outside kiosk mode. snosi's `firn-gui-session`
   passes `--kiosk` once a firn release ships it.
 - **Privilege.** `firn-gui` takes flags only (a stray argument is an
@@ -650,10 +648,15 @@ each stable code alongside a human-readable message. No ordinary
 event may contain secrets; recovery-key disclosure is the sole explicit
 exception. Both interactive channels render the 32-letter recovery key in
 four groups of eight and pause the emitting step before LUKS formatting
-until acknowledgement or cancellation
-([ADR-0026](../adr/0026-shorten-generated-recovery-keys.md)). The TUI does
-not repeat the key into logs after it exits. Headless renderers do not
-pause; they expose the ungrouped key on their selected progress stream.
+([ADR-0026](../adr/0026-shorten-generated-recovery-keys.md)). The TUI resumes
+on acknowledgement and does not repeat the key into logs after it exits.
+The GUI resumes after it reads back a USB file that matches the key, or
+matches the two groups it requested while hiding the key and QR
+([ADR-0027](../adr/0027-check-graphical-recovery-key-copies.md)). The GUI
+creates the file only on a verified, separately mounted physical USB
+volume. Its QR encoder runs in-process and never opens a network resource.
+Headless renderers do not pause; they expose the ungrouped key on their
+selected progress stream.
 The caller must protect that stream; the exact boundaries are pinned by the
 [progress protocol](../specs/progress-protocol.md#recovery-key-disclosure).
 Catalog-selected bootc images carry their cosign public-key path into the

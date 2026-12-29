@@ -37,8 +37,8 @@ type installState struct {
 	stepTotal    int64
 	log          []logLine
 	summary      []progress.SummaryItem
-	// recoveryKey is shown on a blocking acknowledgement and cleared once
-	// acknowledged (progress protocol, recovery-key disclosure).
+	// recoveryKey holds the pending key until the user checks a copy or
+	// the install ends (progress protocol, recovery-key disclosure).
 	recoveryKey string
 	failedStep  string
 	errCode     string

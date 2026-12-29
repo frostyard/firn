@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/progress"
 )
 
@@ -169,7 +170,15 @@ func snapshotPages(t *testing.T, dir string, dark bool) {
 		for _, e := range recordEvents(t, a) {
 			a.inst.apply(e)
 			if a.keyPending() {
+				// The demo pipeline supplies a fixed sample, never a live key.
 				snap(a, "09c-recovery-key")
+				a.showRecoveryQR()
+				snap(a, "09c-recovery-key-qr")
+				a.keySave = recoverySave{step: recoveryCheckGroups, groups: [2]int{2, 4}}
+				snap(a, "09c-recovery-key-check")
+				a.keySave = recoverySave{step: recoveryPickUSB, usbStatus: "Choose the USB drive to save the key on.",
+					volumes: []usbVolume{{path: "/dev/sdb1", label: "BACKUP", drive: disk.Selection{Size: 16_000_000_000}}}}
+				snap(a, "09c-recovery-key-usb")
 				break
 			}
 		}

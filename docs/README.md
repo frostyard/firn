@@ -46,6 +46,7 @@ Docs are split by the question they answer:
 - [0024 — Release in-use storage after typed confirmation (Accepted)](adr/0024-release-in-use-storage-after-typed-confirmation.md)
 - [0025 — Default graphical disk encryption to TPM2 when available (Accepted)](adr/0025-default-graphical-encryption-to-tpm2.md)
 - [0026 — Shorten generated recovery keys and pause both installers (Accepted)](adr/0026-shorten-generated-recovery-keys.md)
+- [0027 — Check graphical recovery-key copies before continuing (Accepted)](adr/0027-check-graphical-recovery-key-copies.md)
 
 ### Design
 

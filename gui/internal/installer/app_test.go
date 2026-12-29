@@ -173,8 +173,8 @@ func TestTypedConfirmationStartsTheInstall(t *testing.T) {
 	}
 	a.changed()
 	tt.Frame()
-	if !tt.HasText("Confirm you have stored the key, then select Continue to resume the installation. Wait for the installation to finish before leaving the installer.") {
-		t.Fatal("quit refusal did not explain that acknowledging the key resumes the install")
+	if !tt.HasText("Save and check a copy of the recovery key before continuing. Wait for the installation to finish before leaving the installer.") {
+		t.Fatal("quit refusal did not explain the recovery-key check")
 	}
 	a.closeDenied = false
 	a.onSignal()
@@ -185,17 +185,14 @@ func TestTypedConfirmationStartsTheInstall(t *testing.T) {
 	a.changed()
 	tt.Frame()
 	tt.Advance(time.Second)
-	if button, ok := tt.AccessByRole(ui.RoleButton, "Continue"); !ok || !button.Disabled {
-		t.Fatal("Continue must be disabled until the key is saved")
+	if _, ok := tt.AccessByRole(ui.RoleButton, continueRecovery); ok {
+		t.Fatal("the save page allows an unchecked copy to continue")
 	}
-	if err := tt.Click("I wrote down or photographed all 4 key groups"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.Click("Continue"); err != nil {
-		t.Fatal(err)
-	}
-	if a.keyPending() {
-		t.Fatal("the acknowledged key was not cleared")
+	key := a.inst.recoveryKey
+	clickRecovery(t, tt, checkRecovery)
+	verifyFromCopy(t, a, tt, key)
+	if a.keyPending() || a.keySave.answers != [2]string{} {
+		t.Fatal("the checked key was not cleared")
 	}
 	deadline = time.Now().Add(10 * time.Second)
 	for a.inst.phase == phaseRunning && time.Now().Before(deadline) {
@@ -322,8 +319,8 @@ func TestRecoveryKeyDialogShowsEveryGroup(t *testing.T) {
 	}
 }
 
-// The recovery key is shown once: neither closing nor quitting may lose it
-// before the user acknowledges it, and it never reaches the clipboard.
+// Neither closing nor quitting may lose the key before the user checks a
+// copy, and the key never reaches the clipboard.
 func TestRecoveryKeyHoldsTheWindow(t *testing.T) {
 	a, _ := newTestApp(t, Options{})
 	a.page = pageInstall
