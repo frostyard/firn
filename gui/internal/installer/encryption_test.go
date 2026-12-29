@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -8,6 +9,28 @@ import (
 
 	"github.com/frostyard/firn/internal/progress"
 )
+
+func TestPassphraseFieldExplainsStartupKeyboard(t *testing.T) {
+	const hint = "Use a passphrase you can type with the US keyboard layout used at startup."
+	for _, mode := range []string{"none", "tpm2-luks", "luks-passphrase", "tpm2-luks-passphrase"} {
+		t.Run(mode, func(t *testing.T) {
+			a, _ := newTestApp(t, Options{TPM: "on"})
+			ready(t, a)
+			a.c.encryption = mode
+			a.c.keyboard = "de"
+			a.goTo(pageSecurity)
+			tt := ui.NewTester(a.view, 1120, 760)
+			want := mode == "luks-passphrase" || mode == "tpm2-luks-passphrase"
+			if tt.HasText(hint) != want {
+				t.Fatalf("startup keyboard hint visible: want %v", want)
+			}
+			field, found := tt.AccessByRole(ui.RoleTextField, "Encryption passphrase")
+			if want && (!found || !field.Password || !slices.Contains(field.DescribedBy, hint)) {
+				t.Fatal("masked passphrase field is not described by the startup keyboard hint")
+			}
+		})
+	}
+}
 
 func TestGraphicalEncryptionChoice(t *testing.T) {
 	for _, tc := range []struct {

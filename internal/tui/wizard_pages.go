@@ -270,6 +270,7 @@ func (w *wizard) securityForm() *huh.Form {
 		huh.NewGroup(
 			huh.NewInput().
 				Title("Encryption passphrase").
+				Description("Use a passphrase you can type with the US keyboard layout used at startup.").
 				EchoMode(huh.EchoModePassword).
 				Value(&w.c.passphrase).
 				Validate(w.skipWhenBacking(requireNonEmpty("a passphrase"))),
