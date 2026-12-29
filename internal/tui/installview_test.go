@@ -1,7 +1,11 @@
 package tui
 
 import (
+	"context"
+	"errors"
 	"math"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -10,7 +14,11 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/frostyard/firn/internal/pipeline"
 	"github.com/frostyard/firn/internal/progress"
+	"github.com/frostyard/firn/internal/recipe"
+	"github.com/frostyard/firn/internal/runner"
+	"github.com/frostyard/firn/internal/steps"
 )
 
 func TestFailureMessageWrapsToTerminalWidth(t *testing.T) {
@@ -247,29 +255,78 @@ func TestRecoveryKeyGateBlocksUntilKeypress(t *testing.T) {
 	}
 }
 
-func TestCancelAtRecoveryKeyDoesNotAcknowledge(t *testing.T) {
-	const theKey = "cbdefghijklnrtuvvutrnlkjihgfedbc"
-	m := startedModel(t)
-	cancels := 0
-	m.cancel = func() { cancels++ }
-	m.acknowledge = func() { t.Fatal("cancellation acknowledged the key") }
+func TestCancelAtRecoveryKeyShowsPipelineCancellation(t *testing.T) {
+	// Run the actual LUKS step through the pipeline and the terminal model
+	// without running any disk tools or launching Bubble Tea on a TTY.
+	l := &recipe.Loaded{Recipe: recipe.Recipe{Security: recipe.Security{Encryption: "tpm2-luks"}}}
+	p := steps.Assemble(l)
+	i := slices.IndexFunc(p.Steps, func(s pipeline.Step) bool { return s.Name == "luks-format" })
+	if i < 0 {
+		t.Fatal("missing LUKS format step")
+	}
+	p.Steps = p.Steps[i : i+1]
+	lock := filepath.Join(t.TempDir(), "install.lock")
 
-	m, _ = apply(t, m, progress.RecoveryKey{Key: theKey})
-	m, cmd := key(t, m, tea.KeyCtrlC)
-	requireNoQuit(t, cmd)
-	if cancels != 1 || m.recoveryKey != "" || !strings.Contains(m.View(), "cleaning up") {
-		t.Fatal("cancellation did not clear the recovery key and wait for cleanup")
-	}
-	// A key delivered concurrently with cancellation must not re-open the screen.
-	m, _ = apply(t, m, progress.RecoveryKey{Key: theKey})
-	if m.recoveryKey != "" {
-		t.Fatal("key shown after cancellation")
-	}
-	// A canceled wait returns from Emit; the producer closes the channel.
-	final, cmd := m.Update(channelClosedMsg{})
-	requireNoQuit(t, cmd)
-	_, cmd = key(t, final.(installModel), tea.KeyEnter)
-	requireQuit(t, cmd)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		ch := progress.NewChannel(4)
+		ack := make(chan struct{})
+		calls := 0
+		env := &pipeline.Env{
+			Recipe:          &l.Recipe,
+			InstallLockPath: lock,
+			Emitter:         progress.WaitForKeyAcknowledgement(ctx, ch, ack),
+			Runner: runner.NewFake(func(context.Context, string, ...string) ([]byte, error) {
+				calls++
+				return nil, errors.New("disk tools must not run after cancellation")
+			}, nil),
+		}
+		result := make(chan error, 1)
+		go func() {
+			defer ch.Close()
+			result <- p.Run(ctx, env, false)
+		}()
+
+		m := newInstallModel(ch.Events(), cancel)
+		m.acknowledge = func() { t.Fatal("cancellation acknowledged the key") }
+		sawKey := false
+		for ev := range ch.Events() {
+			m, _ = apply(t, m, ev)
+			if _, ok := ev.(progress.RecoveryKey); ok {
+				sawKey = true
+				var cmd tea.Cmd
+				m, cmd = key(t, m, tea.KeyCtrlC)
+				requireNoQuit(t, cmd)
+				if m.recoveryKey != "" || !strings.Contains(m.View(), "cleaning up") {
+					t.Fatal("Ctrl+C did not clear the key and wait for cleanup")
+				}
+				// A key arriving concurrently with cancellation must not re-open the screen.
+				m, _ = apply(t, m, ev)
+				if m.recoveryKey != "" {
+					t.Fatal("key shown after cancellation")
+				}
+			}
+		}
+		if !sawKey {
+			t.Fatal("did not reach the recovery-key screen")
+		}
+		if err := <-result; !errors.Is(err, context.Canceled) || calls != 0 {
+			t.Fatalf("must cancel before any disk tool (got error %v, calls %d)", err, calls)
+		}
+		// If no terminal event arrived, the program will handle the closed stream.
+		if !m.finished {
+			final, _ := m.Update(channelClosedMsg{})
+			m = final.(installModel)
+		}
+		if view := m.View(); !strings.Contains(view, "code: step_failed") ||
+			!strings.Contains(view, "step luks-format: context canceled") ||
+			strings.Contains(view, progress.CodeStreamTruncated) {
+			t.Fatalf("final screen did not show the pipeline cancellation:\n%s", view)
+		}
+		_, cmd := key(t, m, tea.KeyEnter)
+		requireQuit(t, cmd)
+	})
 }
 
 func TestWarningsAndInfoTail(t *testing.T) {

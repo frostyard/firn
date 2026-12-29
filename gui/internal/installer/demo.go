@@ -124,6 +124,9 @@ func (b *demoBackend) Install(ctx context.Context, l *recipe.Loaded, _ disk.Sele
 			if err := emit.Emit(progress.RecoveryKey{Key: "cbdefghijklnrtuvvutrnlkjihgfedbc"}); err != nil {
 				return err
 			}
+			if err := ctx.Err(); err != nil {
+				return fail(s.Name, err)
+			}
 		}
 		if msg := demoNarration[s.Name]; msg != "" {
 			_ = emit.Emit(progress.Info{Message: msg})

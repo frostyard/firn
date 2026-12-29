@@ -4,7 +4,8 @@ import "context"
 
 // WaitForKeyAcknowledgement forwards progress, but holds the producer after
 // delivering RecoveryKey until the interactive UI closes ack or ctx is
-// canceled. The pipeline emits the key before LUKS formatting.
+// canceled. A canceled wait is not a delivery error: the producer must check
+// ctx after emitting the key and report cancellation as a normal step error.
 func WaitForKeyAcknowledgement(ctx context.Context, out Emitter, ack <-chan struct{}) Emitter {
 	return EmitterFunc(func(e Event) error {
 		if err := out.Emit(e); err != nil {
@@ -15,9 +16,8 @@ func WaitForKeyAcknowledgement(ctx context.Context, out Emitter, ack <-chan stru
 		}
 		select {
 		case <-ack:
-			// If cancel and acknowledgement race, honor the cancellation.
 		case <-ctx.Done():
 		}
-		return ctx.Err()
+		return nil
 	})
 }
