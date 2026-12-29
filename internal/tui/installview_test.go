@@ -216,51 +216,59 @@ func TestWeightsToPercent(t *testing.T) {
 }
 
 func TestRecoveryKeyGateBlocksUntilKeypress(t *testing.T) {
-	const theKey = "1234-ABCD-5678-EFGH"
+	const theKey = "cbdefghijklnrtuvvutrnlkjihgfedbc"
+	const grouped = "cbdefghi jklnrtuv vutrnlkj ihgfedbc"
 	m := startedModel(t)
-	m, _ = apply(t, m, progress.StepStart{Index: 0, Name: "fetch"})
+	acks := 0
+	m.acknowledge = func() { acks++ }
 
 	m, _ = apply(t, m, progress.RecoveryKey{Key: theKey})
-	if !m.gated {
-		t.Fatal("recovery key did not gate the view")
-	}
 	view := m.View()
-	if !strings.Contains(view, theKey) {
-		t.Fatalf("gate view missing the key, got:\n%s", view)
+	if !strings.Contains(view, grouped) || strings.Contains(view, theKey) {
+		t.Fatal("expected only the grouped key on screen")
 	}
-	if !strings.Contains(view, "WRITE THIS DOWN") {
-		t.Fatalf("gate view missing WRITE THIS DOWN, got:\n%s", view)
-	}
-
-	// A terminal event while gated must not quit past the gate.
-	m, cmd := apply(t, m, progress.Done{OK: true})
-	if cmd != nil {
-		t.Fatal("Done while gated should not produce a command")
-	}
-	if !m.gated || !strings.Contains(m.View(), theKey) {
-		t.Fatal("gate dropped by terminal event")
+	if !strings.Contains(view, "lowercase, without spaces") {
+		t.Fatal("the screen does not tell the user how to type the key")
 	}
 
-	// Non-Enter keys do not dismiss the gate.
 	m, _ = key(t, m, tea.KeySpace)
-	if !m.gated {
-		t.Fatal("gate dismissed by a non-Enter key")
+	if acks != 0 || m.recoveryKey == "" {
+		t.Fatal("a non-Enter key acknowledged the recovery key")
 	}
 
-	m, cmd = key(t, m, tea.KeyEnter)
-	if m.gated {
-		t.Fatal("Enter did not dismiss the gate")
-	}
-	if m.result.RecoveryKey != "" {
-		t.Fatal("acknowledged recovery key was retained for the command layer")
-	}
-	// Dismissing the gate reveals the final screen — it does not quit yet.
+	m, cmd := key(t, m, tea.KeyEnter)
 	requireNoQuit(t, cmd)
-	if !m.result.Done {
-		t.Fatalf("result = %+v, want Done", m.result)
+	if acks != 1 || m.recoveryKey != "" || strings.Contains(m.View(), grouped) {
+		t.Fatal("Enter did not acknowledge and clear the recovery key")
 	}
-	// The final success screen then dismisses on Enter.
-	_, cmd = key(t, m, tea.KeyEnter)
+	m, _ = key(t, m, tea.KeyEnter)
+	if acks != 1 {
+		t.Fatal("the recovery key was acknowledged twice")
+	}
+}
+
+func TestCancelAtRecoveryKeyDoesNotAcknowledge(t *testing.T) {
+	const theKey = "cbdefghijklnrtuvvutrnlkjihgfedbc"
+	m := startedModel(t)
+	cancels := 0
+	m.cancel = func() { cancels++ }
+	m.acknowledge = func() { t.Fatal("cancellation acknowledged the key") }
+
+	m, _ = apply(t, m, progress.RecoveryKey{Key: theKey})
+	m, cmd := key(t, m, tea.KeyCtrlC)
+	requireNoQuit(t, cmd)
+	if cancels != 1 || m.recoveryKey != "" || !strings.Contains(m.View(), "cleaning up") {
+		t.Fatal("cancellation did not clear the recovery key and wait for cleanup")
+	}
+	// A key delivered concurrently with cancellation must not re-open the screen.
+	m, _ = apply(t, m, progress.RecoveryKey{Key: theKey})
+	if m.recoveryKey != "" {
+		t.Fatal("key shown after cancellation")
+	}
+	// A canceled wait returns from Emit; the producer closes the channel.
+	final, cmd := m.Update(channelClosedMsg{})
+	requireNoQuit(t, cmd)
+	_, cmd = key(t, final.(installModel), tea.KeyEnter)
 	requireQuit(t, cmd)
 }
 

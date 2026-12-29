@@ -199,10 +199,14 @@ func runTUIInstall(ctx context.Context, env *pipeline.Env, l *recipe.Loaded) (tu
 	// The in-process channel is the interactive flow's only progress consumer
 	// (ADR-0007). NDJSON is headless-only because the TUI owns stdout.
 	ch := progress.NewChannel(64)
-	env.Emitter = deprecationEmitter{Emitter: ch, issues: recipe.Deprecations(l, env.Machine)}
-
 	ictx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	ack := make(chan struct{})
+	env.Emitter = deprecationEmitter{
+		Emitter: progress.WaitForKeyAcknowledgement(ictx, ch, ack),
+		issues:  recipe.Deprecations(l, env.Machine),
+	}
+
 	p := steps.Assemble(l)
 	pipeDone := make(chan error, 1)
 	go func() {
@@ -210,12 +214,10 @@ func runTUIInstall(ctx context.Context, env *pipeline.Env, l *recipe.Loaded) (tu
 		pipeDone <- p.Run(ictx, env, false)
 	}()
 
-	res, uiErr := tui.RunInstall(ctx, ch.Events(), cancel)
-	if uiErr != nil {
-		// The view died; stop the pipeline so its unwind releases
-		// mounts and mappers before we exit.
-		cancel()
-	}
+	res, uiErr := tui.RunInstall(ctx, ch.Events(), cancel, func() { close(ack) })
+	// If the view has gone away, it can no longer acknowledge the key.
+	// Stop the pipeline (a no-op after its terminal event) before joining it.
+	cancel()
 	// Drain any events emitted after the view stopped consuming, then
 	// wait for the pipeline's cleanup unwind to finish.
 	go func() {

@@ -99,7 +99,7 @@ When a screen reader is active, the wizard announces page changes, install steps
 A screen reader does not read the [recovery key](#confirm-and-finish) aloud by itself, because others may be listening. When the dialog opens, it says that there is a key to write down and how to hear it:
 
 - Tab and Shift+Tab, or Down and Up, move through the groups of the key. Each group is read one character at a time.
-- Right and Left read one character for each press, and go on into the next or previous group without saying so. Letters are also spelled as words, such as "a, alpha".
+- Right and Left read one character for each press, and go on into the next or previous group without saying so. Letters are also spelled as words, such as "c, charlie".
 
 You can go through the key as often as you like. Install announcements wait until you confirm that you saved it. If you leave the window while the focus is on the key, it is before the first group when you return, so the key is not read again by itself. On the check box or **Continue**, the focus stays where it was.
 
@@ -162,8 +162,8 @@ Review the recipe, then type the exact disk path in the confirmation dialog. Thi
 
 If a rescan finds a different disk at the same path, choose the target disk again. The installer checks the chosen disk in preflight, before initial partitioning writes, and before writing the root partition type on systemd-boot installs. For the last check it also compares the disk with the device opened before unmounting. If it cannot verify the disk, it stops without making that write. The checks do not cover other later writes or undo any writes already made. Select **Choose disk again** to rescan and make a new choice.
 
-With **Automatic unlock with the TPM**, the install pauses before formatting the encrypted partition and shows **Save your recovery key**. The disk may already have been repartitioned. Write down or photograph all eight groups, keep the key somewhere other than the target disk, check the acknowledgement box, then select **Continue**. The installer clears the key and resumes. The key is not selectable and has no Copy button.
+With **Automatic unlock with the TPM**, the install pauses before formatting the encrypted partition and shows **Save your recovery key**. The disk may already have been repartitioned. Write down or photograph all four groups of eight letters, keep the key somewhere other than the target disk, check the acknowledgement box, then select **Continue**. The installer clears the key and resumes. The key is not selectable and has no Copy button. At the disk unlock prompt, [type it in lowercase, without spaces](disks-and-encryption.md#enter-the-key-at-boot).
 
-![Demo recovery-key dialog showing eight sample groups and requiring acknowledgement before Continue](../assets/09c-recovery-key-800x600-light.png)
+![Demo recovery-key dialog showing four sample groups and requiring acknowledgement before Continue](../assets/09c-recovery-key-800x600-light.png)
 
 After completion, read warnings and the summary. When shown, the headless command refers to a private session below `/run/firn`, retained until reboot. If a disk check fails (`disk_choice_changed`), including during root retagging, the installer offers **Choose disk again** instead of this command. If a confirmed release fails or the plan changes (`disk_release_blocked`), **Try again** rescans disks and requires a new review and typed confirmation. See [troubleshooting](../reference/troubleshooting.md) for failures and diagnostics.

@@ -44,13 +44,13 @@ func tellsKey(text string) bool {
 }
 
 func spelled(i int) string {
-	return fmt.Sprintf("Group %d of 8: %s", i+1, strings.Join(strings.Split(testRecoveryKey[i*8:i*8+8], ""), ", "))
+	return fmt.Sprintf("Group %d of 4: %s", i+1, strings.Join(strings.Split(testRecoveryKey[i*8:i*8+8], ""), ", "))
 }
 
 func TestRecoveryKeyIsNotReadByItself(t *testing.T) {
 	_, tt := keyDialog(t)
 	focus := focusedName(tt)
-	if !strings.HasPrefix(focus, "Recovery key, 8 groups. ") {
+	if !strings.HasPrefix(focus, "Recovery key, 4 groups. ") {
 		t.Fatalf("focus on %q, want the panel of the key", focus)
 	}
 	if tellsKey(focus) {
@@ -84,7 +84,7 @@ func TestRecoveryKeyIsNotReadByItself(t *testing.T) {
 
 func TestRecoveryKeyCanBeWrittenDownFromSpeech(t *testing.T) {
 	_, tt := keyDialog(t)
-	const ack = "I wrote down or photographed all 8 key groups"
+	const ack = "I wrote down or photographed all 4 key groups"
 	want := func(name string) {
 		t.Helper()
 		if got := focusedName(tt); got != name {
@@ -92,46 +92,46 @@ func TestRecoveryKeyCanBeWrittenDownFromSpeech(t *testing.T) {
 		}
 	}
 	for range 2 { // Tab goes round, as often as the user wants.
-		for i := range 8 {
+		for i := range 4 {
 			tt.Key(0, ui.KeyTab)
 			want(spelled(i))
 		}
 		tt.Key(0, ui.KeyTab)
 		want(ack)
 		tt.Key(0, ui.KeyTab)
-		want(keyPanelName(8))
+		want(keyPanelName(4))
 	}
 	tt.Key(ui.Shift, ui.KeyTab)
 	want(ack)
 	tt.Key(ui.Shift, ui.KeyTab)
-	want(spelled(7))
+	want(spelled(3))
 	tt.Key(0, ui.KeyUp)
-	want(spelled(6))
+	want(spelled(2))
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown) // the last one
-	want(spelled(7))
-	for range 7 {
+	want(spelled(3))
+	for range 3 {
 		tt.Key(0, ui.KeyUp)
 	}
 	want(spelled(0))
 
 	// One press, one character, also from one group into the next.
-	for _, name := range []string{"9", "f, foxtrot", "8", "6", "d, delta", "0", "8", "1", "8", "8", "4", "c, charlie"} {
+	for _, name := range []string{"c, charlie", "b, bravo", "d, delta", "e, echo", "f, foxtrot", "g, golf", "h, hotel", "i, india", "j, juliett", "k, kilo", "l, lima", "n, november"} {
 		tt.Key(0, ui.KeyRight)
 		want(name)
 	}
-	for _, name := range []string{"4", "8", "8", "1", "8"} {
+	for _, name := range []string{"l, lima", "k, kilo", "j, juliett", "i, india", "h, hotel"} {
 		tt.Key(0, ui.KeyLeft)
 		want(name)
 	}
 	tt.Key(0, ui.KeyTab)
 	want(spelled(1))
 	tt.Key(0, ui.KeyRight)
-	want("8")
+	want("j, juliett")
 	tt.Key(ui.Shift, ui.KeyTab)
 	want(spelled(1))
 	tt.Key(0, ui.KeyLeft)
-	want("1")
+	want("i, india")
 }
 
 // Orca says a named group again as the focus enters it, so the key's groups
@@ -152,8 +152,8 @@ func TestRecoveryKeyPartsAreNotInsideANamedGroup(t *testing.T) {
 			}
 		}
 	}
-	if parts != 8+64 {
-		t.Errorf("found %d groups and characters, want 72", parts)
+	if parts != 4+32 {
+		t.Errorf("found %d groups and characters, want 36", parts)
 	}
 }
 
@@ -167,10 +167,10 @@ func TestRecoveryKeyIsNotReadAsTheFocusComesBack(t *testing.T) {
 		tt.SetFocused(on)
 		tt.Frame()
 	}
-	if got := focusedName(tt); got != keyPanelName(8) {
+	if got := focusedName(tt); got != keyPanelName(4) {
 		t.Errorf("back in the window, the focus reads %q", got)
 	}
-	for range 8 {
+	for range 4 {
 		tt.Key(0, ui.KeyTab)
 	}
 	tt.Key(0, ui.KeyTab)
@@ -197,7 +197,7 @@ func TestRecoveryKeyIsNotReadAsTheFocusComesBack(t *testing.T) {
 	if a.closeDenied {
 		t.Fatal("the dialog is still open")
 	}
-	if got := focusedName(tt); got != keyPanelName(8) {
+	if got := focusedName(tt); got != keyPanelName(4) {
 		t.Errorf("after the other dialog, the focus reads %q", got)
 	}
 }

@@ -82,10 +82,17 @@ This is a section fragment, not a complete recipe. Create the file securely befo
 
 ## Keep the recovery material
 
-With `tpm2-luks`, firn generates and discloses a recovery key. Store it outside the encrypted machine before acknowledging it. The interactive installers show it once behind a blocking acknowledgement and clear it afterwards. The graphical installer pauses before LUKS formatting until you acknowledge saving the key.
+With `tpm2-luks`, Firn generates a recovery key. Store it outside the encrypted machine. Both interactive installers pause before formatting the encrypted partition, show the key once in four groups of eight letters, and clear it when you confirm you saved it.
 
 Headless output deliberately exposes the key: stderr in human mode, stdout in `--json-progress` mode. Treat that stream as secret-bearing. See [progress events](../reference/progress.md#recovery-key-handling).
 
 With `tpm2-luks-passphrase`, keep your fallback passphrase securely. TPM auto-unlock is not a substitute for recovery material you can use if automatic unlock fails.
+
+### Enter the key at boot
+
+If the TPM cannot unlock the disk, use the disk unlock prompt at startup, not the Secure Boot enrollment prompt or your login screen. Use the prompt's active keyboard layout, which may differ from the one you selected during installation.
+
+- **New installs:** Enter all 32 lowercase letters as one string, without spaces or hyphens. The four groups are for reading only.
+- **Existing installs with the older key:** Keep using the 64 lowercase hexadecimal characters (digits `0–9` and letters `a–f`) you originally saved, without spaces or hyphens. Updating does not change your key.
 
 Secure Boot is a separate choice. Read [Secure Boot and MOK enrollment](secure-boot.md) when the firmware enforces it.

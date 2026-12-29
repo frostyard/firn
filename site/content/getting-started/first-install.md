@@ -43,7 +43,7 @@ To start, type the exact target disk path requested by the confirmation screen. 
 
 Read the final summary before leaving the installer. Warnings can report apps that were not reachable or groups absent from the image.
 
-If a recovery key appears during installation, store it securely outside the target before acknowledging it. The graphical install waits at that prompt before formatting the encrypted partition. The interactive installer shows the key only once and does not repeat it into ordinary logs.
+If a recovery key appears during installation, store it securely outside the target before acknowledging it. Both interactive installers wait at that prompt before formatting the encrypted partition. To unlock the disk at boot, [enter the saved key without spaces](../guides/disks-and-encryption.md#enter-the-key-at-boot). The interactive installer shows the key only once and does not repeat it into ordinary logs.
 
 After a successful install, boot from the target disk. With passphrase-only LUKS, enter your encryption passphrase when asked at boot.
 

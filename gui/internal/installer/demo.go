@@ -121,7 +121,7 @@ func (b *demoBackend) Install(ctx context.Context, l *recipe.Loaded, _ disk.Sele
 			return err
 		}
 		if s.Name == "luks-format" && l.Recipe.Security.Encryption == "tpm2-luks" {
-			if err := emit.Emit(progress.RecoveryKey{Key: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"}); err != nil {
+			if err := emit.Emit(progress.RecoveryKey{Key: "cbdefghijklnrtuvvutrnlkjihgfedbc"}); err != nil {
 				return err
 			}
 		}

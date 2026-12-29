@@ -94,7 +94,7 @@ firn install --json-progress --confirm /dev/nvme0n1 recipe.toml
 
 !!! warning "Progress can disclose a recovery key"
 
-    TPM-only LUKS emits the literal recovery key on stdout in JSON mode and on stderr in human mode. Protect the selected stream, terminal scrollback and any captured files. Do not send it to ordinary logs.
+    TPM-only LUKS emits the literal recovery key on stdout in JSON mode and on stderr in human mode. New keys are 32 lowercase letters, with no separators. Save the literal value; older Firn versions emitted 64 lowercase hex characters. Protect the selected stream, terminal scrollback and any captured files. Do not send it to ordinary logs.
 
 ## Reuse a wizard recipe
 
