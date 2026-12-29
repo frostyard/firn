@@ -192,18 +192,33 @@ func (a *app) saveRecoveryUSB(v usbVolume) {
 	a.runRecoveryUSB(func(ctx context.Context) func() {
 		err := usb.save(ctx, target, v, key)
 		return func() {
-			switch {
-			case err == nil:
+			if err == nil {
 				st.step, st.usbStatus = recoveryUSBVerified, ""
-			case errors.Is(err, errUSBExists):
-				st.usbStatus = recoveryFilename + " already exists. It was not replaced. Try a different drive."
-			case errors.Is(err, errUSBIdentity):
-				st.usbStatus = "Could not verify that USB drive. Plug it in again and scan, or use another way to save the key."
-			default:
-				st.usbStatus = "Could not save and check the file. Try a different drive or another way to save the key."
+			} else {
+				st.usbStatus = recoveryUSBFailure(err)
 			}
 		}
 	})
+}
+
+func recoveryUSBFailure(err error) string {
+	var message string
+	switch {
+	case errors.Is(err, errUSBExists):
+		message = recoveryFilename + " already exists. It was not replaced. Try a different drive."
+	case errors.Is(err, errUSBIdentity):
+		message = "Could not verify that USB drive. Plug it in again and scan, or use another way to save the key."
+	case errors.Is(err, errUSBWriteProtected):
+		message = "The USB drive is write-protected. Try a different drive or another way to save the key."
+	case errors.Is(err, errUSBFull):
+		message = "The USB drive is full. Try a different drive or another way to save the key."
+	default:
+		message = "Could not save and check the file. Try a different drive or another way to save the key."
+	}
+	if errors.Is(err, errUSBKeyMayRemain) {
+		message += " The drive may already hold the key. Keep the drive safe or delete " + recoveryFilename + "."
+	}
+	return message
 }
 
 func (a *app) recoveryKeyDialog() {
@@ -273,7 +288,7 @@ func (a *app) recoveryKeySavePage() {
 	ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		ui.Column().Style(s.Gap(frostui.SpaceXS), s.Grow(1), s.Shrink(1)).Children(func() {
 			frostui.Strong("Next: check your saved copy")
-			frostui.Muted("Firn hides the key and asks for two of the four groups.")
+			frostui.Muted("The installer hides the key and asks for two of the four groups.")
 		})
 		gradientButton(checkRecovery, iconArrowRight).OnClick(a.act(a.beginRecoveryCheck))
 	})
@@ -289,7 +304,7 @@ func (a *app) recoveryQRPage() {
 }
 
 func (a *app) recoveryUSBPage() {
-	cardHeader(iconKey, "Save to a separate USB drive", "Firn writes a plain-text key file and reads it back. Keep the drive private; anyone with the file can use the key.")
+	cardHeader(iconKey, "Save to a separate USB drive", "The installer writes a plain-text key file and reads it back. Keep the drive private; anyone with the file can use the key.")
 	c := ui.Current()
 	status := a.live(func() string { return a.keySave.usbStatus })
 	ui.Watch(status, func(msg, _ string) {
@@ -312,7 +327,7 @@ func (a *app) recoveryUSBPage() {
 
 const (
 	usbCheckedTitle  = "USB copy checked"
-	usbCheckedDetail = "Firn read back " + recoveryFilename + " and it matched. You can remove the drive now. Keep it somewhere safe."
+	usbCheckedDetail = "The installer read back " + recoveryFilename + " and it matched. You can remove the drive now. Keep it somewhere safe."
 )
 
 func (a *app) recoveryUSBVerifiedPage() {

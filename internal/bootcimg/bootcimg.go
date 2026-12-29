@@ -254,7 +254,7 @@ func Install(ctx context.Context, r *runner.Runner, o Options) error {
 	// compiled-at-runtime shim; fail up front with a clear error rather
 	// than mid-install with an opaque EINVAL.
 	if o.SELinuxDisabled && selinuxActiveFn() {
-		return fmt.Errorf("bootcimg: installing with SELinux disabled on an SELinux-active host requires the LD_PRELOAD xattr shim, which firn does not implement (see fisherman's BuildSelinuxBypassShim); disable SELinux on the host or install from a host whose policy matches the image")
+		return fmt.Errorf("bootcimg: installing with SELinux disabled on an SELinux-active host requires the LD_PRELOAD xattr shim, which the installer does not implement (see fisherman's BuildSelinuxBypassShim); disable SELinux on the host or install from a host whose policy matches the image")
 	}
 
 	if _, err := r.Run(ctx, "podman", BuildPodmanArgs(o)...); err != nil {

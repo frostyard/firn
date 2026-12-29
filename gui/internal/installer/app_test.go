@@ -303,6 +303,9 @@ func TestRecoveryKeyDialogShowsEveryGroup(t *testing.T) {
 	if !tt.HasText("Type it at boot in lowercase, without spaces.") {
 		t.Fatal("the recovery key dialog is missing the typing instructions")
 	}
+	if !tt.HasText("The installer hides the key and asks for two of the four groups.") {
+		t.Fatal("the recovery key dialog is missing the explanation of the copy check")
+	}
 	// Each character is a text of its own.
 	var shown string
 	for _, text := range texts[pos+1:] {

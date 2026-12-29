@@ -42,7 +42,7 @@ func (w *wizard) welcomeForm() *huh.Form {
 	b.WriteString("\nPress enter to begin; esc quits at any point.")
 	return huh.NewForm(huh.NewGroup(
 		huh.NewNote().
-			Title("firn — snosi installer").
+			Title("snosi installer").
 			Description(b.String()).
 			Next(true).
 			NextLabel("Begin"),
@@ -109,7 +109,7 @@ func (w *wizard) advancedImageForm() *huh.Form {
 	if !w.opts.Machine.SecureBoot {
 		bootloaderOptions = append(bootloaderOptions, huh.NewOption("GRUB 2", "grub2"))
 	} else {
-		bootloaderDescription = "systemd-boot is required for Firn's Secure Boot enrollment path."
+		bootloaderDescription = "systemd-boot is required for the installer's Secure Boot enrollment path."
 	}
 	groups = append(groups, huh.NewGroup(
 		huh.NewInput().

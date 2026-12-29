@@ -238,6 +238,9 @@ func TestRecoveryKeyGateBlocksUntilKeypress(t *testing.T) {
 	if !strings.Contains(view, "lowercase, without spaces") {
 		t.Fatal("the screen does not tell the user how to type the key")
 	}
+	if !strings.Contains(view, "The installer clears the key from this screen after confirmation.") {
+		t.Fatal("the screen does not explain that confirmation clears the key")
+	}
 
 	m, _ = key(t, m, tea.KeySpace)
 	if acks != 0 || m.recoveryKey == "" {
@@ -608,7 +611,7 @@ func TestInstallInProgressSaysNothingWasTouched(t *testing.T) {
 	m := startedModel(t)
 	m, _ = apply(t, m, progress.Error{
 		Code:    progress.CodeInstallInProgress,
-		Message: "another firn install is already running on this machine (it holds /run/firn/install.lock); no disk was touched: wait for it to finish, then try again",
+		Message: "another installation is already running on this machine (it holds /run/firn/install.lock); no disk was touched: wait for it to finish, then try again",
 	})
 	view := m.View()
 	if !strings.Contains(view, "install not started") {
@@ -617,7 +620,7 @@ func TestInstallInProgressSaysNothingWasTouched(t *testing.T) {
 	if strings.Contains(view, "install failed") {
 		t.Errorf("a held lock is not a failed install:\n%s", view)
 	}
-	hint := "Another firn install is already running on this machine. This install did not start and no disk was touched. Wait for the other install to finish, then try again."
+	hint := "Another installation is already running on this machine. This install did not start and no disk was touched. Wait for the other install to finish, then try again."
 	// The sentence wraps to the terminal width; compare unwrapped text.
 	if flat := strings.Join(strings.Fields(ansi.Strip(view)), " "); !strings.Contains(flat, hint) {
 		t.Errorf("view must carry the clear sentence:\n%s", view)

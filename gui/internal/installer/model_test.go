@@ -225,7 +225,7 @@ func TestFailureTextForInstallInProgress(t *testing.T) {
 		t.Errorf("failureTitle(%q) = %q", code, got)
 	}
 	hint := failureHint(code)
-	for _, want := range []string{"already running", "did not start", "no disk was touched", "try again"} {
+	for _, want := range []string{"Another installation is already running", "did not start", "no disk was touched", "try again"} {
 		if !strings.Contains(hint, want) {
 			t.Errorf("failureHint(%q) = %q, want it to mention %q", code, hint, want)
 		}
@@ -257,7 +257,7 @@ func TestInstallInProgressWinsOverCancel(t *testing.T) {
 	a, _ := newTestApp(t, Options{})
 	a.inst.canceling = true
 	a.inst.apply(progress.Start{})
-	a.inst.apply(progress.Error{Code: progress.CodeInstallInProgress, Message: "another firn install is already running"})
+	a.inst.apply(progress.Error{Code: progress.CodeInstallInProgress, Message: "another installation is already running"})
 	if a.inst.stoppedByUser() {
 		t.Fatal("install_in_progress must not be presented as a user stop")
 	}

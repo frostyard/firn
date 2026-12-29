@@ -83,7 +83,7 @@ func (p ReleasePlan) Details() string {
 		for _, a := range p.actions {
 			actions = append(actions, a.detail)
 		}
-		parts = append(parts, "Firn will "+strings.Join(actions, "; ")+".")
+		parts = append(parts, "The installer will "+strings.Join(actions, "; ")+".")
 	}
 	if len(p.members) > 0 {
 		parts = append(parts, "Storage membership: "+strings.Join(p.members, "; ")+".")
@@ -100,7 +100,7 @@ func (p ReleasePlan) OtherDisksWarning() string {
 	for _, d := range p.others {
 		paths = append(paths, d.selection.Path)
 	}
-	return "Other disks affected: " + strings.Join(paths, ", ") + ". Their shared storage can stop working. Firn will not erase, partition or format these disks."
+	return "Other disks affected: " + strings.Join(paths, ", ") + ". Their shared storage can stop working. The installer will not erase, partition or format these disks."
 }
 
 // Description is the full release plan for CLI output and speech.

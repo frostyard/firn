@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/frostyard/firn/internal/disk"
 )
 
@@ -52,31 +54,57 @@ func TestRecoveryUSBWritesAndReopensExactBytesWithoutReplacing(t *testing.T) {
 	flushes := 0
 	flush := func() error { flushes++; return nil }
 	cleanup := func() { t.Error("unexpected file removal") }
-	if err := writeAndReadKey(open, testRecoveryKey, flush, cleanup); err != nil {
-		t.Fatal(err)
+	if created, err := writeAndReadKey(open, testRecoveryKey, flush, cleanup); err != nil || !created {
+		t.Fatalf("save returned created=%v, err=%v", created, err)
 	}
 	if len(calls) != 2 || calls[0]&os.O_EXCL == 0 || calls[1] != os.O_RDONLY || flushes != 1 {
 		t.Fatalf("not an exclusive create, sync and separate read-back: %v, %d flushes", calls, flushes)
 	}
-	if err := writeAndReadKey(open, "replacement", flush, cleanup); !errors.Is(err, errUSBExists) {
-		t.Fatalf("existing file did not prevent a write: %v", err)
+	if created, err := writeAndReadKey(open, "replacement", flush, cleanup); !errors.Is(err, errUSBExists) || created {
+		t.Fatalf("existing file did not prevent a write: created=%v, err=%v", created, err)
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != testRecoveryKey {
 		t.Fatal("key file does not contain exactly the key, without separators or newline")
 	}
 }
 
+func TestRecoveryUSBCreateFailureDoesNotReportAKeyFile(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		err, want error
+	}{
+		{name: "read-only", err: unix.EROFS, want: errUSBWriteProtected},
+		{name: "full", err: unix.ENOSPC, want: errUSBFull},
+		{name: "permission", err: unix.EACCES, want: errUSBVerify},
+		{name: "ambiguous", err: errors.Join(unix.EROFS, unix.ENOSPC), want: errUSBVerify},
+		{name: "opaque text", err: errors.New("no space left on device"), want: errUSBVerify},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := func(int) (*os.File, error) {
+				return nil, &os.PathError{Op: "open", Path: recoveryFilename, Err: tc.err}
+			}
+			created, err := writeAndReadKey(open, testRecoveryKey, nil, func() { t.Error("unexpected cleanup") })
+			if created || !errors.Is(err, tc.want) {
+				t.Fatalf("failed create returned created=%v, err=%v; want false, %v", created, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestRecoveryUSBReadBackFailsClosed(t *testing.T) {
 	for _, tc := range []struct {
 		name, bytes string
-		flushFail   bool
+		flushErr    error
 		openFail    bool
+		want        error
 	}{
-		{name: "short", bytes: testRecoveryKey[:31]},
-		{name: "extra", bytes: testRecoveryKey + "\n"},
-		{name: "bad byte", bytes: "v" + testRecoveryKey[1:]},
-		{name: "flush error", flushFail: true},
-		{name: "read open error", openFail: true},
+		{name: "short", bytes: testRecoveryKey[:31], want: errUSBVerify},
+		{name: "extra", bytes: testRecoveryKey + "\n", want: errUSBVerify},
+		{name: "bad byte", bytes: "v" + testRecoveryKey[1:], want: errUSBVerify},
+		{name: "flush permission error", flushErr: os.ErrPermission, want: errUSBVerify},
+		{name: "flush read-only", flushErr: unix.EROFS, want: errUSBWriteProtected},
+		{name: "flush full", flushErr: unix.ENOSPC, want: errUSBFull},
+		{name: "read open error", openFail: true, want: errUSBVerify},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -93,15 +121,11 @@ func TestRecoveryUSBReadBackFailsClosed(t *testing.T) {
 				}
 				return os.Open(copy)
 			}
-			flush := func() error {
-				if tc.flushFail {
-					return os.ErrPermission
-				}
-				return nil
-			}
+			flush := func() error { return tc.flushErr }
 			cleaned := false
-			if err := writeAndReadKey(open, testRecoveryKey, flush, func() { cleaned = true }); !errors.Is(err, errUSBVerify) || !cleaned {
-				t.Fatalf("failed verification returned %v, cleanup called: %v", err, cleaned)
+			created, err := writeAndReadKey(open, testRecoveryKey, flush, func() { cleaned = true })
+			if !errors.Is(err, tc.want) || !created || !cleaned {
+				t.Fatalf("failed verification returned created=%v, err=%v, cleaned=%v; want true, %v, true", created, err, cleaned, tc.want)
 			}
 		})
 	}

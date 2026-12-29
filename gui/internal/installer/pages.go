@@ -90,8 +90,8 @@ func (a *app) welcomePage() {
 				icon, title, body string
 			}{
 				{iconList, "Choose", "Pick an image, a disk, security and your account."},
-				{iconEye, "Review", "See every choice and the exact recipe firn will run."},
-				{iconDownload, "Install", "Confirm the disk by name; firn does the rest."},
+				{iconEye, "Review", "See every choice and the exact recipe the installer will run."},
+				{iconDownload, "Install", "Confirm the disk by name; the installer does the rest."},
 			}
 			for i, st := range steps {
 				frostui.Card().Key(i).Style(s.Gap(10)).Children(func() {
@@ -210,7 +210,7 @@ func (a *app) imagePage() {
 			})))
 			desc := "GRUB 2 is available because Secure Boot is off."
 			if a.machine.env.SecureBoot {
-				desc = "Secure Boot is on, so systemd-boot is required: firn's key enrollment stages a signed systemd-boot chain."
+				desc = "Secure Boot is on, so systemd-boot is required: the installer's key enrollment stages a signed systemd-boot chain."
 			}
 			ui.Field("Bootloader", func() {
 				boot := a.text(&a.c.bootloader)

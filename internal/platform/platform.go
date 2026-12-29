@@ -12,7 +12,7 @@ import (
 
 // ErrUEFIRequired is the shared hardware-floor diagnostic for every
 // frontend. Firn supports no legacy-BIOS install path (ADR-0004).
-var ErrUEFIRequired = errors.New("this machine did not boot via UEFI; firn supports UEFI machines only (docs/adr/0004-single-installer-scope-and-support-matrix.md)")
+var ErrUEFIRequired = errors.New("this machine did not boot via UEFI; the installer supports UEFI machines only (docs/adr/0004-single-installer-scope-and-support-matrix.md)")
 
 // EFIVarsDir and device paths are variables for tests.
 var (

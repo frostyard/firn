@@ -2,6 +2,7 @@ package installer
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"testing"
 
@@ -179,6 +180,10 @@ func snapshotPages(t *testing.T, dir string, dark bool) {
 				a.keySave = recoverySave{step: recoveryPickUSB, usbStatus: "Choose the USB drive to save the key on.",
 					volumes: []usbVolume{{path: "/dev/sdb1", label: "BACKUP", drive: disk.Selection{Size: 16_000_000_000}}}}
 				snap(a, "09c-recovery-key-usb")
+				a.keySave.volumes = nil
+				a.keySave.usbStatus = recoveryUSBFailure(errors.Join(errUSBVerify, errUSBKeyMayRemain))
+				a.changed()
+				snap(a, "09c-recovery-key-usb-failed")
 				break
 			}
 		}

@@ -42,7 +42,7 @@ func TestSmallDisplayKeyboardScroll(t *testing.T) {
 		bottom string
 		action string
 	}{
-		{"Welcome", pageWelcome, phaseIdle, "Confirm the disk by name; firn does the rest.", "Get started"},
+		{"Welcome", pageWelcome, phaseIdle, "Confirm the disk by name; the installer does the rest.", "Get started"},
 		{"System", pageImage, phaseIdle, "systemd-boot (default)", "Continue"},
 		{"Storage", pageStorage, phaseIdle, "Everything on this disk will be erased", "Continue"},
 		{"Security", pageSecurity, phaseIdle, "One-time MOK password", "Continue"},

@@ -54,9 +54,12 @@ type recoveryUSB interface {
 type localRecoveryUSB struct{ runner *runner.Runner }
 
 var (
-	errUSBIdentity = errors.New("could not verify a separate USB drive")
-	errUSBExists   = errors.New("the key file already exists")
-	errUSBVerify   = errors.New("the USB copy could not be verified")
+	errUSBIdentity       = errors.New("could not verify a separate USB drive")
+	errUSBExists         = errors.New("the key file already exists")
+	errUSBVerify         = errors.New("the USB copy could not be verified")
+	errUSBWriteProtected = errors.New("the USB drive is write-protected")
+	errUSBFull           = errors.New("the USB drive is full")
+	errUSBKeyMayRemain   = errors.New("the USB drive may already hold the key")
 )
 
 // usbCandidates accepts only a USB whole disk or its direct partition with a
@@ -198,10 +201,16 @@ func (v usbVolume) mountAndSave(ctx context.Context, fd int, key string) (err er
 	if err := unix.Mount(source, place, v.fstype, flags|unix.MS_RDONLY, options); err != nil {
 		return errUSBVerify
 	}
+	var keyCreated bool
 	defer func() {
 		if e := unix.Unmount(place, 0); e != nil {
 			_ = unix.Unmount(place, unix.MNT_DETACH)
-			err = errUSBVerify // never report success before a clean unmount
+			if err == nil {
+				err = usbWriteError(e) // never report success before a clean unmount
+			}
+		}
+		if err != nil && keyCreated {
+			err = errors.Join(err, errUSBKeyMayRemain)
 		}
 	}()
 	dir, err := os.Open(place)
@@ -217,6 +226,15 @@ func (v usbVolume) mountAndSave(ctx context.Context, fd int, key string) (err er
 		return errUSBIdentity
 	}
 	if err := unix.Mount("", place, "", flags|unix.MS_REMOUNT, options); err != nil {
+		if cause := usbWriteError(err); cause != errUSBVerify {
+			return cause
+		}
+		// A writable remount can fail with a less specific errno. Ask
+		// the kernel about the verified block device, not the initial
+		// read-only mount that Firn deliberately requested.
+		if ro, e := unix.IoctlGetInt(fd, unix.BLKROGET); e == nil && ro == 1 {
+			return errUSBWriteProtected
+		}
 		return errUSBVerify
 	}
 	if v.diskSeq() != v.seq || ctx.Err() != nil {
@@ -240,7 +258,8 @@ func (v usbVolume) mountAndSave(ctx context.Context, fd int, key string) (err er
 		_ = unix.Unlinkat(int(dir.Fd()), recoveryFilename, 0)
 		_ = flush()
 	}
-	if err := writeAndReadKey(open, key, flush, cleanup); err != nil {
+	keyCreated, err = writeAndReadKey(open, key, flush, cleanup)
+	if err != nil {
 		return err
 	}
 	if v.diskSeq() != v.seq || ctx.Err() != nil {
@@ -249,15 +268,30 @@ func (v usbVolume) mountAndSave(ctx context.Context, fd int, key string) (err er
 	return nil
 }
 
+// usbWriteError maps only specific filesystem errors, without exposing raw
+// diagnostics. If multiple write stages disagree, use the generic failure.
+func usbWriteError(err error) error {
+	ro, full := errors.Is(err, unix.EROFS), errors.Is(err, unix.ENOSPC)
+	switch {
+	case ro && !full:
+		return errUSBWriteProtected
+	case full && !ro:
+		return errUSBFull
+	default:
+		return errUSBVerify
+	}
+}
+
 // writeAndReadKey writes only the exact key, never overwrites, and then
 // reopens the file to compare every byte (including rejecting extra bytes).
-func writeAndReadKey(open func(int) (*os.File, error), key string, flush func() error, cleanup func()) (result error) {
+// It reports whether it created a file, even if cleanup appeared to succeed.
+func writeAndReadKey(open func(int) (*os.File, error), key string, flush func() error, cleanup func()) (created bool, result error) {
 	f, err := open(os.O_WRONLY | os.O_CREATE | os.O_EXCL)
 	if errors.Is(err, os.ErrExist) {
-		return errUSBExists
+		return false, errUSBExists
 	}
 	if err != nil {
-		return errUSBVerify
+		return false, usbWriteError(err)
 	}
 	defer func() {
 		if result != nil {
@@ -267,17 +301,20 @@ func writeAndReadKey(open func(int) (*os.File, error), key string, flush func() 
 	_, writeErr := io.WriteString(f, key)
 	syncErr := f.Sync()
 	closeErr := f.Close()
-	if errors.Join(writeErr, syncErr, closeErr) != nil || flush() != nil {
-		return errUSBVerify
+	if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
+		return true, usbWriteError(err)
+	}
+	if err := flush(); err != nil {
+		return true, usbWriteError(err)
 	}
 	copyFile, err := open(os.O_RDONLY)
 	if err != nil {
-		return errUSBVerify
+		return true, errUSBVerify
 	}
 	data, readErr := io.ReadAll(io.LimitReader(copyFile, int64(len(key)+1)))
 	defer clear(data)
 	if err := copyFile.Close(); err != nil || readErr != nil || subtle.ConstantTimeCompare(data, []byte(key)) != 1 {
-		return errUSBVerify
+		return true, errUSBVerify
 	}
-	return nil
+	return true, nil
 }
