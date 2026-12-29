@@ -272,11 +272,8 @@ func (m installModel) handleEvent(e progress.Event) (tea.Model, tea.Cmd) {
 	return m, waitForEvent(m.events)
 }
 
-// finish records the terminal event and holds the view: the final
-// screen (success or failure) stays up until the user dismisses it with
-// a keypress, so the result is readable before firn exits. If the
-// recovery-key gate is still up, that screen shows
-// first; dismissing it reveals the final screen underneath.
+// finish marks the install finished so the result stays on screen until the
+// user dismisses it.
 func (m installModel) finish() (tea.Model, tea.Cmd) {
 	m.finished = true
 	return m, nil
