@@ -103,7 +103,7 @@ A screen reader does not read the [recovery key](#confirm-and-finish) aloud by i
 
 You can go through the key as often as you like. After the last group, Tab reaches **Save to USB**, **Show QR code**, and **Check my copy**. Progress announcements wait until the copy is checked. If you leave the window while the focus is on the key, it is before the first group when you return, so the key is not read again by itself.
 
-The QR, USB, and check screens announce their title and instructions when you open them. On the check screen, each field's name includes its group number and **hidden input**. Once you've typed something, its name also includes **entry present**. Orca may still call the entry empty because the toolkit withholds the field's text. Nothing you type into these fields is spoken. If the groups do not match, the installer announces the error without repeating what you typed.
+The QR, USB, and check screens announce their title and instructions when you open them. On the check screen, each field's name includes its group number and **hidden input**. Once you've typed something, its name also includes **entry present**. Orca may still call the entry empty because the toolkit withholds the field's text. If the groups do not match, the installer announces the error without repeating what you typed.
 
 With `FIRN_SCREEN_READER` set, **Use the console installer** always asks first and says that speech will stop. The console installer has no speech.
 
