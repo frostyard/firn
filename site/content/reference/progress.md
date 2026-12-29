@@ -46,7 +46,7 @@ No wall-clock pacing is promised. A step without fine-grained updates can still 
 
 Without `--json-progress`, headless output prints the key to stderr instead. Neither stream is automatically safe to archive.
 
-Interactive frontends receive events in-process. They show the key once, pause before formatting the encrypted partition until acknowledgement, clear the key afterwards, and do not repeat it into logs when they exit. The GUI does not offer clipboard copying.
+Interactive frontends receive events in-process and pause before formatting the encrypted partition. The terminal installer waits for acknowledgement; the [graphical installer](../guides/graphical-installer.md#confirm-and-finish) requires a checked USB copy or two matching groups. Both clear the key before continuing and do not repeat it into logs. The GUI does not offer clipboard copying.
 
 ## Stable codes and diagnosis
 

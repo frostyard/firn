@@ -94,6 +94,14 @@ func (a *app) announceChanges(c *ui.Context) {
 		}
 	})
 
+	watchChange(a.shows(func() bool {
+		return a.keyPending() && a.keySave.step == recoveryUSBVerified
+	}), func(verified, _ bool) {
+		if verified {
+			c.Announce(usbCheckedTitle + ". " + usbCheckedDetail)
+		}
+	})
+
 	a.announceInstall(c)
 }
 

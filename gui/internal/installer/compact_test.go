@@ -221,21 +221,22 @@ func TestSmallDisplayInstallActions(t *testing.T) {
 	}
 
 	a.inst.phase = phaseRunning
-	a.inst.recoveryKey = "demo-recovery-key"
+	a.inst.recoveryKey = testRecoveryKey
 	a.changed()
 	tt.Frame()
 	tt.Advance(time.Second)
-	insideWindow(t, tt, "Continue")
-	ack := "I wrote down or photographed all 3 key groups"
-	insideWindow(t, tt, ack)
-	if err := tt.Click(ack); err != nil {
-		t.Fatal(err)
+	for _, label := range []string{usbSave, showRecoveryQR, checkRecovery} {
+		insideWindow(t, tt, label)
 	}
-	if err := tt.Click("Continue"); err != nil {
-		t.Fatal(err)
-	}
+	clickRecovery(t, tt, showRecoveryQR)
+	insideWindow(t, tt, backToKey)
+	insideWindow(t, tt, checkRecovery)
+	clickRecovery(t, tt, checkRecovery)
+	insideWindow(t, tt, backToKey)
+	insideWindow(t, tt, continueRecovery)
+	verifyFromCopy(t, a, tt, testRecoveryKey)
 	if a.keyPending() {
-		t.Fatal("could not acknowledge the recovery key")
+		t.Fatal("could not check the recovery key")
 	}
 	insideWindow(t, tt, "Stop installation")
 }

@@ -9,7 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/frostui"
 
-	"github.com/frostyard/firn/internal/luks"
 	"github.com/frostyard/firn/internal/progress"
 )
 
@@ -391,57 +390,6 @@ func (a *app) confirmDialog() {
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.End)).Children(func() {
 			ghostButton("Cancel").OnClick(a.act(func() { a.confirmOpen = false }))
 			dangerButton("Erase and install", "").Disabled(func() bool { return typed.Get() != target }).OnClick(install)
-		})
-	})
-}
-
-func (a *app) acknowledgeRecoveryKey() {
-	if !a.keyPending() || !a.keySaved {
-		return
-	}
-	a.inst.recoveryKey = ""
-	if a.keyAck != nil {
-		close(a.keyAck)
-		a.keyAck = nil
-	}
-}
-
-// recoveryKeyDialog shows a generated recovery key until the user says it
-// is stored, then forgets it (progress protocol, recovery-key disclosure).
-func (a *app) recoveryKeyDialog() {
-	// The dialog shows while a key waits. Escape and a press outside close
-	// nothing: the watch sets it open again while the key is pending.
-	open := ui.NewSignal(false)
-	ui.Watch(a.shows(a.keyPending), func(on, _ bool) { open.Set(on) })
-	ui.Watch(open.Get, func(on, _ bool) {
-		if !on && a.keyPending() {
-			open.Set(true)
-		}
-	})
-	saved := a.flag(&a.keySaved)
-	ui.DialogBase(open, func(backdrop, panel ui.Element) {
-		dialogPanel(backdrop, panel, 540, "Recovery key")
-		ui.Row().Style(s.Gap(14), s.Align(s.Start)).Children(func() {
-			frostui.IconTile(iconKey, frostui.Warning, 44).Style(s.NoShrink(true))
-			ui.Column().Style(s.Gap(6), s.Grow(1), s.Shrink(1)).Children(func() {
-				ui.Text("Save your recovery key").Style(s.FontSize(frostui.TextSize(17)), s.FontWeight(s.Bold))
-				frostui.Body("The install is paused. Write it down or photograph it, and keep it somewhere other than this disk. You will need the key if the TPM cannot unlock the disk. It will not be shown again.").
-					Style(s.TextColor(s.Palette.TextMuted))
-			})
-		})
-		groups := luks.RecoveryKeyGroups(a.inst.recoveryKey)
-		ui.Column().Style(s.Gap(10), s.Padding(16), codeFace()).Unselectable().Children(func() {
-			a.keyReader(groups)
-			frostui.Caption(keyNote).Label(keyNoteSpoken).Style(s.TextAlign(s.Center))
-		})
-		// No Copy button and no text selection: the clipboard outlives the
-		// installer (mygo hands it to the clipboard manager on quit), and the
-		// key must stay in-process (progress protocol, recovery-key
-		// disclosure). The window cannot close until the key is acknowledged.
-		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-			ui.Checkbox(saved, fmt.Sprintf("I wrote down or photographed all %d key groups", len(groups)))
-			ui.Spacer()
-			gradientButton("Continue", iconArrowRight).Disabled(func() bool { return !saved.Get() }).OnClick(a.act(a.acknowledgeRecoveryKey))
 		})
 	})
 }

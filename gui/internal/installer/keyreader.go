@@ -9,8 +9,8 @@ import (
 	"github.com/frostyard/frostui"
 )
 
-// The recovery key is shown once, so a user who cannot see it must be able to
-// write it down from speech. A screen reader says a part of it only when the
+// A user who cannot see the recovery key must be able to write it down from
+// speech. A screen reader says a part of it only when the
 // user moves the focus to that part, never as the dialog opens: others may
 // listen. The key's panel takes the focus first, and the note below it says
 // how to hear the key.
@@ -113,14 +113,17 @@ func (a *app) keyReader(groups []string) {
 		}
 		panel = under(keyPanelName(len(groups)))
 		for i, group := range groups {
-			ui.Row().Style(s.Justify(s.Center)).Children(func() {
+			ui.Column().Style(s.Gap(frostui.SpaceXS), s.Align(s.Center)).Children(func() {
 				under(keyGroupName(group, i, len(groups)))
-				for _, c := range group {
-					char := ui.Text(string(c)).Style(s.Font("monospace"), s.FontSize(frostui.TextSize(18)), s.FontWeight(600),
-						s.Padding(0, 0.25), s.FontFeatures("tnum")).
-						Label(keyCharName(c)).Focusable().TabStop(false)
-					stops = append(stops, stop{char, false})
-				}
+				frostui.Caption(fmt.Sprintf("Group %d", i+1)).AccessHidden(true)
+				ui.Row().Style(s.Justify(s.Center)).Children(func() {
+					for _, c := range group {
+						char := ui.Text(string(c)).Style(s.Font("monospace"), s.FontSize(frostui.TextSize(18)), s.FontWeight(600),
+							s.Padding(0, 0.25), s.FontFeatures("tnum")).
+							Label(keyCharName(c)).Focusable().TabStop(false)
+						stops = append(stops, stop{char, false})
+					}
+				})
 			})
 		}
 	})

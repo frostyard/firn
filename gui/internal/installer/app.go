@@ -142,8 +142,7 @@ type app struct {
 	// quitWhenDone quits once a running install, canceled by a signal or
 	// a quit request, has finished unwinding.
 	quitWhenDone bool
-	// forceQuit lets a signal close the window over an unacknowledged
-	// recovery key.
+	// forceQuit lets a signal close the window while a recovery key is pending.
 	forceQuit bool
 	signals   int
 	// kiosk is installer media mode (Options.Kiosk): the window closes only
@@ -168,8 +167,12 @@ type app struct {
 	askConsole  bool
 	askCancel   bool
 	closeDenied bool
-	keySaved    bool
-	keyAck      chan struct{} // closed on the UI thread when the current key is saved
+	keySave     recoverySave
+	keyAck      chan struct{} // closed on the UI thread after a successful check
+	keyCtx      context.Context
+	keyTarget   recoveryTarget
+	keyUSB      recoveryUSB
+	keyUSBDone  chan struct{} // closed after a scan or temporary mount has finished
 	showSecret  bool
 	advancedSSH bool
 	userSSH     bool
@@ -238,8 +241,8 @@ func (a *app) startWindow() *mygo.Window {
 		})
 	}
 	a.quit = win.Close
-	// The window stays while an install runs, and while a recovery key
-	// waits to be acknowledged: it is shown once, and closing would lose it.
+	// The window stays while an install runs, including its recovery-key
+	// check: closing the window would lose the pending key.
 	win.OnClose(func(e *mygo.CloseEvent) {
 		if !a.closeAllowed() {
 			e.PreventDefault()
@@ -313,6 +316,9 @@ func (a *app) shutdown() {
 		a.cancelInstall()
 		<-a.pipelineDone
 	}
+	if a.keyUSBDone != nil {
+		<-a.keyUSBDone
+	}
 }
 
 func (a *app) keyPending() bool { return a.inst.recoveryKey != "" }
@@ -320,7 +326,7 @@ func (a *app) keyPending() bool { return a.inst.recoveryKey != "" }
 // closeAllowed decides a request to close the window. In kiosk mode it is
 // refused without a word, unless the app is leaving for the console installer
 // or a signal forces the quit. Otherwise it is refused, with an explanation,
-// while an install runs or a recovery key waits to be acknowledged, unless a
+// while an install runs or a recovery key waits to be checked, unless a
 // signal forces the quit.
 func (a *app) closeAllowed() bool {
 	if a.kioskHolds() {
@@ -401,7 +407,9 @@ func newApp(o Options) (*app, error) {
 	if o.Demo {
 		a.be = newDemoBackend(m)
 	} else {
-		a.be = &realBackend{machine: m, runner: runner.New()}
+		r := runner.New()
+		a.be = &realBackend{machine: m, runner: r}
+		a.keyUSB = localRecoveryUSB{runner: r}
 	}
 	if err := a.openSession(); err != nil {
 		return nil, err
@@ -786,10 +794,12 @@ func (a *app) startInstall() {
 	a.inst.phase = phaseRunning
 	a.inst.recipePath = path
 	a.inst.started = time.Now()
-	a.keySaved = false
+	a.keySave = recoverySave{}
+	a.keyTarget = recoveryTarget{selection: selected, devno: d.Devno}
 	a.page = pageInstall
 
 	ctx, cancel := context.WithCancel(a.ctx)
+	a.keyCtx = ctx
 	a.cancelInstall = cancel
 	done := make(chan struct{})
 	a.pipelineDone = done
@@ -809,6 +819,9 @@ func (a *app) startInstall() {
 		for e := range ch.Events() {
 			a.post(func() {
 				if _, ok := e.(progress.RecoveryKey); ok {
+					if a.inst.canceling {
+						return // don't reveal a key for an already canceled install
+					}
 					a.askCancel = false // show the key, not a stale stop prompt
 				}
 				a.inst.apply(e)
@@ -820,7 +833,9 @@ func (a *app) startInstall() {
 			a.inst.finish(err)
 			cancel()
 			a.cancelInstall = nil
+			a.keyCtx = nil
 			a.keyAck = nil
+			a.forgetRecoveryKey()
 			if a.quitWhenDone {
 				a.forceQuit = true
 				a.quitApp()
@@ -890,7 +905,7 @@ func (a *app) openSession() error {
 }
 
 // exitHeld refuses a restart, a power off or an exit while an install runs or
-// a recovery key waits to be acknowledged (progress protocol, recovery-key
+// a recovery key waits to be checked (progress protocol, recovery-key
 // disclosure), and shows why.
 func (a *app) exitHeld() bool {
 	if a.installing() || a.keyPending() {
@@ -1499,13 +1514,13 @@ func (a *app) dialogs() {
 		func() string {
 			if keyFirst() {
 				if a.installing() {
-					return "Confirm you have stored the key, then select Continue to resume the installation. Wait for the installation to finish before leaving the installer."
+					return "Save and check a copy of the recovery key before continuing. Wait for the installation to finish before leaving the installer."
 				}
 				then := "close the installer"
 				if a.kiosk {
 					then = "restart, power off or use the console installer"
 				}
-				return "It is shown only once. Confirm you have stored it, then " + then + "."
+				return "Save and check a copy of the recovery key before you " + then + "."
 			}
 			return "Wait for the installation to finish, or stop it first."
 		},

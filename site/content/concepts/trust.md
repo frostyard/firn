@@ -34,9 +34,9 @@ Read [Secure Boot](../guides/secure-boot.md) and [disks and encryption](../guide
 
 Interactive runs own private 0700 directories below `/run/firn`. Secrets use 0600 files. The reviewed recipe references those files instead of placing passphrases inline. Persisted sessions remain until reboot so the printed headless command can reproduce the install. Protect any copy you keep beyond that live session.
 
-Ordinary progress events must not contain secrets. The deliberate exception is a generated recovery key. Interactive frontends show it once behind an acknowledgement and clear it afterwards. Headless human output prints it to stderr; JSON mode emits it on stdout. Those streams can therefore contain secrets and must not enter ordinary logs.
+Ordinary progress events must not contain secrets. The deliberate exception is a generated recovery key. Interactive frontends pause for a checked copy in the GUI or acknowledgement in the terminal, then clear the key. Headless human output prints it to stderr; JSON mode emits it on stdout. Those streams can therefore contain secrets and must not enter ordinary logs.
 
-The GUI does not copy recovery keys to the clipboard. Its package installs the executable alone in `/usr/libexec/firn-gui/`, behind a `/usr/bin/firn-gui` symlink, because the UI toolkit cleans update leftovers beside its executable. Do not move the real binary into a shared executable directory.
+The GUI does not copy recovery keys to the clipboard. The QR code is created offline and contains the full key. A USB file or a saved QR scan needs the same protection as a written copy. Its package installs the executable alone in `/usr/libexec/firn-gui/`, behind a `/usr/bin/firn-gui` symlink, because the UI toolkit cleans update leftovers beside its executable. Do not move the real binary into a shared executable directory.
 
 ## Scope and qualification
 

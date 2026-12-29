@@ -44,7 +44,7 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 | Account | User, password, groups and optional user SSH public keys. |
 | Apps | The image's core Flatpaks preview and extra app IDs. |
 | Review | The exact TOML recipe, disk identity and validation issues. |
-| Install | Progress, warnings, recovery-key acknowledgement and outcome. |
+| Install | Progress, warnings, saving and checking the recovery key, and outcome. |
 
 On the graphical snosi ISO, the Welcome page checks the connection before
 letting you choose a system. The installer needs internet access to download
@@ -101,7 +101,7 @@ A screen reader does not read the [recovery key](#confirm-and-finish) aloud by i
 - Tab and Shift+Tab, or Down and Up, move through the groups of the key. Each group is read one character at a time.
 - Right and Left read one character for each press, and go on into the next or previous group without saying so. Letters are also spelled as words, such as "c, charlie".
 
-You can go through the key as often as you like. Install announcements wait until you confirm that you saved it. If you leave the window while the focus is on the key, it is before the first group when you return, so the key is not read again by itself. On the check box or **Continue**, the focus stays where it was.
+You can go through the key as often as you like. After the last group, Tab reaches **Save to USB**, **Show QR code**, and **Check my copy**. Install announcements wait until the copy is checked. If you leave the window while the focus is on the key, it is before the first group when you return, so the key is not read again by itself. On the check step, the group fields are named by number and their values are not spoken. If the groups do not match, Firn announces the error without repeating what you typed.
 
 With `FIRN_SCREEN_READER` set, **Use the console installer** always asks first and says that speech will stop. The console installer has no speech.
 
@@ -118,7 +118,7 @@ With `FIRN_SCREEN_READER` set, **Use the console installer** always asks first a
 | Ctrl+R or F5 | Rescan disks on Storage. |
 | F1 or Ctrl+/ | Show shortcuts. |
 | Ctrl+Shift+L | Switch light/dark appearance. |
-| Esc | Close an ordinary dialog; it cannot bypass recovery-key acknowledgement. |
+| Esc | Close an ordinary dialog; it cannot bypass the recovery-key check. |
 | Ctrl+Q | Quit; asks during recipe collection and is refused during an install. In kiosk mode it does nothing. |
 
 In [kiosk mode](#kiosk-mode) there are three more shortcuts:
@@ -142,7 +142,7 @@ The window has these ends:
 - **Use the console installer** closes the window and starts the console installer. It is a button on the Welcome page, in the sidebar before the install starts, and on the end screen. In the middle of the wizard it asks first, because your answers are lost, and says whether an earlier install attempt may already have changed a disk. In the [speech boot entry](#screen-reader) it always asks first.
 - **Power off** and **Restart** are on the end screen, which shows after an install succeeds, fails or is stopped. After most failures, the end screen also offers **Back to review**, **Choose disk again** if the installer could not verify the disk, or **Try again** if disk release was blocked. After [`store_umount_failed`](../reference/troubleshooting.md#busy-container-store), reboot into the live installer before trying again; the end screen does not offer an in-session retry.
 
-During an install, and while a recovery key waits to be acknowledged, none of these ends works. The window shows why instead. A system signal (SIGINT or SIGTERM) still stops a running install, and then quits. Over an unacknowledged recovery key, the first signal is refused and a second quits.
+During an install, and while a recovery key waits to be checked, none of these ends works. The window shows why instead. A system signal (SIGINT or SIGTERM) still stops a running install, and then quits. While the recovery key is waiting, the first signal is refused and a second quits.
 
 ## Correct capability detection
 
@@ -162,8 +162,14 @@ Review the recipe, then type the exact disk path in the confirmation dialog. Thi
 
 If a rescan finds a different disk at the same path, choose the target disk again. The installer checks the chosen disk in preflight, before initial partitioning writes, and before writing the root partition type on systemd-boot installs. For the last check it also compares the disk with the device opened before unmounting. If it cannot verify the disk, it stops without making that write. The checks do not cover other later writes or undo any writes already made. Select **Choose disk again** to rescan and make a new choice.
 
-With **Automatic unlock with the TPM**, the install pauses before formatting the encrypted partition and shows **Save your recovery key**. The disk may already have been repartitioned. Write down or photograph all four groups of eight letters, keep the key somewhere other than the target disk, check the acknowledgement box, then select **Continue**. The installer clears the key and resumes. The key is not selectable and has no Copy button. At the disk unlock prompt, [type it in lowercase, without spaces](disks-and-encryption.md#enter-the-key-at-boot).
+With **Automatic unlock with the TPM**, the install pauses before formatting the encrypted partition and shows **Save your recovery key**. The disk may already have been repartitioned. Keep your copy somewhere you can reach without this computer.
 
-![Demo recovery-key dialog showing four sample groups and requiring acknowledgement before Continue](../assets/09c-recovery-key-800x600-light.png)
+- **Save to USB**: Insert a separate, unmounted FAT32 or exFAT USB drive. Use **Scan again** if it is not listed yet. Select the drive to create `firn-recovery-key.txt` at the top level of the volume. Firn does not replace an existing file, and it does not offer the target disk or the live filesystem. When Firn reports **USB copy checked**, it has read back the exact key and unmounted the drive. Remove the drive and select **Continue installation**. The file is plain text; anyone who can read it has the key.
+- **Show QR code**: Scan it with a private offline scanner and keep the result where you can retrieve it offline. The QR code contains the key itself, not a link. It cannot be scanned at boot. Select **Check my copy** when you have saved it.
+- **Write it down**: Copy all four groups of eight letters in order, then select **Check my copy**.
+
+In **Check my copy**, Firn hides the key and QR and asks for two groups by number. Type those groups from your saved copy. If the copy is one line, count eight letters per group from the start. Use **Back to key** if you need to see or hear the key again. After a successful check, Firn clears the key and resumes. There is no clipboard or print option. At the disk unlock prompt, [type the full key in lowercase, without spaces or hyphens](disks-and-encryption.md#enter-the-key-at-boot).
+
+![Demo recovery-key screen with four numbered groups and USB, QR and check options](../assets/09c-recovery-key-800x600-light.png)
 
 After completion, read warnings and the summary. When shown, the headless command refers to a private session below `/run/firn`, retained until reboot. If a disk check fails (`disk_choice_changed`), including during root retagging, the installer offers **Choose disk again** instead of this command. If a confirmed release fails or the plan changes (`disk_release_blocked`), **Try again** rescans disks and requires a new review and typed confirmation. See [troubleshooting](../reference/troubleshooting.md) for failures and diagnostics.

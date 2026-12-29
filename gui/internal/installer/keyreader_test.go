@@ -68,7 +68,7 @@ func TestRecoveryKeyIsNotReadByItself(t *testing.T) {
 			if len(strings.Fields(n.Name)) >= 3 && tellsKey(n.Name) {
 				t.Errorf("a text reads the key as the dialog opens: %q", n.Name)
 			}
-			written = written || strings.Contains(n.Name, "Write it down")
+			written = written || strings.Contains(n.Name, "write it down")
 			how = how || strings.Contains(n.Name, "Press Tab to hear the next group")
 		case ui.RoleGroup:
 		default:
@@ -84,7 +84,6 @@ func TestRecoveryKeyIsNotReadByItself(t *testing.T) {
 
 func TestRecoveryKeyCanBeWrittenDownFromSpeech(t *testing.T) {
 	_, tt := keyDialog(t)
-	const ack = "I wrote down or photographed all 4 key groups"
 	want := func(name string) {
 		t.Helper()
 		if got := focusedName(tt); got != name {
@@ -96,15 +95,15 @@ func TestRecoveryKeyCanBeWrittenDownFromSpeech(t *testing.T) {
 			tt.Key(0, ui.KeyTab)
 			want(spelled(i))
 		}
-		tt.Key(0, ui.KeyTab)
-		want(ack)
-		tt.Key(0, ui.KeyTab)
-		want(keyPanelName(4))
+		for _, name := range []string{usbSave, showRecoveryQR, checkRecovery, keyPanelName(4)} {
+			tt.Key(0, ui.KeyTab)
+			want(name)
+		}
 	}
-	tt.Key(ui.Shift, ui.KeyTab)
-	want(ack)
-	tt.Key(ui.Shift, ui.KeyTab)
-	want(spelled(3))
+	for _, name := range []string{checkRecovery, showRecoveryQR, usbSave, spelled(3)} {
+		tt.Key(ui.Shift, ui.KeyTab)
+		want(name)
+	}
 	tt.Key(0, ui.KeyUp)
 	want(spelled(2))
 	tt.Key(0, ui.KeyDown)
@@ -232,12 +231,12 @@ func TestInstallIsQuietWhileTheRecoveryKeyWaits(t *testing.T) {
 func TestRecoveryKeyDialogFits(t *testing.T) {
 	_, tt := keyDialog(t)
 	panel, ok := tt.AccessByRole(ui.RoleAlertDialog, "Recovery key")
-	button, found := tt.AccessByRole(ui.RoleButton, "Continue")
+	button, found := tt.AccessByRole(ui.RoleButton, checkRecovery)
 	if !ok || !found {
 		t.Fatal("no recovery key dialog")
 	}
 	if button.Bounds.X+button.Bounds.W > panel.Bounds.X+panel.Bounds.W {
-		t.Errorf("Continue at %v leaves the dialog at %v", button.Bounds, panel.Bounds)
+		t.Errorf("%s at %v leaves the dialog at %v", checkRecovery, button.Bounds, panel.Bounds)
 	}
 }
 
