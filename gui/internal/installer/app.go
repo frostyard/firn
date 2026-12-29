@@ -1497,7 +1497,7 @@ func (a *app) dialogs() {
 	ui.AlertDialog(a.flag(&a.askConsole), "Use the console installer?", a.live(a.consoleWarning),
 		ui.AlertButton{Label: "Keep going"},
 		ui.AlertButton{Label: "Use the console installer", OnClick: a.act(a.leaveForConsole)})
-	ui.AlertDialog(a.flag(&a.askCancel), "Stop the installation?", "If partitioning has started, the disk may not boot. Storage that firn already closed will stay closed.",
+	ui.AlertDialog(a.flag(&a.askCancel), "Stop the installation?", "If partitioning has started, the disk may not boot. Storage that the installer already closed will stay closed.",
 		ui.AlertButton{Label: "Keep installing"},
 		ui.AlertButton{Label: "Stop", OnClick: a.act(a.cancel)})
 	keyFirst := func() bool {

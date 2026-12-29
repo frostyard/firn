@@ -12,11 +12,25 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/platform"
 	"github.com/frostyard/firn/internal/recipe"
 )
+
+func TestWelcomeTitle(t *testing.T) {
+	w := &wizard{}
+	form := w.welcomeForm().WithWidth(80)
+	form.Init()
+	view := ansi.Strip(form.View())
+	for line := range strings.SplitSeq(view, "\n") {
+		if strings.Trim(line, "┃│| \t") == "snosi installer" {
+			return
+		}
+	}
+	t.Fatalf("welcome title does not match the terminal driver's screen check:\n%s", view)
+}
 
 func TestWizardPageModelShiftTabGoesBack(t *testing.T) {
 	form := huh.NewForm(huh.NewGroup(huh.NewInput()))

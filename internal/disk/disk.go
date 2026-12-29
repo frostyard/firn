@@ -253,7 +253,7 @@ func protectedReason(dev Device, rootDev string) string {
 		return "it looks like the installer medium (label " + label + ")"
 	}
 	if !walk(dev, func(d Device) bool { return d.Fstype != "zfs_member" }) {
-		return "ZFS pool member; firn cannot safely release ZFS. Export the pool from a ZFS-capable system and, if you intend to erase it, clear the ZFS member label there before trying again"
+		return "ZFS pool member; the installer cannot safely release ZFS. Export the pool from a ZFS-capable system and, if you intend to erase it, clear the ZFS member label there before trying again"
 	}
 	return ""
 }

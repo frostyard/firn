@@ -83,7 +83,7 @@ func validateChoices(c choices, env recipe.Env, placeholder string, refused map[
 	case c.disk == "":
 		add(fieldDisk, chooseDisk, true)
 	case refused[c.disk] != "":
-		add(fieldDisk, "firn cannot install to "+c.disk+": "+refused[c.disk]+".", false)
+		add(fieldDisk, "The installer cannot install to "+c.disk+": "+refused[c.disk]+".", false)
 	}
 	if needsPassphrase(c.encryption) {
 		requireSecret(add, c.passphrase, c.passphraseConfirm, fieldPassphrase, fieldPassphraseConfirm, "an encryption passphrase", "Passphrases do not match.")

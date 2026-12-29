@@ -211,7 +211,7 @@ tmux new-session -d -s "$S" -x 80 -y 24 'sudo /tmp/firn; echo "FIRN-EXIT:$?"; sl
 
 # ---- wizard page script (contract with internal/tui/wizard_pages.go;
 # page titles and field order must stay in sync) ----
-expect_screen 'snosi installer'        # welcome note
+expect_screen '^[┃│|[:space:]]*snosi installer[[:space:]]*$' # welcome note title
 # This harness intentionally uses non-Secure-Boot OVMF and therefore does not
 # exercise the conditional MOK page. Assert the engine's probe result before
 # sending the first key so a firmware/configuration change fails actionably.
@@ -226,7 +226,7 @@ tmux send-keys -t "$S" BTab
 expect_screen '^[┃│|[:space:]]*Image[[:space:]]*$'
 # Exercise the preceding boundary back to the welcome screen.
 tmux send-keys -t "$S" BTab
-expect_screen 'snosi installer'
+expect_screen '^[┃│|[:space:]]*snosi installer[[:space:]]*$'
 tmux send-keys -t "$S" Enter
 expect_screen '^[┃│|[:space:]]*Image[[:space:]]*$'
 choose 'floe[[:space:]]+\(bootc image\)'

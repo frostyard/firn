@@ -323,7 +323,7 @@ func (m installModel) View() string {
 func (m installModel) runningView() string {
 	var b strings.Builder
 	textWidth := max(10, m.width-1)
-	b.WriteString(titleStyle.Render("firn install"))
+	b.WriteString(titleStyle.Render("Installation in progress"))
 	b.WriteString("\n\n")
 
 	f := m.overallFraction()
@@ -368,7 +368,7 @@ func (m installModel) recoveryView() string {
 	b.WriteString("    " + strings.Join(luks.RecoveryKeyGroups(m.recoveryKey), " ") + "\n\n\n")
 	b.WriteString("The install is paused. Save the key somewhere other than this disk.\n")
 	b.WriteString("At the disk unlock prompt, type the key in lowercase, without spaces.\n")
-	b.WriteString("Firn clears the key from this screen after confirmation.\n\n")
+	b.WriteString("The installer clears the key from this screen after confirmation.\n\n")
 	b.WriteString(titleStyle.Render("Press Enter to confirm: I have saved it"))
 	b.WriteString("\n")
 	return b.String()
@@ -384,7 +384,7 @@ func (m installModel) finalView() string {
 		if m.result.ErrorCode == progress.CodeInstallInProgress {
 			b.WriteString(errStyle.Render("install not started"))
 			b.WriteString("\n\n")
-			b.WriteString(ansi.Wrap("Another firn install is already running on this machine. This install did not start and no disk was touched. Wait for the other install to finish, then try again.", textWidth, "/:.-"))
+			b.WriteString(ansi.Wrap("Another installation is already running on this machine. This install did not start and no disk was touched. Wait for the other install to finish, then try again.", textWidth, "/:.-"))
 			b.WriteString("\n\n")
 		} else {
 			b.WriteString(errStyle.Render("install failed"))

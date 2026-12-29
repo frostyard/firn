@@ -207,7 +207,7 @@ func failureTitle(code string) string {
 // message stands on its own.
 func failureHint(code string) string {
 	if code == progress.CodeInstallInProgress {
-		return "Another firn install is already running on this machine. This install did not start and no disk was touched. Wait for the other install to finish, then try again."
+		return "Another installation is already running on this machine. This install did not start and no disk was touched. Wait for the other install to finish, then try again."
 	}
 	return ""
 }

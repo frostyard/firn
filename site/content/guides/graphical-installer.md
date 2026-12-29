@@ -164,11 +164,13 @@ If a rescan finds a different disk at the same path, choose the target disk agai
 
 With **Automatic unlock with the TPM**, the install pauses before formatting the encrypted partition and shows **Save your recovery key**. The disk may already have been repartitioned. Keep your copy somewhere you can reach without this computer.
 
-- **Save to USB**: Insert a separate, unmounted FAT32 or exFAT USB drive. Use **Scan again** if it is not listed yet. Select the drive to create `firn-recovery-key.txt` at the top level of the volume. Firn does not replace an existing file, and it does not offer the target disk or the live filesystem. When Firn reports **USB copy checked**, it has read back the exact key and unmounted the drive. Remove the drive and select **Continue installation**. The file is plain text; anyone who can read it has the key.
+- **Save to USB**: Insert a separate, unmounted FAT32 or exFAT USB drive. Use **Scan again** if it is not listed yet. Select the drive to create `firn-recovery-key.txt` at the top level of the volume. The installer does not replace an existing file, and it does not offer the target disk or the live filesystem. When it reports **USB copy checked**, it has read back the exact key and unmounted the drive. Remove the drive and select **Continue installation**. The file is plain text; anyone who can read it has the key.
+
+    If the installer can tell that the drive is write-protected or full, it says so. If saving fails after it started writing, the drive may already hold the key even though the copy was not verified. Keep the drive safe or delete `firn-recovery-key.txt`, and make another copy you can check.
 - **Show QR code**: Scan it with a private offline scanner and keep the result where you can retrieve it offline. The QR code contains the key itself, not a link. It cannot be scanned at boot. Select **Check my copy** when you have saved it.
 - **Write it down**: Copy all four groups of eight letters in order, then select **Check my copy**.
 
-In **Check my copy**, Firn hides the key and QR and asks for two groups by number. Type those groups from your saved copy. If the copy is one line, count eight letters per group from the start. Use **Back to key** if you need to see or hear the key again. After a successful check, Firn clears the key and resumes. There is no clipboard or print option. At the disk unlock prompt, [type the full key in lowercase, without spaces or hyphens](disks-and-encryption.md#enter-the-key-at-boot).
+In **Check my copy**, the installer hides the key and QR and asks for two groups by number. Type those groups from your saved copy. If the copy is one line, count eight letters per group from the start. Use **Back to key** if you need to see or hear the key again. After a successful check, the installer clears the key and resumes. There is no clipboard or print option. At the disk unlock prompt, [type the full key in lowercase, without spaces or hyphens](disks-and-encryption.md#enter-the-key-at-boot).
 
 ![Demo recovery-key screen with four numbered groups and USB, QR and check options](../assets/09c-recovery-key-800x600-light.png)
 

@@ -153,6 +153,29 @@ func (u testRecoveryUSB) save(ctx context.Context, _ recoveryTarget, v usbVolume
 	}
 }
 
+func TestRecoveryUSBFailureMessage(t *testing.T) {
+	const warning = " The drive may already hold the key. Keep the drive safe or delete firn-recovery-key.txt."
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{errUSBExists, "firn-recovery-key.txt already exists. It was not replaced. Try a different drive."},
+		{errUSBIdentity, "Could not verify that USB drive. Plug it in again and scan, or use another way to save the key."},
+		{errUSBWriteProtected, "The USB drive is write-protected. Try a different drive or another way to save the key."},
+		{errUSBFull, "The USB drive is full. Try a different drive or another way to save the key."},
+		{errors.New(testRecoveryKey), "Could not save and check the file. Try a different drive or another way to save the key."},
+	} {
+		if got := recoveryUSBFailure(tc.err); got != tc.want {
+			t.Errorf("message = %q, want %q", got, tc.want)
+		}
+		if !errors.Is(tc.err, errUSBExists) && !errors.Is(tc.err, errUSBIdentity) {
+			if got, want := recoveryUSBFailure(errors.Join(tc.err, errUSBKeyMayRemain)), tc.want+warning; got != want {
+				t.Errorf("message after writing = %q, want %q", got, want)
+			}
+		}
+	}
+}
+
 func TestRecoveryUSBOnlyContinuesAfterVerifiedCopy(t *testing.T) {
 	a, q := newTestApp(t, Options{})
 	ctx, cancel := context.WithCancel(t.Context())
@@ -179,6 +202,9 @@ func TestRecoveryUSBOnlyContinuesAfterVerifiedCopy(t *testing.T) {
 	}
 	clickRecovery(t, tt, usbSave)
 	finishIO()
+	if !tt.HasText("The installer writes a plain-text key file and reads it back. Keep the drive private; anyone with the file can use the key.") {
+		t.Fatal("USB page does not explain that the key is saved in plain text")
+	}
 	assertKeyHidden(t, tt)
 	for i := 0; i < 4 && focusedName(tt) != u.volume.title(); i++ {
 		tt.Key(0, ui.KeyTab)
@@ -192,8 +218,15 @@ func TestRecoveryUSBOnlyContinuesAfterVerifiedCopy(t *testing.T) {
 		t.Fatal("no save in progress")
 	}
 	mustHoldRecovery(t, ack)
-	u.saved <- errUSBVerify
+	tt.Announcements() // discard the saving status before the failure
+	u.saved <- errors.Join(errUSBFull, errUSBKeyMayRemain)
 	finishIO()
+	const message = "The USB drive is full. Try a different drive or another way to save the key. The drive may already hold the key. Keep the drive safe or delete firn-recovery-key.txt."
+	if !tt.HasText(message) {
+		t.Fatal("no USB failure message with the key warning")
+	}
+	wantAnnouncements(t, tt, message)
+	assertKeyHidden(t, tt)
 	if _, ok := tt.AccessByRole(ui.RoleButton, continueRecovery); ok || a.keySave.step != recoveryPickUSB {
 		t.Fatal("failed write or read-back allows continuing")
 	}
@@ -205,7 +238,7 @@ func TestRecoveryUSBOnlyContinuesAfterVerifiedCopy(t *testing.T) {
 	tt.Announcements() // discard the saving status before the read-back result
 	u.saved <- nil
 	finishIO()
-	wantAnnouncements(t, tt, "USB copy checked. Firn read back firn-recovery-key.txt and it matched. You can remove the drive now. Keep it somewhere safe.")
+	wantAnnouncements(t, tt, "USB copy checked. The installer read back firn-recovery-key.txt and it matched. You can remove the drive now. Keep it somewhere safe.")
 	wantAnnouncements(t, tt) // do not repeat on redraw
 	assertKeyHidden(t, tt)
 	if !tt.HasText("USB copy checked") {

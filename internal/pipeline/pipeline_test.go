@@ -337,8 +337,9 @@ func TestHeldLockFailsRunBeforeFirstStep(t *testing.T) {
 	if terminal.Code != progress.CodeInstallInProgress || terminal.Step != "" {
 		t.Errorf("terminal error = %+v, want code %q and empty step", terminal, progress.CodeInstallInProgress)
 	}
-	if !strings.Contains(terminal.Message, env.InstallLockPath) {
-		t.Errorf("message %q must name the lock file %s", terminal.Message, env.InstallLockPath)
+	if !strings.HasPrefix(terminal.Message, "another installation is already running") ||
+		!strings.Contains(terminal.Message, env.InstallLockPath) {
+		t.Errorf("message %q must explain the conflict and name the lock file %s", terminal.Message, env.InstallLockPath)
 	}
 }
 

@@ -198,7 +198,7 @@ func acquireInstallLock(path string) (release func(), err error) {
 		f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
 			return release, WithErrorCode(progress.CodeInstallInProgress, fmt.Errorf(
-				"another firn install is already running on this machine (it holds %s); no disk was touched: wait for it to finish, then try again", path))
+				"another installation is already running on this machine (it holds %s); no disk was touched: wait for it to finish, then try again", path))
 		}
 		return release, fmt.Errorf("take install lock %s: %w", path, err)
 	}
