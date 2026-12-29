@@ -116,6 +116,7 @@ type installModel struct {
 	deprecations []tailLine
 	// Keep the reboot requirement even if the warning rolls out of the tail.
 	storeUnmountFailed bool
+	mokStageRan        bool // offer guidance only if the enrollment step ran
 
 	gated     bool // recovery-key screen is blocking the view
 	canceling bool // Ctrl+C seen; waiting for the pipeline to stop
@@ -149,13 +150,13 @@ func (m installModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
-		// Once a terminal event has landed the final screen stays up
-		// until the user dismisses it: the kiosk restarts firn when it
-		// exits, so a self-quitting failure screen would vanish and
-		// bounce straight back to page 1 before it could be read
-		// (observed live: a failed bootc install "blinked back to the
-		// first page", 2026-08-12). Any key dismisses it.
+		// On the ISO, failed exits restart the kiosk; successful exits
+		// do not, and the service clears its VT. Keep the first-boot
+		// instructions visible until the user deliberately presses Enter.
 		if m.finished && !m.gated {
+			if m.result.Done && msg.Type != tea.KeyEnter {
+				return m, nil
+			}
 			m.result.RetryDisk = m.result.ErrorCode == progress.CodeDiskReleaseBlocked && msg.String() == "r"
 			return m, tea.Quit
 		}
@@ -217,6 +218,9 @@ func (m installModel) handleEvent(e progress.Event) (tea.Model, tea.Cmd) {
 	case progress.StepStart:
 		m.currentIndex = e.Index
 		m.currentName = e.Name
+		if e.Name == "mok-stage" {
+			m.mokStageRan = true
+		}
 		m.stepFraction = 0
 
 	case progress.StepProgress:
@@ -264,8 +268,8 @@ func (m installModel) handleEvent(e progress.Event) (tea.Model, tea.Cmd) {
 
 // finish records the terminal event and holds the view: the final
 // screen (success or failure) stays up until the user dismisses it with
-// a keypress, so a failure is readable before firn exits and the kiosk
-// restarts it. If the recovery-key gate is still up, that screen shows
+// a keypress, so the result is readable before firn exits. If the
+// recovery-key gate is still up, that screen shows
 // first; dismissing it reveals the final screen underneath.
 func (m installModel) finish() (tea.Model, tea.Cmd) {
 	m.finished = true
@@ -431,8 +435,21 @@ func (m installModel) finalView() string {
 		prompt = "press r to restart the wizard and choose the disk again; any other key exits"
 	case m.result.Failed:
 		prompt = "press any key to return to the installer"
+	case m.result.Done:
+		prompt = "Press Enter to exit the installer (this does not restart the computer)."
 	}
 	footer := dimStyle.Render(ansi.Wrap(prompt, textWidth, "")) + "\n"
+	if m.result.Done {
+		// Put the next-boot instructions with the footer so they remain
+		// on screen even when a long summary scrolls out of view.
+		next := "Restart the computer and boot from the installed disk."
+		if m.mokStageRan {
+			// mokutil can succeed with no new request (e.g. key already
+			// enrolled). Do not promise a menu or approve unexpected keys.
+			next += "\nIf the blue MokManager menu appears, answer it right away. For the enrollment you expect, choose Enroll MOK, then Continue and Yes. Enter the one-time MokManager password, then choose Reboot. Otherwise, choose Continue boot."
+		}
+		footer = ansi.Wrap(next, textWidth, "") + "\n\n" + footer
+	}
 	view := b.String() + footer
 	if m.result.Failed && (m.storeUnmountFailed || m.result.ErrorCode == progress.CodeDiskReleaseBlocked) {
 		// Bubble Tea clips oversized frames from the top. Keep the restart

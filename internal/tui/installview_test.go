@@ -259,7 +259,7 @@ func TestRecoveryKeyGateBlocksUntilKeypress(t *testing.T) {
 	if !m.result.Done {
 		t.Fatalf("result = %+v, want Done", m.result)
 	}
-	// The final screen then dismisses on any key.
+	// The final success screen then dismisses on Enter.
 	_, cmd = key(t, m, tea.KeyEnter)
 	requireQuit(t, cmd)
 }
@@ -346,6 +346,58 @@ func TestDoneShowsSummary(t *testing.T) {
 	}
 	_, cmd = key(t, m, tea.KeyEnter)
 	requireQuit(t, cmd)
+}
+
+func TestFinalBootInstructions(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		mok      bool
+		terminal progress.Event
+	}{
+		{"enrollment", true, progress.Done{OK: true}},
+		{"no enrollment", false, progress.Done{OK: true}},
+		{"failed enrollment", true, progress.Error{Step: "mok-stage", Code: progress.CodeStepFailed}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := startedModel(t) // 80×24
+			if tc.mok {
+				m, _ = apply(t, m, progress.StepStart{Index: 2, Name: "mok-stage"})
+			}
+			// A long summary can push the top of the Bubble Tea frame offscreen.
+			items := make([]progress.SummaryItem, 30)
+			for i := range items {
+				items[i] = progress.SummaryItem{Code: progress.CodeGroupMissing, Detail: "optional group was not in the image"}
+			}
+			m, _ = apply(t, m, progress.Summary{Items: items})
+			m, cmd := apply(t, m, tc.terminal)
+			requireNoQuit(t, cmd)
+			lines := strings.Split(strings.TrimSuffix(ansi.Strip(m.View()), "\n"), "\n")
+			visible := strings.Join(strings.Fields(strings.Join(lines[max(0, len(lines)-m.height):], " ")), " ")
+			nextBoot := "Restart the computer and boot from the installed disk."
+			enroll := "If the blue MokManager menu appears, answer it right away."
+			if strings.Contains(visible, nextBoot) != m.result.Done {
+				t.Errorf("unexpected restart guidance: %s", visible)
+			}
+			if m.result.Done && tc.mok {
+				for _, want := range []string{enroll, "choose Enroll MOK, then Continue and Yes", "one-time MokManager password", "choose Reboot", "choose Continue boot"} {
+					if !strings.Contains(visible, want) {
+						t.Errorf("visible screen lacks %q: %s", want, visible)
+					}
+				}
+			} else if strings.Contains(visible, enroll) {
+				t.Errorf("unexpected MokManager guidance: %s", visible)
+			}
+			if m.result.Done {
+				if !strings.Contains(visible, "Press Enter to exit the installer (this does not restart the computer).") {
+					t.Errorf("visible screen lacks a clear exit prompt: %s", visible)
+				}
+				_, cmd = key(t, m, tea.KeySpace)
+				requireNoQuit(t, cmd)
+			}
+			_, cmd = key(t, m, tea.KeyEnter)
+			requireQuit(t, cmd)
+		})
+	}
 }
 
 func TestDeprecatedRecipeWarningVisibleOnFinalScreen(t *testing.T) {
