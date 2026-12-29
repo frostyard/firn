@@ -101,7 +101,7 @@ headless reproduction command until the installer environment reboots.
 | Layer | Packages (indicative) | Dependency rule |
 |---|---|---|
 | Frontend | `internal/tui` | Charm stack allowed (ADR-0007) |
-| Frontend (GUI) | `gui/internal/installer`, `gui/cmd/firn-gui` (nested module `github.com/frostyard/firn/gui`) | mygo and frostui allowed, in `gui/` only (ADR-0021, ADR-0022) |
+| Frontend (GUI) | `gui/internal/installer`, `gui/cmd/firn-gui` (nested module `github.com/frostyard/firn/gui`) | mygo (ADR-0021), frostui (ADR-0022), and `github.com/skip2/go-qrcode` ([ADR-0027](../adr/0027-check-graphical-recovery-key-copies.md)) allowed in `gui/` only |
 | Shared frontend data | `internal/catalog` | stdlib + `internal/recipe` |
 | Pipeline | `internal/pipeline`, `internal/steps/*` | stdlib + host tools only |
 | Domain | `internal/recipe`, `internal/disk`, `internal/luks`, `internal/enroll`, `internal/sysconfig`, `internal/flatpak`, `internal/progress`, `internal/runner` | stdlib + host tools only (TOML decoder excepted, ADR-0005) |

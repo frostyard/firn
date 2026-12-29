@@ -148,8 +148,9 @@ removed. -->
 - Pipeline and domain packages (`internal/*` except the TUI) use only the
   Go stdlib plus shelling out to host tools; the sanctioned exceptions are
   the TOML decoder (ADR-0005), in the TUI layer only, the Charm stack
-  (ADR-0007), and, in the `gui/` module only, mygo (ADR-0021) and frostui
-  (ADR-0022). Do not add
+  (ADR-0007), and, in the `gui/` module only, mygo (ADR-0021), frostui
+  (ADR-0022), and `github.com/skip2/go-qrcode`
+  ([ADR-0027](docs/adr/0027-check-graphical-recovery-key-copies.md)). Do not add
   other dependencies without an ADR. The image catalog and offered user
   groups live in `internal/catalog`, shared by both frontends.
 - Recipe validation is fail-closed: unknown fields, unknown enum values,
