@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
 
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/pipeline"
@@ -72,6 +73,82 @@ ref = "ghcr.io/frostyard/floe:latest"
 	w, ok := events[1].(progress.Warning)
 	if !ok || w.Code != progress.CodeRecipeV1Deprecated || w.Message != recipe.Deprecations(loaded, recipe.Env{Now: clock})[0].Message {
 		t.Fatalf("TUI deprecation event: %+v", events[1])
+	}
+}
+
+func TestRunTUIInstallWiresRecoveryKeyWait(t *testing.T) {
+	const key = "cbdefghijklnrtuvvutrnlkjihgfedbc"
+	_, loaded := commandTUIRecipe(t)
+	for _, action := range []string{"acknowledge", "cancel", "exit view"} {
+		t.Run(action, func(t *testing.T) {
+			lock := filepath.Join(t.TempDir(), "install.lock")
+			synctest.Test(t, func(t *testing.T) {
+				env := &pipeline.Env{InstallLockPath: lock}
+				advanced := false
+				p := &pipeline.Pipeline{Steps: []pipeline.Step{{
+					Name: "luks-format", Weight: 1,
+					Run: func(ctx context.Context, env *pipeline.Env) error {
+						if err := env.Emit(progress.RecoveryKey{Key: key}); err != nil {
+							return err
+						}
+						if err := ctx.Err(); err != nil {
+							return err
+						}
+						advanced = true
+						return nil
+					},
+				}}}
+				sawKey := false
+				view := func(viewCtx context.Context, events <-chan progress.Event, cancel context.CancelFunc, acknowledge func()) (tui.InstallResult, error) {
+					for e := range events {
+						switch ev := e.(type) {
+						case progress.RecoveryKey:
+							sawKey = true
+							synctest.Wait()
+							if advanced || ev.Key != key {
+								t.Fatal("producer must deliver the literal key and wait before proceeding")
+							}
+							switch action {
+							case "acknowledge":
+								acknowledge()
+							case "cancel":
+								cancel()
+								if err := viewCtx.Err(); err != nil {
+									t.Fatalf("canceling the pipeline must leave the view running: %v", err)
+								}
+							case "exit view":
+								return tui.InstallResult{}, nil
+							}
+						case progress.Done:
+							return tui.InstallResult{Done: true}, nil
+						case progress.Error:
+							return tui.InstallResult{Failed: true, ErrorMessage: ev.Message}, nil
+						}
+					}
+					t.Fatal("view did not receive a terminal event")
+					return tui.InstallResult{}, nil
+				}
+
+				res, err := runTUIInstallWithView(t.Context(), env, loaded, p, view)
+				if !sawKey || advanced != (action == "acknowledge") {
+					t.Fatalf("key shown = %t, pipeline advanced = %t after %s", sawKey, advanced, action)
+				}
+				switch action {
+				case "acknowledge":
+					if err != nil || !res.Done {
+						t.Fatalf("acknowledged install result = %+v, error = %v", res, err)
+					}
+				case "cancel":
+					if err != nil || !res.Failed || res.ErrorMessage != "step luks-format: context canceled" {
+						t.Fatalf("canceled install result = %+v, error = %v", res, err)
+					}
+				case "exit view":
+					if !errors.Is(err, context.Canceled) {
+						t.Fatalf("leaving the view must cancel and join the pipeline; got %v", err)
+					}
+				}
+			})
+		})
 	}
 }
 

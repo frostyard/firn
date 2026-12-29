@@ -554,13 +554,16 @@ func TestCtrlCCancelsAndWaits(t *testing.T) {
 
 func TestChannelCloseWithoutTerminalEventHolds(t *testing.T) {
 	m := startedModel(t)
+	const theKey = "cbdefghijklnrtuvvutrnlkjihgfedbc"
+	m, _ = apply(t, m, progress.RecoveryKey{Key: theKey})
+	m.acknowledge = func() { t.Fatal("a closed stream acknowledged the key") }
 	nm, cmd := m.Update(channelClosedMsg{})
 	m = nm.(installModel)
 	// A producer disappearing with no terminal event is a stream failure, not
 	// user cancellation, and the failure screen still holds for acknowledgement.
 	requireNoQuit(t, cmd)
-	if !m.finished {
-		t.Fatal("channel close should mark the view finished")
+	if !m.finished || m.recoveryKey != "" {
+		t.Fatal("channel close should finish the view and clear the key")
 	}
 	if m.result.Done || !m.result.Failed || m.result.ErrorCode != progress.CodeStreamTruncated {
 		t.Fatalf("result = %+v, want stream_truncated failure", m.result)
