@@ -190,6 +190,9 @@ removed. -->
   replaces the `dev` tag and its pre-release; and a merge touching `site/**`,
   `Makefile` or `.github/workflows/site.yml` deploys the documentation site to
   GitHub Pages (`.github/workflows/site.yml`).
+- Stable release notes come from [`changelog.d/`](changelog.d/README.md)
+  when the render has valid, non-empty notes; otherwise GoReleaser uses
+  its generated list. The fragment check is advisory, never a required check.
 - Who tags: the maintainer, with `make bump`: svu computes the next
   version, and the target creates the annotated tag and pushes it after the
   build, tests, fmt and lint and a clean tree check. Agents never tag, push

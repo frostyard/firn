@@ -18,6 +18,21 @@
       "why": "release-and-publication: the tag workflow that attests and publishes the packages"
     },
     {
+      "glob": ".github/changelog.json",
+      "level": "L1",
+      "why": "release-and-publication: selects the stable stream rendered into the release notes"
+    },
+    {
+      "glob": "scripts/changelog.mjs",
+      "level": "L1",
+      "why": "release-and-publication: validates and renders written notes for a stable release"
+    },
+    {
+      "glob": "scripts/release-notes.sh",
+      "level": "L1",
+      "why": "release-and-publication: selects the notes passed to GoReleaser"
+    },
+    {
       "glob": ".github/workflows/snapshot.yml",
       "level": "L1",
       "why": "release-and-publication: the nightly dev snapshot workflow"
