@@ -1,4 +1,4 @@
-.PHONY: all build clean fmt lint lint-version-check vuln verify verify-template ci ci-core e2e-harness-syntax test install help site site-serve notices
+.PHONY: all build clean fmt lint lint-version-check vuln verify verify-template ci ci-core e2e-harness-syntax test install help site site-serve notices changelog-advisory changelog-check test-changelog
 
 # Build variables
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
@@ -252,3 +252,18 @@ e2e-harness-syntax:
 	bash -n test/e2e-bootc-secure.sh
 	bash -n test/e2e-bootc.sh
 	bash -n test/e2e-tui.sh
+
+# Advisory changelog-fragment findings; never fails the gate.
+changelog-advisory:
+	@if [ -n "$(BASE)" ] && [ -f .github/changelog.json ]; then \
+		node scripts/changelog.mjs check --manifest .github/changelog.json --base "$(BASE)" --head HEAD --event local --advisory || echo "changelog: advisory check failed (non-gating)"; \
+	else echo "changelog: no BASE or no manifest; advisory check skipped"; fi
+
+# Strict local fragment check against BASE
+changelog-check:
+	@if [ -z "$(BASE)" ]; then echo "changelog-check requires BASE=<ref>"; exit 2; fi
+	node scripts/changelog.mjs check --manifest .github/changelog.json --base "$(BASE)" --head HEAD --event local --strict
+
+# Strict fixture suite of the changelog tool
+test-changelog:
+	node --test scripts/test-changelog.mjs
