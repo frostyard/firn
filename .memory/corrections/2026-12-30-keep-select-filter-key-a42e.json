@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "terminal wizard filter keys",
+  "correction": "Do not bind Escape as global quit in a Huh form. Exercise accepting and clearing a select field's filter with Escape without leaving the wizard.",
+  "evidence": "Second blocking desk review of f1f9b1f: the advertised clear-filter key became global quit and lost the wizard answers.",
+  "promoted_to": "internal/tui/wizard_exit_test.go"
+}

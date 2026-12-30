@@ -6,13 +6,15 @@ description: Walk through the terminal installer's image, storage, security, sys
 
 Run `firn` as root from live media, or select the installer ISO's console boot entry. The wizard builds a recipe, shows it for review, and runs the installation pipeline in the same process.
 
+If you quit from a shell, run `firn` again to return to Welcome. On the live ISO, the kiosk can restart the installer for you; its built-in text console may clear the message as it restarts.
+
 ## Move between fields and pages
 
 Follow the key hints in each form. On **Welcome**, press Enter and choose the keyboard layout for the account password and sign-in. On a local Linux console, choose English (US), English (UK), German, German (no dead keys), or French. If the installer cannot switch a local console, it explains the English (US) fallback. On serial or SSH, enter the layout you want for sign-in and activate it on your own computer before typing the account password. Firn does not change a serial or SSH keymap. Changing the choice clears any passwords you already entered.
 
 The keyboard picker moves from **System** to **Welcome** after Firn 0.15.0. If the local installer shows a **Network** step, plug in Ethernet or choose **Open Wi-Fi** to connect with your chosen layout. Quit the Wi-Fi tool to return to the wizard. If the map cannot load, retry or plug in Ethernet.
 
-Shift+Tab moves backwards through fields; at a page's first field it returns to the previous page. Esc or Ctrl+C quits during recipe collection.
+Shift+Tab moves backwards through fields; at a page's first field it returns to the previous page. Ctrl+C quits during recipe collection.
 
 An invalid value blocks forward progress, but does not prevent backwards navigation to correct an earlier answer.
 

@@ -212,8 +212,8 @@ func TestRunTUISetupReachesWizardAndQuitStopsBridge(t *testing.T) {
 	err := runTUIWithRuntime(context.Background(), tuiOptions{
 		secureBoot: "on", tpm: "on", uefi: "on",
 	}, rt)
-	if err != nil {
-		t.Fatal(err)
+	if !errors.Is(err, errTUIStopped) {
+		t.Fatalf("wizard quit must exit nonzero for the live kiosk to restart, got %v", err)
 	}
 	if !got.UEFI || !got.Machine.SecureBoot || !got.Machine.TPM || got.Runner == nil {
 		t.Fatalf("wizard setup = %+v", got)

@@ -40,7 +40,7 @@ func (w *wizard) welcomeForm() *huh.Form {
 			fmt.Fprintf(&b, "- %s\n", notice)
 		}
 	}
-	b.WriteString("\nPress Enter to choose a keyboard layout; Esc quits at any point.")
+	b.WriteString("\nPress Enter to choose a keyboard layout. Ctrl+C quits the wizard.")
 	return huh.NewForm(
 		huh.NewGroup(huh.NewNote().Title("snosi installer").Description(b.String()).Next(true).NextLabel("Begin")),
 		huh.NewGroup(w.keyboardField()),
@@ -581,7 +581,7 @@ func (w *wizard) confirmForm() *huh.Form {
 func validateTypedDisk(disk string) func(string) error {
 	return func(s string) error {
 		if s != disk {
-			return fmt.Errorf("type %s exactly to confirm (esc aborts)", disk)
+			return fmt.Errorf("type %s exactly to confirm (Ctrl+C quits)", disk)
 		}
 		return nil
 	}

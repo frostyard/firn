@@ -333,10 +333,16 @@ func TestInspectingModel(t *testing.T) {
 	if _, cmd := m.Update(keyEnter); cmd != nil {
 		t.Fatalf("Enter while inspecting returned a command")
 	}
-	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC}); cmd == nil {
-		t.Fatal("Ctrl-C while inspecting did not interrupt")
-	} else if _, ok := cmd().(tea.InterruptMsg); !ok {
-		t.Fatalf("Ctrl-C produced %T, want tea.InterruptMsg", cmd())
+	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd != nil || m.aborted {
+		t.Fatal("Esc while inspecting quit the wizard")
+	}
+	stopped := *m
+	_, stopCmd := stopped.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if !stopped.aborted || stopCmd == nil {
+		t.Fatal("Ctrl+C while inspecting did not request a stop")
+	}
+	if msg := stopCmd(); msg != (tea.QuitMsg{}) {
+		t.Fatalf("Ctrl+C produced %T, want tea.QuitMsg", msg)
 	}
 	msg := previewDoneMsg{m.inspect()}
 	_, cmd := m.Update(msg)

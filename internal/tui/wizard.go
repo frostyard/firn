@@ -338,7 +338,7 @@ func cleanupSecretFiles(dir string) error {
 	return errors.Join(errs...)
 }
 
-// page runs one huh form, translating a user abort (esc / ctrl-c) into
+// page runs one huh form, translating a user abort (Ctrl+C) into
 // quit=true and a context cancellation into its error.
 func (w *wizard) page(ctx context.Context, f *huh.Form) (bool, error) {
 	return w.runForm(ctx, f, nil)
@@ -351,9 +351,10 @@ func (w *wizard) runForm(ctx context.Context, f *huh.Form, review *releaseReview
 	// invisible on every console and fully present in the journal
 	// (root-caused on the incus VGA demo, 2026-08-12: /dev/vcs1 blank,
 	// journal full of frames). Render to the TTY explicitly.
+	// Leave Esc to the fields (for example, a select's clear-filter key).
 	f.WithTheme(w.theme)
 	f.SubmitCmd = tea.Quit
-	f.CancelCmd = tea.Interrupt
+	f.CancelCmd = tea.Quit // StateAborted distinguishes a stop from submission.
 	m := &wizardPageModel{form: f, backward: &w.backward, review: review}
 	var result tea.Model
 	if w.runPage != nil {
