@@ -26,19 +26,21 @@ Choose btrfs, xfs or ext4 for the root filesystem. btrfs starts selected; its op
 
 See [disks and encryption](disks-and-encryption.md) for layouts and refusal rules.
 
-## Set security
+## Configure the system
 
-Choose encryption explicitly. The initial selection is `none`. Passphrase modes ask for the passphrase twice. TPM2 modes are unavailable when no TPM is detected.
-
-When Secure Boot is active, choose MOK enrollment or skip. Enrollment starts selected and asks for a one-time MokManager password twice. Skip stages no shim chain and no enrollment request. It is for operators who manage the boot trust themselves, not a way to make an untrusted boot chain work. Read [Secure Boot](secure-boot.md) before choosing.
-
-## Configure the system and account
-
-Enter a hostname. Locale, timezone and keyboard are optional; leaving them empty keeps the image default. The keyboard field uses `LAYOUT[:VARIANT[:MODEL]]`, such as `us` or `de:nodeadkeys`.
+Enter a hostname. Leave locale or time zone empty to keep the image default. Choose the keyboard layout for the account password and sign-in. On a local Linux console, choose English (US), English (UK), German, German (no dead keys), or French. If the installer cannot switch a local console, it explains the English (US) fallback. On serial or SSH, enter the layout you want for sign-in and activate it on your own computer before typing the account password; the installer cannot switch your terminal for you. Changing the choice clears any passwords you already entered.
 
 You can paste root SSH public keys. Each non-empty line must be an OpenSSH public-key record; do not paste a private key or `authorized_keys` options.
 
-User creation starts enabled. Enter the username, optional full name, password and confirmation, then select supplementary groups. The catalog can preselect groups; without catalog defaults, `sudo` is selected. Groups absent from the installed image are skipped and reported. Additional groups accept commas or spaces. User SSH public keys are optional.
+## Set security
+
+Choose encryption explicitly. The initial selection is `none`. Passphrase modes ask for the passphrase twice. The startup prompt reads physical keys as English (US), even if you chose another sign-in layout. The local installer console uses English (US) for this field. On serial or SSH, activate English (US) yourself for the disk passphrase, or choose characters you know how to type on that layout at startup. TPM2 modes are unavailable when no TPM is detected.
+
+When Secure Boot is active, choose MOK enrollment or skip. Enrollment starts selected and asks for a one-time MokManager password twice. MokManager also reads physical keys as English (US); use the same guidance as for the disk passphrase. Skip stages no shim chain and no enrollment request. It is for operators who manage the boot trust themselves, not a way to make an untrusted boot chain work. Read [Secure Boot](secure-boot.md) before choosing.
+
+## Configure the account
+
+User creation starts enabled. The Account step shows the keyboard layout to use for the account password and sign-in. On a local console, use characters you can type directly rather than dead-key sequences: Linux console composition can differ from graphical sign-in (for example, German dead acute followed by `c`). Enter the username, optional full name, password and confirmation, then select supplementary groups. The catalog can preselect groups; without catalog defaults, `sudo` is selected. Groups absent from the installed image are skipped and reported. Additional groups accept commas or spaces. User SSH public keys are optional.
 
 Without a created user, arrange a supported way to log in, such as the configured root SSH key. Do not assume that omitting a user creates an account automatically.
 

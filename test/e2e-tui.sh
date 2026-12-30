@@ -238,15 +238,15 @@ choose_disk 'nvme0n1' '/dev/nvme0n1'
 expect_screen 'Root filesystem'
 choose 'btrfs'
 accept_field 'Create btrfs subvolumes' # initially Yes
-expect_screen 'Disk encryption'        # SB inactive in this VM: no MOK group
-choose 'none'
 # System form: Hostname, Locale, Timezone, Keyboard, Root SSH key — one
 # form; named gates pin its declaration order.
 type_input 'Hostname' 'frn-tui-e2e'
 accept_field 'Locale'                  # empty: keep image default
 accept_field 'Timezone'                # empty: keep image default
-accept_field 'Keyboard layout'         # empty: keep image default
+accept_field 'Keyboard layout'         # tmux is a PTY: keep the English (US) default
 type_textarea 'Root SSH authorized key' "$root_pubkey"
+expect_screen 'Disk encryption'        # SB inactive in this VM: no MOK group
+choose 'none'
 # User form: create? (default Yes) → username, full name, password x2,
 # groups multi-select (sudo preselected), extra groups, user SSH key.
 accept_field 'Create a user account'  # initially Yes
@@ -449,8 +449,15 @@ grep -q 'family = "bootc"' "$work/recipe-out.toml" \
   || { echo "e2e-tui: FAIL — generated recipe is not bootc" >&2; exit 1; }
 grep -q 'version = 2' "$work/recipe-out.toml" \
   || { echo "e2e-tui: FAIL — generated recipe is not v2" >&2; exit 1; }
-if grep -Eq '^[[:space:]]*(locale|timezone|keyboard)[[:space:]]*=' "$work/recipe-out.toml"; then
-  echo "e2e-tui: FAIL — skipped system fields must preserve image defaults" >&2
+if grep -Eq '^[[:space:]]*(locale|timezone)[[:space:]]*=' "$work/recipe-out.toml"; then
+  echo "e2e-tui: FAIL — skipped locale and timezone must preserve image defaults" >&2
+  cat "$work/recipe-out.toml" >&2
+  exit 1
+fi
+# tmux is a PTY: the terminal controls key entry. This run leaves the
+# keyboard choice unchanged, so the recipe must explicitly request US.
+if ! grep -Eq '^[[:space:]]*keyboard[[:space:]]*=[[:space:]]*"us"[[:space:]]*$' "$work/recipe-out.toml"; then
+  echo "e2e-tui: FAIL — the tmux session must write keyboard = us" >&2
   cat "$work/recipe-out.toml" >&2
   exit 1
 fi

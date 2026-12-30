@@ -203,6 +203,8 @@ func TestNextAfterRefusalOnlyAnnouncesPage(t *testing.T) {
 	tt.Type("frost01") // the focus is already there
 	wantAnnouncements(t, tt)
 	tt.Key(ui.Alt, ui.KeyRight)
+	wantAnnouncements(t, tt, fmt.Sprintf("Step %d of 7: %s", pageSecurity, pageMeta[pageSecurity].title))
+	tt.Key(ui.Alt, ui.KeyRight)
 	wantAnnouncements(t, tt, fmt.Sprintf("Step %d of 7: %s", pageAccount, pageMeta[pageAccount].title))
 	if got := focusedName(tt); got != "Full name" {
 		t.Errorf("focus on %q, want the page's own first field", got)
@@ -376,7 +378,7 @@ func TestInstallAfterFailedRescanSaysWhy(t *testing.T) {
 		ready(t, a)
 		a.changed()
 		tt.Key(ui.Alt, ui.KeyRight)
-		wantAnnouncements(t, tt, "Step 3 of 7: Protect your data")
+		wantAnnouncements(t, tt, "Step 3 of 7: Name and region")
 		if a.c.disk != chosen {
 			t.Errorf("disk %q, want the choice kept: %q", a.c.disk, chosen)
 		}

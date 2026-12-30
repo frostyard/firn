@@ -423,9 +423,9 @@ pipeline in-process.
   (catalog entry; opt-in advanced `target_ref` and bootloader, GRUB 2
   offered only with Secure Boot inactive) → Storage (disk cards with
   availability and refusal reasons from `disk.PlanRelease`, filesystem, btrfs
-  subvolumes) → Security (encryption modes, TPM modes disabled without a
-  TPM; MOK enroll/skip only under Secure Boot) → Region (hostname, locale,
-  timezone searchable by city name, keyboard, root SSH keys) → Account (user, groups from
+  subvolumes) → Region (hostname, locale, timezone searchable by city name,
+  keyboard, root SSH keys) → Security (encryption modes, TPM modes disabled
+  without a TPM; MOK enroll/skip only under Secure Boot) → Account (user, groups from
   `catalog.Groups` preselected by the entry's `default_groups`, user SSH
   keys) → Apps (core Flatpaks preview, extra Flatpak IDs) → Review →
   Install. Initial selections match the TUI except for encryption: the GUI
@@ -437,10 +437,17 @@ pipeline in-process.
   Both wizards describe the US startup layout at the disk passphrase field,
   without consulting the passphrase or the installed layout
   ([ADR-0028](../adr/0028-explain-startup-keyboard-layout-at-passphrase-entry.md)).
-  Optional fields are prefilled
-  from the session (`$LC_ALL`/`$LANG`, `/etc/localtime`,
-  `/etc/default/keyboard`) and the hostname from the image name, only when
-  the schema accepts the value.
+  The GUI prefills locale and time zone from the session (`$LC_ALL`/`$LANG`,
+  `/etc/localtime`) and hostname from the image name. The live kiosk starts on
+  English (US). It checks that the XKB map compiles and can type the characters
+  the wizard requires, then restarts Cage for Account with answers passed in
+  memory. The TUI changes the keymap on a local VT only. On a managed live seat,
+  the wizard records the applied account layout or explains its US fallback.
+  Serial, SSH and separate live desktops keep control of their own keyboard;
+  the wizard records the chosen sign-in layout and explains that the user must
+  activate it on the client for account entry.
+  Going back to Security uses US without clearing passwords; committing a
+  different layout clears them and explains why.
 - **Network on Welcome.** In kiosk mode, if every catalog entry is under
   `ghcr.io/frostyard/` and uses the built-in signing-key path, the GUI probes
   the shared registry before scanning disks. A failed transport

@@ -94,6 +94,12 @@ func (a *app) announceChanges(c *ui.Context) {
 		}
 	})
 
+	watchChange(a.live(a.keyboardNotice), func(text, _ string) {
+		if text != "" {
+			c.Announce(text)
+		}
+	})
+
 	a.announceRecovery(c)
 	a.announceInstall(c)
 }

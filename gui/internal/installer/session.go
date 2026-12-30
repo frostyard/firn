@@ -185,6 +185,9 @@ func readKeyboards(path string) ([]string, map[string]string) {
 		desc = strings.TrimSpace(desc)
 		switch section {
 		case "layout":
+			if code == "custom" {
+				continue // placeholder, not a keymap shipped by xkeyboard-config
+			}
 			names[code] = desc
 			out = append(out, code)
 		case "variant":
@@ -193,7 +196,11 @@ func readKeyboards(path string) ([]string, map[string]string) {
 			if !ok {
 				continue
 			}
-			key := strings.TrimSpace(layout) + ":" + code
+			layout = strings.TrimSpace(layout)
+			if layout == "custom" {
+				continue
+			}
+			key := layout + ":" + code
 			names[key] = strings.TrimSpace(name)
 			out = append(out, key)
 		}

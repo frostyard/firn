@@ -64,7 +64,7 @@ func TestGroupChoicesOfferOverrideGroups(t *testing.T) {
 	e.DefaultGroups = []string{"sudo", "wheel"}
 	var names []string
 	for _, g := range groupChoices(e) {
-		if g.on {
+		if g.On {
 			names = append(names, g.Name)
 		}
 	}

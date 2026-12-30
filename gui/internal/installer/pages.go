@@ -158,7 +158,7 @@ func (a *app) welcomeNetwork() {
 			if a.screenReaderBoot {
 				frostui.Body("The text console does not speak. Use Ethernet if you need speech, or ask for help connecting to Wi-Fi.")
 			}
-			frostui.Body("Press Ctrl+Alt+F2 and log in as root. Run nmtui and choose Activate a connection. Choose your Wi-Fi network and enter its password if needed.")
+			frostui.Body("Press Ctrl+Alt+F2 and log in as root. Run nmtui and choose Activate a connection. Choose your Wi-Fi network. The Wi-Fi console uses the English (US) keyboard layout. Enter the network password if needed.")
 			frostui.Body("Quit nmtui and run chvt 1 to return here. Choose Check again to retry now.")
 		})
 	default:
@@ -464,7 +464,7 @@ func (a *app) securityPage() {
 		if m.env.TPM {
 			hint = "TPM 2.0 detected. Encryption is on by default. Choose No encryption to turn it off."
 		}
-		cardHeader(iconLock, "Disk encryption", hint)
+		cardHeader(iconLock, "Disk encryption", hint+" This step uses English (US), just like the disk unlock prompt at startup.")
 		noTPM := "Needs a TPM 2.0 chip, and none was found."
 		enc := a.text(&a.c.encryption)
 		ui.RadioGroup(func() {
@@ -490,7 +490,7 @@ func (a *app) securityPage() {
 		ui.Show(func() bool { return needsPassphrase(enc.Get()) }, func() {
 			frostui.RowDivider().Style(s.Margin(4, 0))
 			a.secretPair("Encryption passphrase", &a.c.passphrase, &a.c.passphraseConfirm,
-				fieldPassphrase, fieldPassphraseConfirm, "You will type this at every boot (or when the TPM cannot unlock). It cannot be recovered if lost.")
+				fieldPassphrase, fieldPassphraseConfirm, "A lost passphrase cannot be recovered.")
 		})
 	})
 
@@ -513,7 +513,7 @@ func (a *app) securityPage() {
 		ui.Show(func() bool { return mok.Get() == "enroll" }, func() {
 			frostui.RowDivider().Style(s.Margin(4, 0))
 			a.secretPair("One-time MOK password", &a.c.mokPassword, &a.c.mokConfirm,
-				fieldMokPassword, fieldMokConfirm, "Use printable ASCII only. You type it once in MokManager at the next boot, with a US keyboard layout.")
+				fieldMokPassword, fieldMokConfirm, "Use printable ASCII only. Type it with the English (US) layout here and in MokManager at the next boot.")
 		})
 	})
 }
@@ -539,13 +539,26 @@ func (a *app) secretPair(label string, secret, confirm *string, field, confirmFi
 			input := ui.Field(label, func() {
 				ui.TextInput(first).Password(hidden).Label(label)
 			})
-			if field == fieldPassphrase {
-				input.Description("Use a passphrase you can type with the US keyboard layout used at startup.")
+			us := field == fieldPassphrase || field == fieldMokPassword
+			if us {
+				if a.kb.external {
+					input.Description("The startup prompt reads physical keys as English (US). Switch your computer to English (US) for this password, or use characters you know how to type on that layout.")
+				} else {
+					input.Description("Type with the English (US) layout. Use the same keys at startup.")
+				}
 			}
 			a.field(field, input)
 			a.field(confirmField, ui.Field("Confirm", func() {
 				ui.TextInput(second).Password(hidden).Label("Confirm " + strings.ToLower(label)).OnFocusLeave(announceOnLeave)
-			}).Description(matchHint))
+			}).Description(func() string {
+				if us {
+					if a.kb.external {
+						return strings.TrimSpace("Confirm the same characters you can type on English (US) at startup. " + matchHint())
+					}
+					return strings.TrimSpace("Confirm with the English (US) layout. " + matchHint())
+				}
+				return matchHint()
+			}))
 		})
 	})
 	strengthMeter(first)
@@ -580,16 +593,18 @@ func (a *app) regionPage() {
 	})
 
 	frostui.Card().Children(func() {
-		cardHeader(iconGlobe, "Language and region", "Leave a field empty to keep the image's default.")
+		cardHeader(iconGlobe, "Language and region", "Leave language or time zone empty to keep the image's default.")
 		a.field("system.locale", ui.Field("Language and formats", func() {
 			ui.Autocomplete(a.text(&a.c.locale), a.lists.locales).Placeholder("Image default")
 		}).Description("A glibc locale such as en_US.UTF-8."))
 		a.field("system.timezone", ui.Field("Time zone", func() {
 			timeZoneInput(a.text(&a.c.timezone), a.lists.timezones).Placeholder("Image default")
 		}).Description(a.live(a.zoneDescription)))
-		a.field("system.keyboard", ui.Field("Keyboard layout", func() {
-			ui.Autocomplete(a.text(&a.c.keyboard), a.lists.keyboards).Placeholder("Image default")
-		}).Description(a.live(a.keyboardDescription)))
+		if a.kb.canChoose() || a.kb.demo {
+			a.field("system.keyboard", ui.Field("Keyboard layout", func() {
+				ui.Autocomplete(a.text(&a.c.keyboard), a.lists.keyboards).Placeholder("English (US)")
+			}).Description(a.live(a.keyboardDescription)))
+		}
 	})
 
 	frostui.Card().Children(func() {
@@ -621,11 +636,14 @@ func loadZone(dir, name string) (*time.Location, error) {
 }
 
 func (a *app) keyboardDescription() string {
-	kb := strings.TrimSpace(a.c.keyboard)
-	if name := a.lists.keyboardNames[kb]; name != "" {
-		return name + "."
+	name := a.lists.keyboardNames[strings.TrimSpace(a.c.keyboard)]
+	if name == "" {
+		name = "Enter an XKB layout, for example us or de:nodeadkeys"
 	}
-	return "An XKB layout, optionally with a variant: us, or de:nodeadkeys."
+	if a.kb.external {
+		return name + ". Choose the sign-in layout and make it active on this desktop before typing the account password. Firn cannot switch this desktop for you."
+	}
+	return name + ". Continue to save it for your account password and sign-in. Disk unlock and MokManager use English (US)."
 }
 
 // --- account ---
@@ -657,7 +675,7 @@ func (a *app) accountPage() {
 			})
 			frostui.RowDivider().Style(s.Margin(2, 0))
 			a.secretPair("Password", &a.c.password, &a.c.passwordConfirm, fieldPassword, fieldPasswordConfirm,
-				"Used to sign in and for administrator tasks with sudo.")
+				a.accountKeyboardHelp())
 		}, func() {
 			callout(frostui.Warning, "No user account", "Only root can sign in, and only over SSH with a key added on the Region step.")
 		})
@@ -669,7 +687,7 @@ func (a *app) accountPage() {
 			grid(2).Style(s.GapX(16), s.GapY(10)).Children(func() {
 				for i := range a.c.groups {
 					g := &a.c.groups[i]
-					on := bind(a, func() bool { return g.on }, func(v bool) { g.on = v })
+					on := bind(a, func() bool { return g.On }, func(v bool) { g.On = v })
 					ui.Row().Key(g.Name).Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 						ui.Checkbox(on, g.Name)
 						if g.Description != "" {

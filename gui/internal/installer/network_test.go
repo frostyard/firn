@@ -42,7 +42,7 @@ func TestWelcomeChecksNetworkBeforeDiskScan(t *testing.T) {
 	results <- fmt.Errorf("registry connection refused: %w", bootcimg.ErrNoNetwork)
 	waitForNetwork(t, a, q, networkOffline)
 	tt.Frame()
-	for _, text := range []string{"No network connection detected yet.", networkRequired + " The installer checks again automatically.", "Plug in an Ethernet cable, or connect to Wi-Fi:", "Check again"} {
+	for _, text := range []string{"No network connection detected yet.", networkRequired + " The installer checks again automatically.", "Plug in an Ethernet cable, or connect to Wi-Fi:", "The Wi-Fi console uses the English (US) keyboard layout. Enter the network password if needed.", "Check again"} {
 		if !tt.HasText(text) {
 			t.Errorf("offline Welcome does not show %q: %q", text, tt.Texts())
 		}

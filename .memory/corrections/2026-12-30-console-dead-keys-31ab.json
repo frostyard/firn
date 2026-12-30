@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Terminal keyboard selection",
+  "correction": "Supply the standard compose table along with UTF-8 ckbcomp output when using loadkeys to replace a live console map. The keycodes for dead keys alone cannot compose accents.",
+  "evidence": "Review of 31ab109e found loadkeys -c could clear the compose table. TestConsoleComposeWithKbd compiles French and German maps without opening a VT and verifies accent pairs in the result.",
+  "promoted_to": "internal/tui/keyboard_test.go"
+}

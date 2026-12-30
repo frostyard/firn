@@ -38,9 +38,23 @@ func TestAnnouncePageChanges(t *testing.T) {
 		wantAnnouncements(t, tt)
 	}
 	tt.Key(ui.Alt, ui.Key4)
-	wantAnnouncements(t, tt, "Step 3 of 7: Protect your data")
+	wantAnnouncements(t, tt, "Step 3 of 7: Name and region")
 	tt.Key(ui.Alt, ui.Key1)
 	wantAnnouncements(t, tt, "Welcome")
+}
+
+func TestAnnounceKeyboardNotice(t *testing.T) {
+	a, _ := newTestApp(t, Options{})
+	ready(t, a)
+	a.page = pageRegion
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.UseScreenReader()
+	wantAnnouncements(t, tt)
+	a.page, a.kb.notice = pageSecurity, keyboardMissingKeys+" "+keyboardCleared
+	a.changed()
+	wantAnnouncements(t, tt, "Step 4 of 7: Protect your data", a.kb.notice)
+	a.changed() // redraw with the same message
+	wantAnnouncements(t, tt)
 }
 
 func TestAnnounceDemoInstall(t *testing.T) {

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Terminal wizard recipe E2E",
+  "correction": "When the terminal wizard runs on a tmux PTY, expect explicit US keyboard in its recipe even when locale and timezone are omitted.",
+  "evidence": "Review of 31ab109e found the E2E harness rejected the keyboard field even though the updated wizard always writes it. The harness now checks for US and still requires absent locale and timezone fields.",
+  "promoted_to": "test/e2e-tui.sh"
+}
