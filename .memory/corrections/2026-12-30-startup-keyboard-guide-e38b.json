@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Graphical installer guide and keyboard shortcut help",
+  "correction": "When moving password entry between wizard pages, keep the page table, keyboard shortcut range and public recipe reference in sync. State the disk passphrase field's active layout separately from the US MokManager layout.",
+  "evidence": "Review of ffbe264 found a stale shared Security row, a missing Secure Boot row, Alt+1 through Alt+8 in help after Review moved to Alt+9, and an undocumented unlock_layout field in the site recipe reference.",
+  "promoted_to": "gui/internal/installer/app_test.go"
+}

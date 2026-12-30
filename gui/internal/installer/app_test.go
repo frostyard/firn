@@ -2,6 +2,7 @@ package installer
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -68,6 +69,11 @@ func TestKeyboardWalksTheWizard(t *testing.T) {
 	if a.reviewed == nil {
 		t.Fatal("the review page has no recipe")
 	}
+	tt.Key(ui.Alt, ui.Key2)
+	tt.Key(ui.Alt, ui.Key9)
+	if a.page != pageReview {
+		t.Fatalf("Alt+9: page %v, want review", a.page)
+	}
 }
 
 func TestHelpAndAppearanceShortcuts(t *testing.T) {
@@ -76,6 +82,9 @@ func TestHelpAndAppearanceShortcuts(t *testing.T) {
 	tt.Key(0, ui.KeyF1)
 	if !a.showHelp || !tt.HasText("Keyboard shortcuts") {
 		t.Fatal("F1 did not open the shortcut list")
+	}
+	if !tt.HasText(fmt.Sprintf("1…%d", pageReview+1)) {
+		t.Fatal("shortcut help does not include the Review page in the Alt+number range")
 	}
 	tt.Key(0, ui.KeyEscape)
 	if a.showHelp {
@@ -90,6 +99,38 @@ func TestHelpAndAppearanceShortcuts(t *testing.T) {
 	tt.Frame()
 	if a.themeMode != 2 || !a.t.Dark {
 		t.Fatalf("Ctrl+Shift+L did not switch to dark (mode %d)", a.themeMode)
+	}
+}
+
+func TestDocumentedStartupKeyboardAndShortcuts(t *testing.T) {
+	guide, err := os.ReadFile("../../../site/content/guides/graphical-installer.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mokRow, diskRow string
+	for line := range strings.Lines(string(guide)) {
+		switch {
+		case strings.HasPrefix(line, "| Secure Boot |"):
+			mokRow = line
+		case strings.HasPrefix(line, "| Security |"):
+			diskRow = line
+		}
+	}
+	if !strings.Contains(mokRow, "MokManager") || !strings.Contains(mokRow, "English (US)") {
+		t.Fatal("the Secure Boot row must describe English (US) for MokManager")
+	}
+	if !strings.Contains(diskRow, "layout shown") || strings.Contains(diskRow, "English (US)") {
+		t.Fatal("the Security row must direct people to the layout shown at the passphrase field")
+	}
+	if !strings.Contains(string(guide), fmt.Sprintf("| Alt+1 through Alt+%d |", pageReview+1)) {
+		t.Fatal("the shortcut table does not include Review in the Alt+number range")
+	}
+	ref, err := os.ReadFile("../../../site/content/reference/recipe.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(ref), "| `unlock_layout` |") {
+		t.Fatal("the recipe reference does not describe the startup keyboard field")
 	}
 }
 

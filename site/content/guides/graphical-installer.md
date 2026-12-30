@@ -40,7 +40,8 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 | System | The image; optional advanced update reference and bootloader. GRUB 2 is offered only with Secure Boot inactive. |
 | Storage | The disk's path, size, transport, labels, serial and WWN; refusal reasons; filesystem and optional btrfs subvolumes. |
 | Region | Hostname, locale, timezone and optional root SSH public keys. |
-| Security | Encryption is on by default if a TPM 2.0 is detected. Select **No encryption** to turn it off. Type the disk passphrase and MOK password using English (US). |
+| Secure Boot | When Secure Boot is on, choose whether to enroll the boot key. If enrolling, type the one-time MokManager password using English (US). |
+| Security | Encryption is on by default if a TPM 2.0 is detected. Select **No encryption** to turn it off. For a disk passphrase, use the layout shown at the passphrase field. |
 | Account | User, password, groups and optional user SSH public keys. |
 | Apps | The image's core Flatpaks preview and extra app IDs. |
 | Review | The exact TOML recipe, disk identity and validation issues. |
@@ -119,7 +120,7 @@ With `FIRN_SCREEN_READER` set, **Use the console installer** always asks first a
 | --- | --- |
 | Alt+Right / Alt+Left | Continue / go back; mouse forward/back also work. |
 | Ctrl+Enter | Continue, or open installation confirmation from Review. |
-| Alt+1 through Alt+8 | Jump to a reached step whose predecessors are complete. |
+| Alt+1 through Alt+9 | Jump to a reached step whose predecessors are complete. |
 | Tab / Shift+Tab | Next / previous control. |
 | Arrow keys | Choose between cards and options. |
 | Space | Select a card or toggle a switch or check box. |

@@ -22,10 +22,11 @@ Follow the [terminal walkthrough](../guides/terminal-wizard.md) or the [graphica
 
 1. The bootc image and optional advanced image settings.
 2. The target disk and root filesystem.
-3. Encryption and, when Secure Boot is active, MOK enrollment choices.
-4. Hostname, optional region settings and SSH public keys.
-5. A user account and supplementary groups, if wanted.
-6. The image's core Flatpaks and any extra app IDs.
+3. Hostname, optional region settings and SSH public keys.
+4. MOK enrollment choices when Secure Boot is active.
+5. Encryption. If you choose a disk passphrase, use the layout shown next to the field.
+6. A user account and supplementary groups, if wanted.
+7. The image's core Flatpaks and any extra app IDs.
 
 For Snow and Snowfield, the installer preselects the `kvm` group so the new user can run virtual machines with hardware acceleration. Clear `kvm` in the supplementary groups list to leave it out.
 

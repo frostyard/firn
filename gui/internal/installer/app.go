@@ -1502,7 +1502,7 @@ var shortcutList = []frostui.ShortcutEntry{
 	{Group: "Steps", Title: "Continue to the next step", Keys: []string{"Alt", "→"}},
 	{Group: "Steps", Title: "Continue, or install from the review", Keys: []string{"Ctrl", "Enter"}},
 	{Group: "Steps", Title: "Go back a step", Keys: []string{"Alt", "←"}},
-	{Group: "Steps", Title: "Jump to a step you have reached", Keys: []string{"Alt", "1…8"}},
+	{Group: "Steps", Title: "Jump to a step you have reached", Keys: []string{"Alt", fmt.Sprintf("1…%d", pageReview+1)}},
 	{Group: "On a page", Title: "Move to the next control (Shift+Tab: previous)", Keys: []string{"Tab"}},
 	{Group: "On a page", Title: "Choose among cards and options", Keys: []string{"↑", "↓"}},
 	{Group: "On a page", Title: "Select a card, toggle a switch or check box", Keys: []string{"Space"}},

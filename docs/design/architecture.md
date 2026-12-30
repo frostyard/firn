@@ -576,7 +576,7 @@ pipeline in-process.
   real step assembly) and runs unprivileged without touching a disk.
 - **Keyboard.** Every action has a shortcut, bound in `app.shortcuts`:
   Alt+←/→ (and mouse back/forward) move between steps, Ctrl+Enter
-  continues or opens the install confirmation, Alt+1…8 jumps to a reached
+  continues or opens the install confirmation, Alt+1…9 jumps to a reached
   step whose predecessors are complete, Ctrl+R/F5 rescans disks, F1 or
   Ctrl+/ lists the shortcuts, Ctrl+Shift+L switches appearance, Ctrl+Q
   quits (asking first mid-wizard, refused mid-install). In kiosk mode
