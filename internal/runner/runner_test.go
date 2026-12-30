@@ -1,9 +1,27 @@
 package runner
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
+
+func TestRunObservedPreservesOutputAndDiagnostics(t *testing.T) {
+	var stdout, stderr []string
+	out, err := New().RunObserved(t.Context(), func(isStderr bool, line string) {
+		if isStderr {
+			stderr = append(stderr, line)
+		} else {
+			stdout = append(stdout, line)
+		}
+	}, "sh", "-c", `printf '%4100s\nfirst\r\nsecond\n' ignored; printf 'diagnostic\n' >&2; exit 7`)
+	if err == nil || !strings.Contains(err.Error(), "stderr: diagnostic") || !strings.HasSuffix(string(out), "first\r\nsecond\n") {
+		t.Fatalf("observing changed command results: %q, %v", out, err)
+	}
+	if !slices.Equal(stdout, []string{"first", "second"}) || !slices.Equal(stderr, []string{"diagnostic"}) {
+		t.Fatalf("observed stdout %q, stderr %q", stdout, stderr)
+	}
+}
 
 func TestRunInputFeedsChildStdin(t *testing.T) {
 	// Installers use stdin for chpasswd and cryptsetup, not argv (recipe

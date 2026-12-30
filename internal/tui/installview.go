@@ -112,6 +112,8 @@ type installModel struct {
 	currentIndex int
 	currentName  string
 	stepFraction float64
+	stepStarted  time.Duration
+	activity     progress.StepActivity
 	started      time.Time
 	elapsed      time.Duration
 	tail         []tailLine
@@ -226,6 +228,13 @@ func (m installModel) handleEvent(e progress.Event) (tea.Model, tea.Cmd) {
 			m.mokStageRan = true
 		}
 		m.stepFraction = 0
+		m.stepStarted = time.Since(m.started).Truncate(time.Second)
+		m.activity = progress.StepActivity{}
+
+	case progress.StepActivity:
+		if e.Index == m.currentIndex {
+			m.activity = e
+		}
 
 	case progress.StepProgress:
 		if e.Index == m.currentIndex {
@@ -326,15 +335,28 @@ func (m installModel) runningView() string {
 	b.WriteString(titleStyle.Render("Installation in progress"))
 	b.WriteString("\n\n")
 
-	f := m.overallFraction()
-	fmt.Fprintf(&b, "%s %3.0f%%\n", m.bar.ViewAs(f), f*100)
-
-	if m.currentIndex >= 0 {
-		line := fmt.Sprintf("step %d/%d: %s (%s elapsed)", m.currentIndex+1, len(m.steps), m.currentName, m.elapsed)
-		b.WriteString(ansi.Wrap(line, textWidth, "/:.-"))
+	if m.activity.Message != "" && !m.canceling {
+		fmt.Fprintf(&b, "step %d/%d: %s\n", m.currentIndex+1, len(m.steps), progress.ActivityTitle(m.currentName))
+		b.WriteString(ansi.Wrap(m.activity.Message, textWidth, "/:.-"))
 		b.WriteString("\n")
+		elapsed := max(0, m.elapsed-m.stepStarted)
+		wait := fmt.Sprintf("%s %s elapsed in this step.", progress.LongStepWait, elapsed)
+		b.WriteString(ansi.Wrap(wait, textWidth, ""))
+		b.WriteString("\n")
+		if m.activity.Total > 0 {
+			fmt.Fprintf(&b, "App downloads tried: %d of %d\n", m.activity.Completed, m.activity.Total)
+			b.WriteString(m.bar.ViewAs(float64(m.activity.Completed) / float64(m.activity.Total)))
+			b.WriteString("\n")
+		}
 	} else {
-		b.WriteString(dimStyle.Render("waiting for pipeline…"))
+		f := m.overallFraction()
+		fmt.Fprintf(&b, "%s %3.0f%%\n", m.bar.ViewAs(f), f*100)
+		if m.currentIndex >= 0 {
+			line := fmt.Sprintf("step %d/%d: %s (%s elapsed)", m.currentIndex+1, len(m.steps), m.currentName, m.elapsed)
+			b.WriteString(ansi.Wrap(line, textWidth, "/:.-"))
+		} else {
+			b.WriteString(dimStyle.Render("waiting for pipeline…"))
+		}
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")

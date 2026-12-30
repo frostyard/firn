@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/progress"
@@ -36,6 +37,41 @@ func TestSnapshots(t *testing.T) {
 
 // TestSnapshotsHighContrast checks that the desktop's high contrast reaches
 // the render: the same page differs from the normal one in both appearances.
+func TestSnapshotsLongStepActivity(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		a, _ := newTestApp(t, Options{Kiosk: true})
+		ready(t, a)
+		completeAnswers(a)
+		a.page, a.inst.phase = pageInstall, phaseRunning
+		a.inst.apply(progress.Start{Steps: []progress.Step{
+			{Name: "partition", Weight: 20}, {Name: "bootc-install", Weight: 55}, {Name: "flatpaks", Weight: 15},
+		}})
+		a.inst.apply(progress.StepStart{Index: 1, Name: "bootc-install"})
+		a.inst.stepStarted = time.Now().Add(-2 * time.Minute)
+		const image = "Getting the system image. Parts started: 2."
+		a.inst.apply(progress.StepActivity{Index: 1, Message: image})
+		dir := os.Getenv("FIRN_GUI_SNAPSHOTS")
+		tt := snapshotSized(t, a, dir, "09f-image-activity-800x600", dark, 800, 600, nil)
+		t.Cleanup(tt.Close)
+		insideWindow(t, tt, image)
+		if tt.HasText("22%") || tt.HasText("Overall progress") {
+			t.Fatal("the image activity must not show a whole-install percentage")
+		}
+
+		a.inst.apply(progress.StepStart{Index: 2, Name: "flatpaks"})
+		const appText = "Getting org.kde.okular (app 3 of 22)."
+		a.inst.apply(progress.StepActivity{Index: 2, Message: appText, Completed: 2, Total: 22})
+		a.inst.apply(progress.StepActivity{Index: 1, Message: image}) // stale
+		tt = snapshotSized(t, a, dir, "09g-app-activity-800x600", dark, 800, 600, nil)
+		t.Cleanup(tt.Close)
+		insideWindow(t, tt, appText)
+		insideWindow(t, tt, "App downloads tried: 2 of 22")
+		if tt.HasText("83%") || tt.HasText(image) {
+			t.Fatal("the app activity must not show a whole-install percentage or stale image activity")
+		}
+	}
+}
+
 func TestSnapshotsHighContrast(t *testing.T) {
 	defer func() { snapshotHighContrast = false }()
 	for _, dark := range []bool{false, true} {

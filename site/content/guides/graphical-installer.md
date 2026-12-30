@@ -100,7 +100,7 @@ If a page cannot continue, a screen reader says why each time you try. If a fiel
 
 If **Show passwords** is on when a page cannot continue, the installer hides the passwords again before it moves the focus.
 
-When a screen reader is active, the wizard announces page changes, install steps and milestones, and how the installation ended, with what the new system may ask for at its first start, such as MOK enrollment. The disk confirmation dialog announces when the exact path you typed makes **Erase and install** available.
+When a screen reader is active, the wizard announces page changes, install steps and milestones, and how the installation ended, with what the new system may ask for at its first start, such as MOK enrollment. It says once at each long step that it can take several minutes; it does not speak every activity or clock update. The disk confirmation dialog announces when the exact path you typed makes **Erase and install** available.
 
 A screen reader does not read the [recovery key](#confirm-and-finish) aloud by itself, because others may be listening. When the dialog opens, the installer announces that installation is paused and explains why to save the key. The dialog tells you how to hear it:
 
@@ -181,5 +181,7 @@ With **Automatic unlock with the TPM**, the install pauses before formatting the
 In **Check my copy**, the installer hides the key and QR and asks for two groups by number. Type those groups from your saved copy. If the copy is one line, count eight letters per group from the start. Use **Back to key** if you need to see or hear the key again. After a successful check, the installer clears the key and resumes. There is no clipboard or print option. At the disk unlock prompt, [type the full key in lowercase, without spaces or hyphens](disks-and-encryption.md#enter-the-key-at-boot).
 
 ![Demo recovery-key screen with four numbered groups and USB, QR and check options](../assets/09c-recovery-key-800x600-light.png)
+
+Getting the system image, writing it to disk and installing apps can take several minutes. During these steps the installer shows what it is doing and how long the step has been running, rather than guessing a percentage. When apps need to be downloaded, it shows the current app ID, its place in the list, and how many downloads it has tried.
 
 After completion, read warnings and the summary. When shown, the headless command refers to a private session below `/run/firn`, retained until reboot. If a disk check fails (`disk_choice_changed`), including during root retagging, the installer offers **Choose disk again** instead of this command. If a confirmed release fails or the plan changes (`disk_release_blocked`), **Try again** rescans disks and requires a new review and typed confirmation. See [troubleshooting](../reference/troubleshooting.md) for failures and diagnostics.

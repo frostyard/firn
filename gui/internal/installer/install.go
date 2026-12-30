@@ -35,6 +35,8 @@ type installState struct {
 	stepFraction float64
 	stepBytes    int64
 	stepTotal    int64
+	stepStarted  time.Time
+	activity     progress.StepActivity
 	log          []logLine
 	summary      []progress.SummaryItem
 	// recoveryKey holds the pending key until the user checks a copy or
@@ -73,6 +75,12 @@ func (s *installState) apply(e progress.Event) {
 		s.current = ev.Index
 		s.diskTouched = s.diskTouched || !strings.HasPrefix(ev.Name, "preflight-")
 		s.stepFraction, s.stepBytes, s.stepTotal = 0, 0, 0
+		s.stepStarted = time.Now()
+		s.activity = progress.StepActivity{}
+	case progress.StepActivity:
+		if ev.Index == s.current {
+			s.activity = ev
+		}
 	case progress.StepProgress:
 		if ev.Index == s.current {
 			s.stepBytes, s.stepTotal = ev.Bytes, ev.TotalBytes
@@ -169,11 +177,9 @@ var stepTitles = map[string]string{
 	"luks-format":     "Encrypting the disk",
 	"format-root":     "Creating the root filesystem",
 	"mount-target":    "Mounting the new system",
-	"bootc-install":   "Installing the system image",
 	"tpm-enroll":      "Binding the key to the TPM",
 	"esp-stage":       "Staging the Secure Boot chain",
 	"retag-root":      "Preparing the root partition",
-	"flatpaks":        "Installing apps",
 	"sysconfig":       "Applying your settings",
 	"finalize":        "Finishing up",
 	"mok-stage":       "Preparing key enrollment",
@@ -183,7 +189,7 @@ func stepTitle(name string) string {
 	if t, ok := stepTitles[name]; ok {
 		return t
 	}
-	return name
+	return progress.ActivityTitle(name)
 }
 
 // stoppedByUser reports whether a failed install ended because the user asked

@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/frostyard/firn/internal/progress"
 )
 
 // watchChange takes the value at mount as the baseline, not news to announce.
@@ -157,6 +159,7 @@ func (a *app) announceInstall(c *ui.Context) {
 	type runningStatus struct {
 		step, quarters int
 		stopping       bool
+		waiting        bool
 	}
 	highest := 0
 	watchChange(func() runningStatus {
@@ -167,6 +170,7 @@ func (a *app) announceInstall(c *ui.Context) {
 		}
 		return runningStatus{
 			step: a.inst.current, quarters: min(3, int(a.inst.overall()*4)), stopping: a.inst.canceling,
+			waiting: !a.inst.canceling && a.inst.activity.Message != "",
 		}
 	}, func(now, prev runningStatus) {
 		if !a.installing() {
@@ -188,6 +192,11 @@ func (a *app) announceInstall(c *ui.Context) {
 		for highest < now.quarters {
 			highest++
 			c.Announce(fmt.Sprintf("%d percent", highest*25))
+		}
+		// Say why a long step can be quiet once, not as its clock,
+		// current app or download count changes.
+		if now.waiting && (!prev.waiting || now.step != prev.step) {
+			c.Announce(progress.LongStepWait)
 		}
 		if now.stopping && !prev.stopping {
 			c.Announce("Stopping…")

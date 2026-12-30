@@ -73,6 +73,10 @@ type Opts struct {
 	// Apps is the recipe's explicit list of flatpak app IDs to
 	// provision, e.g. "org.mozilla.firefox".
 	Apps []string
+	// Activity reports the current work. completed and total count app
+	// download attempts (not successful installs); zero total means no
+	// meaningful count yet, e.g. checking or copying the medium's apps.
+	Activity func(message string, completed, total int)
 }
 
 // flathubRepo is the remote added to the target installation so
@@ -116,6 +120,13 @@ func Provision(ctx context.Context, r *runner.Runner, o Opts) (unreachable []str
 		return nil, nil
 	}
 
+	activity := func(message string, completed, total int) {
+		if o.Activity != nil && ctx.Err() == nil {
+			o.Activity(message, completed, total)
+		}
+	}
+	activity("Checking which apps are on the installation media.", 0, 0)
+
 	wantedSet := make(map[string]bool, len(o.Apps))
 	for _, app := range o.Apps {
 		wantedSet[app] = true
@@ -152,6 +163,9 @@ func Provision(ctx context.Context, r *runner.Runner, o Opts) (unreachable []str
 	//    them up. Fisherman treated a failed promotion as a warning;
 	//    here the miss surfaces through the download step below and,
 	//    if that also fails, in unreachable.
+	if len(userOnly) > 0 {
+		activity("Preparing apps from the installation media.", 0, 0)
+	}
 	for _, ref := range userOnly {
 		_, _ = r.Run(ctx, "flatpak", "install", "--system", "-y", "--noninteractive", ref)
 	}
@@ -162,6 +176,7 @@ func Provision(ctx context.Context, r *runner.Runner, o Opts) (unreachable []str
 	//    did. A medium with no flatpak data simply skips the copy —
 	//    everything wanted then goes through the download step.
 	if dirSize(ctx, r, hostFlatpakDir) > 0 {
+		activity("Copying apps from the installation media.", 0, 0)
 		if tarErr := copyFlatpakTree(ctx, r, hostFlatpakDir, dst); tarErr != nil {
 			// Structural: these flatpaks ARE present on the medium;
 			// failing to carry them over is a broken install, not an
@@ -185,6 +200,7 @@ func Provision(ctx context.Context, r *runner.Runner, o Opts) (unreachable []str
 		}
 	}
 	if len(needDownload) > 0 {
+		activity("Connecting to Flathub to get the remaining apps.", 0, len(needDownload))
 		// A bare target installation (nothing tar-copied, or a medium
 		// with no flatpak data) has NO remotes, so downloads would all
 		// fail as "unreachable" for the wrong reason. Add flathub
@@ -194,19 +210,63 @@ func Provision(ctx context.Context, r *runner.Runner, o Opts) (unreachable []str
 		_, _ = r.Run(ctx, "env", "FLATPAK_SYSTEM_DIR="+dst,
 			"flatpak", "remote-add", "--system", "--if-not-exists", "flathub", flathubRepo)
 	}
-	for _, app := range needDownload {
+	for i, app := range needDownload {
+		ordinal := fmt.Sprintf(" (app %d of %d)", i+1, len(needDownload))
+		display := app
+		if len(app) > 255 || !appIDRE.MatchString(app) {
+			display = "the requested app"
+		}
+		activity("Getting "+display+ordinal+".", i, len(needDownload))
 		// FLATPAK_SYSTEM_DIR points flatpak's system installation at
-		// the mounted target, so the download lands in the target's
-		// repo. env(1) carries the variable because the runner seam has
-		// no environment injection.
-		if _, dlErr := r.Run(ctx, "env", "FLATPAK_SYSTEM_DIR="+dst,
-			"flatpak", "install", "--system", "-y", "--noninteractive", app); dlErr != nil {
+		// the mounted target, so the download lands in the target's repo.
+		args := []string{"FLATPAK_SYSTEM_DIR=" + dst, "flatpak", "install", "--system", "-y", "--noninteractive", app}
+		var dlErr error
+		if o.Activity == nil {
+			_, dlErr = r.Run(ctx, "env", args...)
+		} else {
+			_, dlErr = r.RunObserved(runner.WithCLocale(ctx), func(stderr bool, line string) {
+				if !stderr {
+					if action := downloadActivity(line, app); action != "" {
+						activity(action+display+ordinal+".", i, len(needDownload))
+					}
+				}
+			}, "env", args...)
+		}
+		if dlErr != nil {
 			// ADR-0006: with no network the install still succeeds;
 			// the app is REPORTED for the summary, never fatal.
 			unreachable = append(unreachable, app)
 		}
 	}
+	if len(needDownload) > 0 {
+		activity("Finished working through the app downloads.", len(needDownload), len(needDownload))
+	}
 	return unreachable, nil
+}
+
+// Flatpak 1.16.6's --noninteractive path uses flatpak-quiet-transaction:
+// it prints operation starts, not the CLI transaction's percentage. Never
+// pass raw output through: describe only recognized refs, without echoing
+// anything from the command.
+func downloadActivity(line, app string) string {
+	ref, ok := strings.CutPrefix(line, "Installing ")
+	if !ok {
+		ref, ok = strings.CutPrefix(line, "Updating ")
+	}
+	if !ok || strings.ContainsAny(ref, " \t\r\n") {
+		return ""
+	}
+	parts := strings.Split(ref, "/")
+	if len(parts) != 4 || parts[1] == "" || parts[2] == "" || parts[3] == "" {
+		return ""
+	}
+	if parts[0] == "runtime" {
+		return "Installing files needed by "
+	}
+	if parts[0] == "app" && parts[1] == app {
+		return "Installing "
+	}
+	return ""
 }
 
 // targetFlatpakDir resolves the writable flatpak installation inside

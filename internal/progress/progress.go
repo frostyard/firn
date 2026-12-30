@@ -52,6 +52,31 @@ type StepProgress struct {
 	TotalBytes int64   `json:"total_bytes"`
 }
 
+// StepActivity describes current work without claiming a fraction of the
+// whole step. Total > 0 describes Completed attempts out of Total app
+// downloads; an unsuccessful attempt still counts as processed.
+type StepActivity struct {
+	Index     int    `json:"index"`
+	Message   string `json:"message"`
+	Completed int    `json:"completed,omitempty"`
+	Total     int    `json:"total,omitempty"`
+}
+
+// LongStepWait is shown with current activity, not an estimate or a timeout.
+const LongStepWait = "This can take several minutes."
+
+// ActivityTitle is shared by the interactive progress panels for the steps
+// that report activity instead of a fraction of the whole step.
+func ActivityTitle(step string) string {
+	switch step {
+	case "bootc-install":
+		return "Installing the system image"
+	case "flatpaks":
+		return "Installing apps"
+	}
+	return step
+}
+
 // Info is human-readable narration with no machine meaning.
 type Info struct {
 	Message string `json:"message"`
@@ -95,6 +120,7 @@ type Error struct {
 func (Start) Kind() string        { return "start" }
 func (StepStart) Kind() string    { return "step_start" }
 func (StepProgress) Kind() string { return "step_progress" }
+func (StepActivity) Kind() string { return "step_activity" }
 func (Info) Kind() string         { return "info" }
 func (Warning) Kind() string      { return "warning" }
 func (Summary) Kind() string      { return "summary" }

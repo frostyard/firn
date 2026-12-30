@@ -57,6 +57,32 @@ func TestAnnounceKeyboardNotice(t *testing.T) {
 	wantAnnouncements(t, tt)
 }
 
+func TestAnnounceLongStepWaitOnce(t *testing.T) {
+	a, _, tt := reviewReady(t)
+	tt.UseScreenReader()
+	a.page, a.inst.phase = pageInstall, phaseRunning
+	a.inst.apply(progress.Start{Steps: []progress.Step{{Name: "bootc-install", Weight: 2}, {Name: "flatpaks", Weight: 1}}})
+	a.inst.apply(progress.StepStart{Index: 0, Name: "bootc-install"})
+	a.changed()
+	wantAnnouncements(t, tt, "Installing the system image")
+	a.inst.apply(progress.StepActivity{Index: 0, Message: "Getting the system image ready."})
+	a.changed()
+	wantAnnouncements(t, tt, "This can take several minutes.")
+	a.inst.apply(progress.StepActivity{Index: 0, Message: "Writing the system to the disk."})
+	a.changed()
+	tt.Advance(2 * time.Second)
+	wantAnnouncements(t, tt)
+
+	a.inst.apply(progress.StepStart{Index: 1, Name: "flatpaks"})
+	a.inst.apply(progress.StepActivity{Index: 1, Message: "Getting org.kde.okular (app 1 of 2).", Total: 2})
+	a.changed()
+	wantAnnouncements(t, tt, "Installing apps", "25 percent", "50 percent", "This can take several minutes.")
+	a.inst.apply(progress.StepActivity{Index: 1, Message: "Getting org.mozilla.firefox (app 2 of 2).", Completed: 1, Total: 2})
+	a.changed()
+	tt.Advance(2 * time.Second)
+	wantAnnouncements(t, tt)
+}
+
 func TestAnnounceDemoInstall(t *testing.T) {
 	a, _, tt := reviewReady(t)
 	a.c.encryption = "none" // uninterrupted install; key announcements have their own tests

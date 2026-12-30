@@ -120,8 +120,8 @@ recipe, resolved image metadata, mount/mapper state, and the progress
 emitter. Assembly happens once, up front, from the validated bootc recipe;
 options (encryption, TPM, Secure Boot,
 flatpaks, slurp-style extras later) splice steps in or out. The assembled
-list is inspectable, which gives dry-run, accurate progress totals, and
-per-step tests for free. Adding a step means writing one and adding it to
+list is inspectable, which gives dry-run, step weights for overall progress,
+and per-step tests for free. Adding a step means writing one and adding it to
 assembly — one place, replacing the four-places-per-step bookkeeping of
 fisherman's 1,200-line `main()`.
 
@@ -138,10 +138,12 @@ failure without trying to report it through the same failed emitter. If the
 in-process producer disappears before a terminal event, the TUI
 and command result synthesize the protocol's `stream_truncated` failure rather
 than attributing the crash to user cancellation. The headless human renderer
-also consumes fine-grained `step_progress`, so it and the TUI expose the same
-pipeline movement at different presentation fidelity. The TUI uses a local
-clock to show elapsed time between events without changing the reported
-progress.
+also consumes fine-grained `step_progress` and `step_activity`, so all
+three renderers can show the same pipeline facts. When installing the
+system image and apps, the tool output supplies real milestones but no
+whole-step fraction. Both interactive views show that activity and their
+local elapsed clock rather than estimating a percentage. `step_activity`
+can also show how many app download attempts have returned.
 
 ### Preflight
 
@@ -650,7 +652,7 @@ window opens.
 
 ### Progress and frontends
 
-`internal/progress` defines one event model (step begin/progress/end,
+`internal/progress` defines one event model (step start, progress and activity,
 info, warning, summary items such as unreachable flatpaks, recovery-key
 disclosure, and terminal completion or failure). The TUI consumes it over a
 channel in-process, as does the graphical installer

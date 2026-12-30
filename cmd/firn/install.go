@@ -176,6 +176,8 @@ func printEventTo(w io.Writer, e progress.Event) {
 		} else {
 			fmt.Fprintf(w, "  progress: %.0f%%\n", ev.Fraction*100)
 		}
+	case progress.StepActivity:
+		fmt.Fprintf(w, "  %s\n", ev.Message)
 	case progress.Info:
 		fmt.Fprintf(w, "  %s\n", ev.Message)
 	case progress.Warning:
