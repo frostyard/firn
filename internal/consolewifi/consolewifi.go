@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -20,6 +21,48 @@ func available(path string) bool {
 	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
 }
 
+// Layout is a tested XKB layout/variant and its name in the terminal picker.
+type Layout struct {
+	Spec string
+	Name string
+}
+
+// Only offer XKB maps tested with ckbcomp and loadkeys. Keep the set in
+// sync with snosi's firn-wifi; both repositories pin it in their tests.
+var layouts = []Layout{
+	{"us", "English (US)"},
+	{"de", "German"},
+	{"de:nodeadkeys", "German (no dead keys)"},
+	{"fr", "French"},
+	{"gb", "English (UK)"},
+	{"us:intl", "English (US, international)"},
+	{"es", "Spanish"},
+	{"it", "Italian"},
+	{"pt", "Portuguese"},
+	{"br", "Portuguese (Brazil)"},
+	{"nl", "Dutch"},
+	{"pl", "Polish"},
+	{"se", "Swedish"},
+	{"no", "Norwegian"},
+	{"dk", "Danish"},
+	{"fi", "Finnish"},
+	{"cz", "Czech"},
+	{"jp", "Japanese"},
+}
+
+// Layouts returns the maps offered by the local Linux console wizard.
+func Layouts() []Layout { return slices.Clone(layouts) }
+
+// LookupLayout accepts only tested XKB specs, not arbitrary compiler input.
+func LookupLayout(spec string) (Layout, bool) {
+	for _, layout := range layouts {
+		if layout.Spec == spec {
+			return layout, true
+		}
+	}
+	return Layout{}, false
+}
+
 // Instructions uses the same supported maps as the ISO helper. Never insert
 // free-form XKB input into the shell command displayed to the user.
 func Instructions(spec string) string {
@@ -27,12 +70,10 @@ func Instructions(spec string) string {
 	if spec == "" {
 		spec = "us"
 	}
-	switch spec {
-	case "us", "de", "de:nodeadkeys", "fr", "gb":
-		return fmt.Sprintf("Press Ctrl+Alt+F2 and log in as root. Run firn-wifi %s to connect with this layout. Quit the Wi-Fi tool and run chvt 1 to return.", spec)
-	default:
-		return "The Wi-Fi console cannot use that layout. Choose US, UK, German (with or without dead keys), or French and retry, or plug in Ethernet."
+	if _, ok := LookupLayout(spec); !ok {
+		return "The Wi-Fi console cannot use that layout; choose English (US) on Welcome and retry, or plug in Ethernet."
 	}
+	return fmt.Sprintf("Press Ctrl+Alt+F2 and log in as root. Run firn-wifi %s to connect with this layout. Quit the Wi-Fi tool and run chvt 1 to return.", spec)
 }
 
 // Configure runs the Wi-Fi tool after the caller releases its terminal.

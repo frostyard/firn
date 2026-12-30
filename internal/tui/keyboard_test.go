@@ -17,9 +17,20 @@ import (
 
 func TestConsoleComposeDirective(t *testing.T) {
 	const keymap = "keycode 26 = dead_circumflex\n"
-	data, err := io.ReadAll(withConsoleCompose([]byte(keymap)))
+	data, err := io.ReadAll(consoleMapInput("fr", []byte(keymap)))
 	if err != nil || string(data) != keymap+"\ncompose as usual\n" {
 		t.Fatalf("console keymap lacks the standard compose directive: %q, %v", data, err)
+	}
+}
+
+func TestConsoleUSInputClearsExtraKeycodes(t *testing.T) {
+	// The loader treats an omitted key differently from an explicit hole.
+	// Check the actual input sent to loadkeys, not its default C table.
+	const keymap = "keymaps 0-127\nkeycode 2 = one\n"
+	const want = keymap + "\nkeycode 89 = VoidSymbol\nkeycode 124 = VoidSymbol\ncompose as usual\n"
+	data, err := io.ReadAll(consoleMapInput("us", []byte(keymap)))
+	if err != nil || string(data) != want {
+		t.Fatalf("US map must explicitly clear the ABNT2/JIS keys: %q, %v", data, err)
 	}
 }
 
@@ -38,7 +49,7 @@ func TestConsoleComposeWithKbd(t *testing.T) {
 			}
 			// -m compiles to a C table without opening or changing a VT.
 			load := exec.CommandContext(t.Context(), "loadkeys", "-u", "-m", "-")
-			load.Stdin = withConsoleCompose(data)
+			load.Stdin = consoleMapInput(layout, data)
 			out, err := load.Output()
 			if err != nil {
 				t.Fatal(err)
@@ -199,7 +210,7 @@ func TestWelcomeWiFiUsesChosenMap(t *testing.T) {
 	page, attempts := 0, 0
 	w.configureWiFi = func(_ context.Context, spec string) error {
 		attempts++
-		if spec != "fr" || page != attempts+1 {
+		if spec != "es" || page != attempts+1 {
 			t.Fatalf("Wi-Fi attempt %d: layout=%q, after page %d", attempts, spec, page)
 		}
 		if attempts == 1 {
@@ -211,11 +222,11 @@ func TestWelcomeWiFiUsesChosenMap(t *testing.T) {
 		page++
 		down := tea.KeyMsg{Type: tea.KeyDown}
 		if page == 1 {
-			pumpKeys(t, m, keyEnter, down, down, down, keyEnter)
+			pumpKeys(t, m, keyEnter, down, down, down, down, down, down, keyEnter)
 		} else {
 			pumpKeys(t, m, tea.WindowSizeMsg{Width: 100, Height: 24})
 			view := m.View()
-			want := []string{"using French", "Retry or plug in Ethernet", "Continue when connected"}[page-2]
+			want := []string{"using Spanish", "Retry or plug in Ethernet", "Continue when connected"}[page-2]
 			if !strings.Contains(view, want) {
 				t.Fatalf("Network did not show %q: %s", want, view)
 			}
@@ -226,7 +237,7 @@ func TestWelcomeWiFiUsesChosenMap(t *testing.T) {
 		}
 		return m, nil
 	}
-	if quit, err := w.welcomePage(t.Context()); quit || err != nil || w.c.keyboard != "fr" || attempts != 2 {
+	if quit, err := w.welcomePage(t.Context()); quit || err != nil || w.c.keyboard != "es" || attempts != 2 {
 		t.Fatalf("Welcome: keyboard=%q attempts=%d quit=%t err=%v", w.c.keyboard, attempts, quit, err)
 	}
 }
