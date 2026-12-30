@@ -699,7 +699,7 @@ func (a *app) canReach(p page) bool {
 	if a.page == pageInstall || p >= pageInstall || p > a.furthest {
 		return false
 	}
-	if p > pageRegion && a.kb.managed() && a.c.keyboard != a.kb.chosen {
+	if p > pageRegion && a.kb.canChoose() && a.c.keyboard != a.kb.chosen {
 		return false // Continue on Region first to commit the new layout.
 	}
 	for q := pageWelcome; q < p; q++ {

@@ -32,12 +32,15 @@ const (
 // The state goes directly between processes and is never put in a file,
 // command line, environment variable, or diagnostic.
 type keyboardSession struct {
-	socket  string
-	active  string
-	chosen  string
-	notice  string
-	demo    bool
-	canType func(string) bool
+	socket string
+	active string
+	chosen string
+	notice string
+	demo   bool
+	// external marks a desktop that controls its own input. We can write
+	// the chosen target layout there but cannot apply it to the live seat.
+	external bool
+	canType  func(string) bool
 }
 
 //go:embed keyboard-coverage.py
@@ -51,7 +54,8 @@ func keyboardCanType(spec string) bool {
 	return exec.CommandContext(ctx, "/usr/bin/python3", "-I", "-B", "-c", keyboardCoverage, spec).Run() == nil
 }
 
-func (k keyboardSession) managed() bool { return k.socket != "" }
+func (k keyboardSession) managed() bool   { return k.socket != "" }
+func (k keyboardSession) canChoose() bool { return k.managed() || k.external }
 
 func (k keyboardSession) exchange(header string, state []byte) ([]byte, error) {
 	c, err := net.DialTimeout("unix", k.socket, time.Second)
@@ -81,11 +85,15 @@ func (a *app) startKeyboard(o Options) error {
 	if o.Demo {
 		return nil
 	}
-	a.c.keyboard = keyboardUS
 	if !o.Kiosk {
-		a.kb.notice = "Firn cannot change this desktop’s keyboard. Switch your desktop to English (US) before typing passwords. Sign-in will use English (US)."
+		a.kb.external = true
+		if a.c.keyboard == "" {
+			a.c.keyboard = keyboardUS
+		}
+		a.kb.chosen = a.c.keyboard
 		return nil
 	}
+	a.c.keyboard = keyboardUS
 	a.kb.socket = os.Getenv(keyboardSocketEnv)
 	if !a.kb.managed() {
 		a.kb.notice = "This installer cannot switch layouts. English (US) is used here and at sign-in."
@@ -147,7 +155,7 @@ func (a *app) clearPasswords() bool {
 }
 
 func (a *app) chooseKeyboard() {
-	if !a.kb.managed() {
+	if !a.kb.canChoose() {
 		return
 	}
 	spec := strings.TrimSpace(a.c.keyboard)
@@ -160,10 +168,10 @@ func (a *app) chooseKeyboard() {
 	}
 	a.kb.notice = ""
 	switch {
-	case spec == keyboardUS:
-		// The supervisor started with this layout; no probe is needed.
 	case recipe.ValidateKeyboard(spec) != nil:
 		spec, a.kb.notice = keyboardUS, keyboardFallback
+	case a.kb.external || spec == keyboardUS:
+		// The desktop controls its own input, or Cage already started in US.
 	default:
 		if response, err := a.kb.exchange("check "+spec, nil); err != nil || string(response) != "ok" {
 			spec, a.kb.notice = keyboardUS, keyboardFallback
@@ -184,17 +192,24 @@ func (a *app) keyboardNotice() string {
 	return ""
 }
 
-func (a *app) accountKeyboardName() string {
+func (a *app) accountKeyboardHelp() string {
 	if a.kb.demo {
-		return "controlled by the desktop (demo)"
+		return "Keyboard: controlled by the desktop (demo)."
 	}
-	if a.kb.active == keyboardUS {
-		return "English (US)"
+	spec := a.kb.active
+	if a.kb.external {
+		spec = a.kb.chosen
 	}
-	if name := a.lists.keyboardNames[a.kb.active]; name != "" {
-		return name
+	name := a.lists.keyboardNames[spec]
+	if spec == keyboardUS {
+		name = "English (US)"
+	} else if name == "" {
+		name = spec
 	}
-	return a.kb.active
+	if a.kb.external {
+		return "Type with " + name + " active on your computer, as you will at sign-in."
+	}
+	return "Use the same keys here and at sign-in. Keyboard: " + name + "."
 }
 
 // Disk and MOK entry remain US at both ends. Account, Apps and Review

@@ -28,19 +28,19 @@ See [disks and encryption](disks-and-encryption.md) for layouts and refusal rule
 
 ## Configure the system
 
-Enter a hostname. Leave locale or time zone empty to keep the image default. Choose the keyboard layout for the account password and sign-in. The console offers layouts it can load. If it cannot switch, it tells you before asking for passwords and uses English (US) for sign-in. On serial or SSH, set your terminal's keyboard to English (US) yourself before typing passwords. Changing the layout clears any passwords you already entered, so you can type them again with the right keys.
+Enter a hostname. Leave locale or time zone empty to keep the image default. Choose the keyboard layout for the account password and sign-in. On a local Linux console, choose English (US), English (UK), German, German (no dead keys), or French. If the installer cannot switch a local console, it explains the English (US) fallback. On serial or SSH, enter the layout you want for sign-in and activate it on your own computer before typing the account password; the installer cannot switch your terminal for you. Changing the choice clears any passwords you already entered.
 
 You can paste root SSH public keys. Each non-empty line must be an OpenSSH public-key record; do not paste a private key or `authorized_keys` options.
 
 ## Set security
 
-Choose encryption explicitly. The initial selection is `none`. Passphrase modes ask for the passphrase twice. Type and confirm it with the English (US) layout, even if you chose a different layout for sign-in. Startup also uses English (US). TPM2 modes are unavailable when no TPM is detected.
+Choose encryption explicitly. The initial selection is `none`. Passphrase modes ask for the passphrase twice. The startup prompt reads physical keys as English (US), even if you chose another sign-in layout. The local installer console uses English (US) for this field. On serial or SSH, activate English (US) yourself for the disk passphrase, or choose characters you know how to type on that layout at startup. TPM2 modes are unavailable when no TPM is detected.
 
-When Secure Boot is active, choose MOK enrollment or skip. Enrollment starts selected and asks for a one-time MokManager password twice. Use English (US) here and in MokManager. Skip stages no shim chain and no enrollment request. It is for operators who manage the boot trust themselves, not a way to make an untrusted boot chain work. Read [Secure Boot](secure-boot.md) before choosing.
+When Secure Boot is active, choose MOK enrollment or skip. Enrollment starts selected and asks for a one-time MokManager password twice. MokManager also reads physical keys as English (US); use the same guidance as for the disk passphrase. Skip stages no shim chain and no enrollment request. It is for operators who manage the boot trust themselves, not a way to make an untrusted boot chain work. Read [Secure Boot](secure-boot.md) before choosing.
 
 ## Configure the account
 
-User creation starts enabled. The Account step shows the keyboard layout to use for the account password and sign-in. Enter the username, optional full name, password and confirmation, then select supplementary groups. The catalog can preselect groups; without catalog defaults, `sudo` is selected. Groups absent from the installed image are skipped and reported. Additional groups accept commas or spaces. User SSH public keys are optional.
+User creation starts enabled. The Account step shows the keyboard layout to use for the account password and sign-in. On a local console, use characters you can type directly rather than dead-key sequences: Linux console composition can differ from graphical sign-in (for example, German dead acute followed by `c`). Enter the username, optional full name, password and confirmation, then select supplementary groups. The catalog can preselect groups; without catalog defaults, `sudo` is selected. Groups absent from the installed image are skipped and reported. Additional groups accept commas or spaces. User SSH public keys are optional.
 
 Without a created user, arrange a supported way to log in, such as the configured root SSH key. Do not assume that omitting a user creates an account automatically.
 

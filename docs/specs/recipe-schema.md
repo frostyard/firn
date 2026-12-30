@@ -111,9 +111,13 @@ follow this section; "the wizard" means either. The graphical installer
 also prefills optional `locale` and `timezone` values from the running
 session, and `hostname` from the image name, when the value passes
 validation. Leaving locale or time zone empty preserves the image default.
-Both wizards write an explicit `keyboard` for account password entry and
-sign-in: the selected layout when the installer can apply it, or `us` when
-it cannot. Disk and MOK entry use English (US) independently of this field.
+Both wizards write an explicit `keyboard` for sign-in. A managed live seat
+uses the selected layout for account input, or falls back to `us` for both
+account input and sign-in if it cannot apply the selection. On serial, SSH,
+or a separate live desktop, the wizard writes the chosen layout without
+changing the client keyboard; the user activates it before typing the account
+password. Disk unlock and MokManager at startup read physical keys as English
+(US) independently of this field.
 An omitted `keyboard` in a headless recipe still leaves the image default.
 
 The wizard exposes the common schema plus an opt-in **Advanced image options**

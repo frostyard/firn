@@ -69,7 +69,9 @@ Locale and time zone can start with valid values from the running session. Leave
 
 In **Region**, choose the **Keyboard layout** for the **Account** step and sign-in. The window may close briefly while the installer switches layouts. Your other choices stay in place. Use the same keys to enter the account password and to sign in after installation. If the layout cannot be applied or cannot type the letters, numbers and symbols needed for fields such as the username and disk path, Firn tells you and uses English (US) for both. Changing the layout clears any passwords and confirmations you already entered. Enter them again when prompted.
 
-This switch needs installer media that support it. Firn tells you when the switch is unavailable. If you run Firn from a separate live desktop, switch that desktop to English (US) yourself before typing passwords. On the Frostyard ISO, **Security** uses English (US) even if you go back from **Account**. Disk unlock and MokManager at startup also use English (US). The layout choice does not change the Wi-Fi console on the **Welcome** step.
+Automatic switching needs installer media that support it. On a separate live desktop, you can still choose the sign-in layout. Firn cannot switch the desktop for you: activate that layout on your computer before typing your account password, and use characters you can also enter at sign-in.
+
+On the Frostyard ISO, **Security** uses English (US) even if you go back from **Account**. The disk unlock prompt and MokManager at startup read physical keys as English (US). If you type these passwords on a separate desktop, switch the desktop to English (US) for those fields or use characters you know how to type on that layout. The layout choice does not change the Wi-Fi console on the **Welcome** step.
 
 On **Account**, Firn suggests a lowercase username from the first part of your full name that contains Latin letters, dropping accents where possible. If it cannot make a suggestion, the field stays empty. Edit or clear the suggestion to take over; later changes to your full name will not change your username.
 

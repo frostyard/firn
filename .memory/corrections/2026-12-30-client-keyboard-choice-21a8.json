@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Client-controlled keyboard selection",
+  "correction": "Keep the sign-in layout editable over SSH, on serial, and on a separate desktop; inability to switch the client does not require installing a US layout. Explain which keyboard the client should activate for account entry, independently of the startup US key map.",
+  "evidence": "Review of 21a8b3f0 found that the local fallback also forced US for client-controlled input. The terminal and desktop regression tests select German, check the account instruction and verify the choice in the generated recipe.",
+  "promoted_to": "internal/tui/keyboard_test.go"
+}

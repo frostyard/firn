@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestKioskKeyboard(t *testing.T) {
@@ -156,6 +158,53 @@ func TestKeyboardCoverage(t *testing.T) {
 		if got := keyboardCanType(spec); got != want {
 			t.Errorf("keyboardCanType(%q) = %t, want %t", spec, got, want)
 		}
+	}
+}
+
+func TestExternalDesktopKeepsSelectedKeyboard(t *testing.T) {
+	a, _ := newTestApp(t, Options{SecureBoot: "on"})
+	ready(t, a)
+	completeAnswers(a)
+	a.c.keyboard = "us"
+	if err := a.startKeyboard(Options{}); err != nil {
+		t.Fatal(err)
+	}
+	a.goTo(pageRegion)
+	a.changed()
+	tt := ui.NewTester(a.view, 1120, 980)
+	tt.Frame()
+	keyboard, ok := tt.AccessByRole(ui.RoleComboBox, "Keyboard layout")
+	if !ok {
+		t.Fatal("desktop must offer an editable keyboard layout")
+	}
+	tt.ClickAt(keyboard.Bounds.Center())
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("de:nodeadkeys")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(ui.Alt, ui.KeyRight)
+	if a.page != pageSecurity || a.leaving || a.kb.managed() || a.c.keyboard != "de:nodeadkeys" || a.c.password != "" {
+		t.Fatalf("page=%v layout=%q chosen=%q leaving=%t managed=%t password cleared=%t refusal=%q", a.page, a.c.keyboard, a.kb.chosen, a.leaving, a.kb.managed(), a.c.password == "", a.refused.text)
+	}
+	a.c.encryption = "luks-passphrase"
+	a.changed()
+	tt.Frame()
+	for _, label := range []string{"Encryption passphrase", "One-time MOK password"} {
+		field, found := tt.AccessByRole(ui.RoleTextField, label)
+		if !found || !strings.Contains(strings.Join(field.DescribedBy, " "), "reads physical keys as English (US)") {
+			t.Errorf("%s did not explain English (US) at startup", label)
+		}
+	}
+	a.goTo(pageAccount)
+	a.changed()
+	tt.Frame()
+	if help := a.accountKeyboardHelp(); !strings.Contains(help, "active on your computer") || strings.Contains(help, "English (US)") || !tt.HasText(help) {
+		t.Fatalf("Account did not show the client layout instruction: %q", help)
+	}
+	completeAnswers(a)
+	a.c.encryption, a.c.mok = "none", "skip"
+	data, err := reviewBytes(a.c, a.machine.env.SecureBoot, a.session)
+	if err != nil || !strings.Contains(string(data), `keyboard = "de:nodeadkeys"`) {
+		t.Fatalf("German did not reach the installed recipe: %v", err)
 	}
 }
 

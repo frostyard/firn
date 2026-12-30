@@ -541,13 +541,20 @@ func (a *app) secretPair(label string, secret, confirm *string, field, confirmFi
 			})
 			us := field == fieldPassphrase || field == fieldMokPassword
 			if us {
-				input.Description("Type with the English (US) layout. Use the same keys at startup.")
+				if a.kb.external {
+					input.Description("The startup prompt reads physical keys as English (US). Switch your computer to English (US) for this password, or use characters you know how to type on that layout.")
+				} else {
+					input.Description("Type with the English (US) layout. Use the same keys at startup.")
+				}
 			}
 			a.field(field, input)
 			a.field(confirmField, ui.Field("Confirm", func() {
 				ui.TextInput(second).Password(hidden).Label("Confirm " + strings.ToLower(label)).OnFocusLeave(announceOnLeave)
 			}).Description(func() string {
 				if us {
+					if a.kb.external {
+						return strings.TrimSpace("Confirm the same characters you can type on English (US) at startup. " + matchHint())
+					}
 					return strings.TrimSpace("Confirm with the English (US) layout. " + matchHint())
 				}
 				return matchHint()
@@ -593,7 +600,7 @@ func (a *app) regionPage() {
 		a.field("system.timezone", ui.Field("Time zone", func() {
 			timeZoneInput(a.text(&a.c.timezone), a.lists.timezones).Placeholder("Image default")
 		}).Description(a.live(a.zoneDescription)))
-		if a.kb.managed() || a.kb.demo {
+		if a.kb.canChoose() || a.kb.demo {
 			a.field("system.keyboard", ui.Field("Keyboard layout", func() {
 				ui.Autocomplete(a.text(&a.c.keyboard), a.lists.keyboards).Placeholder("English (US)")
 			}).Description(a.live(a.keyboardDescription)))
@@ -633,6 +640,9 @@ func (a *app) keyboardDescription() string {
 	if name == "" {
 		name = "Enter an XKB layout, for example us or de:nodeadkeys"
 	}
+	if a.kb.external {
+		return name + ". Choose the sign-in layout and make it active on this desktop before typing the account password. Firn cannot switch this desktop for you."
+	}
 	return name + ". Continue to save it for your account password and sign-in. Disk unlock and MokManager use English (US)."
 }
 
@@ -665,7 +675,7 @@ func (a *app) accountPage() {
 			})
 			frostui.RowDivider().Style(s.Margin(2, 0))
 			a.secretPair("Password", &a.c.password, &a.c.passwordConfirm, fieldPassword, fieldPasswordConfirm,
-				"Use the same keys here and at sign-in. Keyboard: "+a.accountKeyboardName()+".")
+				a.accountKeyboardHelp())
 		}, func() {
 			callout(frostui.Warning, "No user account", "Only root can sign in, and only over SSH with a key added on the Region step.")
 		})

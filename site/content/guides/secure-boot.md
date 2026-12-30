@@ -22,7 +22,7 @@ See [the secure-install decision](https://github.com/frostyard/firn/blob/main/do
 
 ## Choose enrollment
 
-Under active Secure Boot, the wizards initially select **enroll**. Enter and confirm a one-time MokManager password using at most 256 printable ASCII characters. Use the English (US) layout in both the installer and MokManager, even if you chose another layout for sign-in. This is not your account password or disk passphrase.
+Under active Secure Boot, the wizards initially select **enroll**. Enter and confirm a one-time MokManager password using at most 256 printable ASCII characters. MokManager reads physical keys as English (US), even if you chose another layout for sign-in. If you run the installer over SSH, on serial, or on a separate desktop, switch your computer to English (US) for this password or choose characters you know how to enter on that layout. This is not your account password or disk passphrase.
 
 For a headless recipe, use this security section with the rest of your recipe:
 

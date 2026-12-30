@@ -13,11 +13,20 @@ import (
 	"syscall"
 
 	"github.com/charmbracelet/huh"
+
+	"github.com/frostyard/firn/internal/recipe"
 )
 
 // Only offer mappings we intend to support on the Linux console. XKB has
 // many more layouts than can be expressed as a kernel console keymap.
 var consoleLayouts = []string{"us", "de", "de:nodeadkeys", "fr", "gb"}
+
+// Client-controlled terminals retain the original XKB suggestions and allow
+// a layout to be entered by name; Firn does not apply it to the client.
+var terminalKeyboardSuggestions = []string{
+	"us", "us:intl", "gb", "de", "de:nodeadkeys", "fr", "es", "it", "pt",
+	"br", "nl", "pl", "se", "no", "dk", "fi", "cz", "jp", "ru",
+}
 
 const (
 	consoleFallback = "This console cannot use that layout. English (US) will be used for installation and sign-in."
@@ -114,12 +123,15 @@ func (w *wizard) userPage(ctx context.Context) (quit bool, err error) {
 }
 
 func (w *wizard) keyboardField() huh.Field {
+	if w.keyboard.remote {
+		return huh.NewInput().Title("Keyboard layout").
+			Description("Choose the sign-in layout (XKB, e.g. de or us:intl). Type the account password with that layout active on your computer.").
+			Placeholder("us").Suggestions(terminalKeyboardSuggestions).Value(&w.keyboardChoice).
+			Validate(w.skipWhenBacking(validateKeyboardInput))
+	}
 	if w.keyboard.apply == nil {
-		message := "This installer cannot switch the console layout. Sign-in will use English (US)."
-		if w.keyboard.remote {
-			message = "Your terminal controls what you type. Set its keyboard to English (US) before entering passwords; the installed system will use English (US)."
-		}
-		return huh.NewNote().Title("Keyboard layout").Description(message).Next(true)
+		return huh.NewNote().Title("Keyboard layout").
+			Description("This installer cannot switch the console layout. Sign-in will use English (US).").Next(true)
 	}
 	options := make([]huh.Option[string], 0, len(consoleLayouts))
 	for _, spec := range consoleLayouts {
@@ -145,14 +157,36 @@ func consoleLayoutName(spec string) string {
 	}
 }
 
+func (w *wizard) startupKeyboardHelp(local string) string {
+	if w.keyboard.remote {
+		return "The startup prompt reads physical keys as English (US). Switch your computer to English (US) for this password, or use characters you know how to type on that layout."
+	}
+	return local
+}
+
+func (w *wizard) accountKeyboardHelp() string {
+	if w.keyboard.remote {
+		return "Type with " + w.c.keyboard + " active on your computer, as you will at sign-in. " + w.keyboardNotice
+	}
+	return "Use the same keys here and at sign-in. Layout: " + consoleLayoutName(w.c.keyboard) + ". Use characters you can type directly; some dead-key combinations differ at sign-in. " + w.keyboardNotice
+}
+
 func (w *wizard) systemPage(ctx context.Context) (bool, error) {
 	w.keyboardChoice = w.c.keyboard
 	quit, err := w.page(ctx, w.systemForm())
-	if !quit && err == nil && w.keyboard.apply != nil && slices.Contains(consoleLayouts, w.keyboardChoice) {
-		if w.keyboardChoice != w.c.keyboard {
+	if quit || err != nil {
+		return quit, err
+	}
+	spec := strings.TrimSpace(w.keyboardChoice)
+	if spec == "" {
+		spec = "us"
+	}
+	if (w.keyboard.remote && recipe.ValidateKeyboard(spec) == nil) ||
+		(w.keyboard.apply != nil && slices.Contains(consoleLayouts, spec)) {
+		if spec != w.c.keyboard {
 			w.keyboardNotice = ""
 		}
-		w.setKeyboard(w.keyboardChoice)
+		w.setKeyboard(spec)
 	}
-	return quit, err
+	return false, nil
 }

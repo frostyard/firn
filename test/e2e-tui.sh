@@ -243,7 +243,7 @@ accept_field 'Create btrfs subvolumes' # initially Yes
 type_input 'Hostname' 'frn-tui-e2e'
 accept_field 'Locale'                  # empty: keep image default
 accept_field 'Timezone'                # empty: keep image default
-accept_field 'Keyboard layout'         # tmux is a PTY: use English (US)
+accept_field 'Keyboard layout'         # tmux is a PTY: keep the English (US) default
 type_textarea 'Root SSH authorized key' "$root_pubkey"
 expect_screen 'Disk encryption'        # SB inactive in this VM: no MOK group
 choose 'none'
@@ -454,8 +454,8 @@ if grep -Eq '^[[:space:]]*(locale|timezone)[[:space:]]*=' "$work/recipe-out.toml
   cat "$work/recipe-out.toml" >&2
   exit 1
 fi
-# tmux is a PTY: the terminal controls key entry, and the installed recipe
-# must explicitly request US rather than pick up the image's default.
+# tmux is a PTY: the terminal controls key entry. This run leaves the
+# keyboard choice unchanged, so the recipe must explicitly request US.
 if ! grep -Eq '^[[:space:]]*keyboard[[:space:]]*=[[:space:]]*"us"[[:space:]]*$' "$work/recipe-out.toml"; then
   echo "e2e-tui: FAIL — the tmux session must write keyboard = us" >&2
   cat "$work/recipe-out.toml" >&2

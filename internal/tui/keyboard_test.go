@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/huh"
 )
 
 func TestConsoleComposeDirective(t *testing.T) {
@@ -46,6 +47,41 @@ func TestConsoleComposeWithKbd(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRemoteTerminalKeepsSelectedKeyboard(t *testing.T) {
+	w := &wizard{
+		theme:    huh.ThemeBase16(),
+		c:        baseChoices(bootcEntry()),
+		keyboard: consoleKeyboard{remote: true},
+	}
+	w.c.hostname, w.c.keyboard = "frost01", "us"
+	w.c.password, w.c.passphrase, w.c.mokPassword = "account", "disk", "mok"
+	w.runPage = func(_ context.Context, m *wizardPageModel) (tea.Model, error) {
+		pumpKeys(t, m, seq(one(keyEnter), one(keyEnter), one(keyEnter),
+			one(tea.KeyMsg{Type: tea.KeyEnd}), one(tea.KeyMsg{Type: tea.KeyCtrlU}), typeKeys("de"),
+			one(keyEnter), one(keyEnter))...)
+		if m.form.State != huh.StateCompleted {
+			t.Fatalf("client keyboard input did not complete the form: %s", m.View())
+		}
+		return m, nil
+	}
+	if quit, err := w.systemPage(t.Context()); quit || err != nil {
+		t.Fatalf("system page = quit:%t err:%v", quit, err)
+	}
+	if w.c.keyboard != "de" || w.c.password != "" || w.c.passphrase != "" || w.c.mokPassword != "" {
+		t.Fatal("remote selection did not retain German and clear all passwords")
+	}
+	if !strings.Contains(w.accountKeyboardHelp(), "de active on your computer") || strings.Contains(w.accountKeyboardHelp(), "English (US)") {
+		t.Fatal("the Account step did not explain which keyboard to activate on the client")
+	}
+	if !strings.Contains(w.startupKeyboardHelp("local hint"), "reads physical keys as English (US)") {
+		t.Fatal("disk and MOK help did not explain the startup layout")
+	}
+	r, err := assembleRecipe(w.c, t.TempDir())
+	if err != nil || r.System.Keyboard != "de" {
+		t.Fatalf("German did not reach the installed recipe: %v", err)
 	}
 }
 

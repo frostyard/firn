@@ -438,12 +438,14 @@ pipeline in-process.
   without consulting the passphrase or the installed layout
   ([ADR-0028](../adr/0028-explain-startup-keyboard-layout-at-passphrase-entry.md)).
   The GUI prefills locale and time zone from the session (`$LC_ALL`/`$LANG`,
-  `/etc/localtime`) and hostname from the image name. The keyboard starts on
-  English (US). Both wizards record the keyboard they can apply for the account
-  password and for sign-in. The live GUI checks that the XKB map compiles and
-  can type the characters the wizard requires, then restarts Cage for Account
-  with answers passed in memory. The TUI changes the keymap on a local VT only.
-  If a switch is unsupported or fails, the wizard explains its US fallback.
+  `/etc/localtime`) and hostname from the image name. The live kiosk starts on
+  English (US). It checks that the XKB map compiles and can type the characters
+  the wizard requires, then restarts Cage for Account with answers passed in
+  memory. The TUI changes the keymap on a local VT only. On a managed live seat,
+  the wizard records the applied account layout or explains its US fallback.
+  Serial, SSH and separate live desktops keep control of their own keyboard;
+  the wizard records the chosen sign-in layout and explains that the user must
+  activate it on the client for account entry.
   Going back to Security uses US without clearing passwords; committing a
   different layout clears them and explains why.
 - **Network on Welcome.** In kiosk mode, if every catalog entry is under
