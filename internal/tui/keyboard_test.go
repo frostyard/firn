@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -81,16 +82,15 @@ func TestRemoteTerminalKeepsSelectedKeyboard(t *testing.T) {
 	w.c.hostname, w.c.keyboard = "frost01", "us"
 	w.c.password, w.c.passphrase, w.c.mokPassword = "account", "disk", "mok"
 	w.runPage = func(_ context.Context, m *wizardPageModel) (tea.Model, error) {
-		pumpKeys(t, m, seq(one(keyEnter), one(keyEnter), one(keyEnter),
-			one(tea.KeyMsg{Type: tea.KeyEnd}), one(tea.KeyMsg{Type: tea.KeyCtrlU}), typeKeys("de"),
-			one(keyEnter), one(keyEnter))...)
+		pumpKeys(t, m, seq(one(keyEnter),
+			one(tea.KeyMsg{Type: tea.KeyEnd}), one(tea.KeyMsg{Type: tea.KeyCtrlU}), typeKeys("de"), one(keyEnter))...)
 		if m.form.State != huh.StateCompleted {
 			t.Fatalf("client keyboard input did not complete the form: %s", m.View())
 		}
 		return m, nil
 	}
-	if quit, err := w.systemPage(t.Context()); quit || err != nil {
-		t.Fatalf("system page = quit:%t err:%v", quit, err)
+	if quit, err := w.welcomePage(t.Context()); quit || err != nil {
+		t.Fatalf("Welcome = quit:%t err:%v", quit, err)
 	}
 	if w.c.keyboard != "de" || w.c.password != "" || w.c.passphrase != "" || w.c.mokPassword != "" {
 		t.Fatal("remote selection did not retain German and clear all passwords")
@@ -106,14 +106,13 @@ func TestRemoteTerminalKeepsSelectedKeyboard(t *testing.T) {
 		t.Fatalf("German did not reach the installed recipe: %v", err)
 	}
 	w.runPage = func(_ context.Context, m *wizardPageModel) (tea.Model, error) {
-		pumpKeys(t, m, keyEnter, keyEnter, keyEnter, tea.KeyMsg{Type: tea.KeyEnd},
-			tea.KeyMsg{Type: tea.KeyCtrlU}, keyEnter, keyEnter)
+		pumpKeys(t, m, keyEnter, tea.KeyMsg{Type: tea.KeyEnd}, tea.KeyMsg{Type: tea.KeyCtrlU}, keyEnter)
 		if m.form.State != huh.StateCompleted {
 			t.Fatal("blank keyboard choice did not complete the form")
 		}
 		return m, nil
 	}
-	if quit, err := w.systemPage(t.Context()); quit || err != nil || w.c.keyboard != "us" {
+	if quit, err := w.welcomePage(t.Context()); quit || err != nil || w.c.keyboard != "us" {
 		t.Fatalf("clearing the keyboard choice: keyboard=%q quit=%t err=%v", w.c.keyboard, quit, err)
 	}
 }
@@ -148,20 +147,146 @@ func TestLocalKeyboardChoice(t *testing.T) {
 				}
 			}
 			w.runPage = func(_ context.Context, m *wizardPageModel) (tea.Model, error) {
-				pumpKeys(t, m, seq([]tea.Msg{keyEnter, keyEnter, keyEnter}, tc.keys, []tea.Msg{keyEnter, keyEnter})...)
+				pumpKeys(t, m, seq(one(keyEnter), tc.keys, one(keyEnter))...)
 				if m.form.State != huh.StateCompleted {
-					t.Fatalf("System did not accept the keyboard choice: %s", m.View())
+					t.Fatalf("Welcome did not accept the keyboard choice: %s", m.View())
 				}
 				return m, nil
 			}
-			if quit, err := w.systemPage(t.Context()); quit || err != nil || w.c.keyboard != tc.want {
-				t.Fatalf("System: keyboard=%q quit=%t err=%v; want %q", w.c.keyboard, quit, err, tc.want)
+			if quit, err := w.welcomePage(t.Context()); quit || err != nil || w.c.keyboard != tc.want {
+				t.Fatalf("Welcome: keyboard=%q quit=%t err=%v; want %q", w.c.keyboard, quit, err, tc.want)
 			}
 			if tc.managed && (w.c.password != "" || !strings.Contains(w.keyboardNotice, consoleCleared)) {
 				t.Fatal("new layout did not clear the password and explain why")
 			}
 			if !tc.managed && w.c.password != "account" {
 				t.Fatal("keeping the same layout must preserve the password")
+			}
+		})
+	}
+}
+
+func TestEnableConsoleWiFiOnlyOnManagedVTWithHelper(t *testing.T) {
+	apply := func(context.Context, string) error { return nil }
+	for _, tc := range []struct {
+		name         string
+		keyboard     consoleKeyboard
+		helper, want bool
+	}{
+		{"managed VT", consoleKeyboard{apply: apply}, true, true},
+		{"old ISO", consoleKeyboard{apply: apply}, false, false},
+		{"serial or SSH", consoleKeyboard{remote: true}, true, false},
+		{"console without map tools", consoleKeyboard{}, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := &wizard{keyboard: tc.keyboard}
+			w.enableConsoleWiFi(func() bool { return tc.helper })
+			if (w.configureWiFi != nil) != tc.want || (w.consoleWiFi != nil) != tc.want {
+				t.Fatalf("helper and lock should both be enabled: %t", tc.want)
+			}
+		})
+	}
+}
+
+func TestWelcomeWiFiUsesChosenMap(t *testing.T) {
+	w := &wizard{
+		theme: huh.ThemeBase16(), c: wizardChoices{keyboard: "us"},
+		keyboard: consoleKeyboard{apply: func(context.Context, string) error {
+			t.Fatal("Welcome changed the live map")
+			return nil
+		}},
+	}
+	page, attempts := 0, 0
+	w.configureWiFi = func(_ context.Context, spec string) error {
+		attempts++
+		if spec != "fr" || page != attempts+1 {
+			t.Fatalf("Wi-Fi attempt %d: layout=%q, after page %d", attempts, spec, page)
+		}
+		if attempts == 1 {
+			return errors.New("map failed to load")
+		}
+		return nil
+	}
+	w.runPage = func(_ context.Context, m *wizardPageModel) (tea.Model, error) {
+		page++
+		down := tea.KeyMsg{Type: tea.KeyDown}
+		if page == 1 {
+			pumpKeys(t, m, keyEnter, down, down, down, keyEnter)
+		} else {
+			pumpKeys(t, m, tea.WindowSizeMsg{Width: 100, Height: 24})
+			view := m.View()
+			want := []string{"using French", "Retry or plug in Ethernet", "Continue when connected"}[page-2]
+			if !strings.Contains(view, want) {
+				t.Fatalf("Network did not show %q: %s", want, view)
+			}
+			if page < 4 {
+				pumpKeys(t, m, down)
+			}
+			pumpKeys(t, m, keyEnter)
+		}
+		return m, nil
+	}
+	if quit, err := w.welcomePage(t.Context()); quit || err != nil || w.c.keyboard != "fr" || attempts != 2 {
+		t.Fatalf("Welcome: keyboard=%q attempts=%d quit=%t err=%v", w.c.keyboard, attempts, quit, err)
+	}
+}
+
+func TestWiFiLockProtectsLocalPasswordPages(t *testing.T) {
+	for _, page := range []struct {
+		name string
+		run  func(*wizard, context.Context) (bool, error)
+	}{{"Security", (*wizard).securityPage}, {"Account", (*wizard).userPage}} {
+		t.Run(page.name, func(t *testing.T) {
+			held, failMap, prompted, retries := false, false, 0, 0
+			w := &wizard{
+				c: wizardChoices{keyboard: "us"},
+				consoleWiFi: func() (func(), error) {
+					if held {
+						return nil, syscall.EWOULDBLOCK
+					}
+					held = true
+					return func() { held = false }, nil
+				},
+				keyboard: consoleKeyboard{apply: func(_ context.Context, spec string) error {
+					if !held || spec != "us" {
+						t.Fatalf("loaded %q without reserving the map", spec)
+					}
+					if failMap {
+						return errors.New("could not load map")
+					}
+					return nil
+				}},
+				runPage: func(_ context.Context, m *wizardPageModel) (tea.Model, error) {
+					pumpKeys(t, m, tea.WindowSizeMsg{Width: 100, Height: 24})
+					if view := m.View(); strings.Contains(view, "Console keyboard in use") {
+						if !strings.Contains(view, "Retry") || prompted != 0 || !held {
+							t.Fatalf("busy lock did not offer a safe retry: %s", view)
+						}
+						retries++
+						held = false // the other VT quits the Wi-Fi tool
+						pumpKeys(t, m, keyEnter)
+						return m, nil
+					}
+					if !held {
+						t.Fatal("password page did not retain the keymap lock")
+					}
+					prompted++
+					return m, nil
+				},
+			}
+			acquire := w.consoleWiFi
+			w.consoleWiFi = func() (func(), error) { return nil, syscall.EACCES }
+			if _, err := page.run(w, t.Context()); !errors.Is(err, syscall.EACCES) || prompted != 0 {
+				t.Fatalf("broken lock: prompted=%d err=%v", prompted, err)
+			}
+			w.consoleWiFi = acquire
+			failMap = true
+			if _, err := page.run(w, t.Context()); err == nil || prompted != 0 || held {
+				t.Fatalf("failed map: prompted=%d held=%t err=%v", prompted, held, err)
+			}
+			held, failMap = true, false
+			if _, err := page.run(w, t.Context()); err != nil || retries != 1 || prompted != 1 || held {
+				t.Fatalf("retried lock: retries=%d prompted=%d held=%t err=%v", retries, prompted, held, err)
 			}
 		})
 	}

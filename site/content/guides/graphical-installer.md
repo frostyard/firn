@@ -36,10 +36,10 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 
 | Page | What to check |
 | --- | --- |
-| Welcome | Network check on the graphical snosi ISO, machine capabilities, and catalog notices. |
+| Welcome | Keyboard layout, network check on the graphical snosi ISO, machine capabilities, and catalog notices. |
 | System | The image; optional advanced update reference and bootloader. GRUB 2 is offered only with Secure Boot inactive. |
 | Storage | The disk's path, size, transport, labels, serial and WWN; refusal reasons; filesystem and optional btrfs subvolumes. |
-| Region | Hostname, locale, timezone, keyboard and optional root SSH public keys. |
+| Region | Hostname, locale, timezone and optional root SSH public keys. |
 | Security | Encryption is on by default if a TPM 2.0 is detected. Select **No encryption** to turn it off. Type the disk passphrase and MOK password using English (US). |
 | Account | User, password, groups and optional user SSH public keys. |
 | Apps | The image's core Flatpaks preview and extra app IDs. |
@@ -51,12 +51,11 @@ letting you choose a system. The installer needs internet access to download
 the system. While no connection is detected, Firn checks again automatically. If no connection is detected, plug in an Ethernet cable or connect
 to Wi-Fi:
 
-1. Press **Ctrl+Alt+F2** to open a text console. Log in as `root`.
-2. Run `nmtui`. Choose **Activate a connection** and select your Wi-Fi network.
-   The Wi-Fi console uses the English (US) keyboard layout. Enter the network
-   password if prompted.
-3. Quit `nmtui` and run `chvt 1` to return to Firn. Wait for the next check or
-   choose **Check again**.
+1. Choose your keyboard layout on **Welcome**. Press **Ctrl+Alt+F2** to open a text console and log in as `root`.
+2. Run the `firn-wifi` command shown on **Welcome**, including the layout after it. Select your network and enter its password if asked. The Wi-Fi console supports English (US), English (UK), German (with or without dead keys), and French. If the installer cannot load the map, retry or plug in Ethernet.
+3. Quit the Wi-Fi tool and run `chvt 1` to return to Firn. Wait for the next check or choose **Check again**.
+
+The keyboard picker moves from **Region** to **Welcome** after Firn 0.15.0. If your media show `nmtui` instead of `firn-wifi`, follow the on-screen instructions and use English (US) on the text console.
 
 The text console does not speak. If you need speech, use Ethernet or ask for
 help connecting to Wi-Fi.
@@ -67,11 +66,11 @@ checks the selected image again before writing to disk.
 
 Locale and time zone can start with valid values from the running session. Leave either empty to keep the image default. The hostname can start from the image name.
 
-In **Region**, choose the **Keyboard layout** for the **Account** step and sign-in. The window may close briefly while the installer switches layouts. Your other choices stay in place. Use the same keys to enter the account password and to sign in after installation. If the layout cannot be applied or cannot type the letters, numbers and symbols needed for fields such as the username and disk path, Firn tells you and uses English (US) for both. Changing the layout clears any passwords and confirmations you already entered. Enter them again when prompted.
+On **Welcome**, choose the **Keyboard layout** for the **Account** step and sign-in. The window may close briefly while the installer switches layouts. Your other choices stay in place. Use the same keys to enter the account password and to sign in after installation. If the layout cannot be applied or cannot type the letters, numbers and symbols needed for fields such as the username and disk path, Firn tells you and uses English (US) for both. Changing the layout clears any passwords and confirmations you already entered. Enter them again when prompted.
 
 Automatic switching needs installer media that support it. On a separate live desktop, you can still choose the sign-in layout. Firn cannot switch the desktop for you: activate that layout on your computer before typing your account password, and use characters you can also enter at sign-in.
 
-On the Frostyard ISO, **Security** uses English (US) even if you go back from **Account**. The disk unlock prompt and MokManager at startup read physical keys as English (US). If you type these passwords on a separate desktop, switch the desktop to English (US) for those fields or use characters you know how to type on that layout. The layout choice does not change the Wi-Fi console on the **Welcome** step.
+On the Frostyard ISO, **Security** uses English (US) even if you go back from **Account**. The disk unlock prompt and MokManager at startup read physical keys as English (US). If you type these passwords on a separate desktop, switch the desktop to English (US) for those fields or use characters you know how to type on that layout.
 
 On **Account**, Firn suggests a lowercase username from the first part of your full name that contains Latin letters, dropping accents where possible. If it cannot make a suggestion, the field stays empty. Edit or clear the suggestion to take over; later changes to your full name will not change your username.
 

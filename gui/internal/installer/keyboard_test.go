@@ -31,6 +31,8 @@ func TestKioskKeyboard(t *testing.T) {
 			}
 			r := bufio.NewReader(conn)
 			header, _ := r.ReadString('\n')
+			// Match the ISO supervisor: reply only after the client half-closes.
+			payload, _ := io.ReadAll(r)
 			op, spec, _ := strings.Cut(strings.TrimSpace(header), " ")
 			switch op {
 			case "restore":
@@ -50,7 +52,7 @@ func TestKioskKeyboard(t *testing.T) {
 				if spec == "gb" {
 					active = "fallback-us"
 				}
-				state, _ = io.ReadAll(r)
+				state = payload
 				_, _ = io.WriteString(conn, "ok")
 			}
 			_ = conn.Close()
@@ -78,7 +80,7 @@ func TestKioskKeyboard(t *testing.T) {
 	a.c.createUser, a.c.hostnameAuto = false, false
 	a.c.mok, a.c.timezone, a.c.locale = "enroll", "Europe/Berlin", "de_DE.UTF-8"
 	a.c.coreFlatpaks, a.c.flatpaksRaw = false, "org.gnome.Calculator"
-	a.page = pageRegion
+	a.page = pageWelcome
 	a.c.keyboard = "de:nodeadkeys"
 	a.chooseKeyboard()
 	if a.kb.chosen != "de:nodeadkeys" || a.kb.active != "us" || a.c.password != "" || !strings.Contains(a.kb.notice, keyboardCleared) {
@@ -146,6 +148,39 @@ func TestKioskKeyboard(t *testing.T) {
 	}
 }
 
+func TestReviewEditsKeyboardOnWelcome(t *testing.T) {
+	a, _ := newTestApp(t, Options{Kiosk: true})
+	ready(t, a)
+	completeAnswers(a)
+	// Keep the active layout US so we can inspect navigation without a
+	// compositor; the nonexistent socket then simulates a failed probe.
+	a.kb = keyboardSession{active: "us", chosen: "us", socket: filepath.Join(t.TempDir(), "missing")}
+	a.c.keyboard = "us"
+	a.goTo(pageReview)
+	a.changed()
+	tt := ui.NewTester(a.view, 1120, 1050)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	if err := tt.Click("Edit Keyboard layout"); err != nil {
+		t.Fatal(err)
+	}
+	kb, ok := tt.AccessByRole(ui.RoleComboBox, "Keyboard layout")
+	if a.page != pageWelcome || !ok {
+		t.Fatal("Review did not return to the keyboard picker on Welcome")
+	}
+	tt.ClickAt(kb.Bounds.Center())
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("de")
+	tt.Key(0, ui.KeyTab)
+	if err := tt.Click("Get started"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.page != pageImage || a.c.keyboard != "us" || !tt.HasText(keyboardFallback) {
+		t.Fatalf("US fallback was not shown on the next page: page=%v layout=%q notice=%q", a.page, a.c.keyboard, a.kb.notice)
+	}
+}
+
 func TestKeyboardCoverage(t *testing.T) {
 	// Desktop test runners without the live ISO's runtime can still run
 	// the transition tests with a fake probe. The real US probe must pass
@@ -169,7 +204,7 @@ func TestExternalDesktopKeepsSelectedKeyboard(t *testing.T) {
 	if err := a.startKeyboard(Options{}); err != nil {
 		t.Fatal(err)
 	}
-	a.goTo(pageRegion)
+	a.goTo(pageWelcome)
 	a.changed()
 	tt := ui.NewTester(a.view, 1120, 980)
 	tt.Frame()
@@ -182,10 +217,11 @@ func TestExternalDesktopKeepsSelectedKeyboard(t *testing.T) {
 	tt.Type("de:nodeadkeys")
 	tt.Key(0, ui.KeyTab)
 	tt.Key(ui.Alt, ui.KeyRight)
-	if a.page != pageSecurity || a.leaving || a.kb.managed() || a.c.keyboard != "de:nodeadkeys" || a.c.password != "" {
+	if a.page != pageImage || a.leaving || a.kb.managed() || a.c.keyboard != "de:nodeadkeys" || a.c.password != "" {
 		t.Fatalf("page=%v layout=%q chosen=%q leaving=%t managed=%t password cleared=%t refusal=%q", a.page, a.c.keyboard, a.kb.chosen, a.leaving, a.kb.managed(), a.c.password == "", a.refused.text)
 	}
 	a.c.encryption = "luks-passphrase"
+	a.goTo(pageSecurity)
 	a.changed()
 	tt.Frame()
 	for _, label := range []string{"Encryption passphrase", "One-time MOK password"} {

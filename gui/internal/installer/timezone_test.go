@@ -98,8 +98,8 @@ func TestTimeZoneExactIDSurvivesEnterAndTab(t *testing.T) {
 				if got := a.c.timezone; got != zone.id {
 					t.Fatalf("%s kept %q, want %q", key.name, got, zone.id)
 				}
-				if key.key == ui.KeyTab && !tt.Focused("Keyboard layout") {
-					t.Errorf("Tab moved focus to %q, want Keyboard layout", focusedName(tt))
+				if key.key == ui.KeyTab && tt.Focused("Time zone") {
+					t.Error("Tab did not leave the time zone field")
 				}
 			})
 		}

@@ -629,22 +629,6 @@ func TestAssembleRecipeWizardBugGuards(t *testing.T) {
 }
 
 func TestWizardInteractiveBranchContracts(t *testing.T) {
-	t.Run("review start-over quit and install", func(t *testing.T) {
-		for _, tc := range []struct {
-			action          string
-			startOver, quit bool
-		}{
-			{action: actionInstall},
-			{action: actionStartOver, startOver: true},
-			{action: actionQuit, quit: true},
-		} {
-			startOver, quit := reviewAction(tc.action)
-			if startOver != tc.startOver || quit != tc.quit {
-				t.Errorf("reviewAction(%q) = (%v,%v), want (%v,%v)", tc.action, startOver, quit, tc.startOver, tc.quit)
-			}
-		}
-	})
-
 	t.Run("disk refusal and rescan", func(t *testing.T) {
 		reasons := map[string]string{"/dev/vda": "it is the disk this system is running from", "/dev/vdb": ""}
 		if err := diskChoiceError(reasons, "/dev/vda"); err == nil || !strings.Contains(err.Error(), "cannot install") {

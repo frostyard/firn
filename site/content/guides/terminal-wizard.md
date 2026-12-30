@@ -8,7 +8,11 @@ Run `firn` as root from live media, or select the installer ISO's console boot e
 
 ## Move between fields and pages
 
-Follow the key hints in each form. Press Enter on the welcome page to begin. Shift+Tab moves backwards through fields; at a page's first field it returns to the previous page. Esc or Ctrl+C quits during recipe collection.
+Follow the key hints in each form. On **Welcome**, press Enter and choose the keyboard layout for the account password and sign-in. On a local Linux console, choose English (US), English (UK), German, German (no dead keys), or French. If the installer cannot switch a local console, it explains the English (US) fallback. On serial or SSH, enter the layout you want for sign-in and activate it on your own computer before typing the account password. Firn does not change a serial or SSH keymap. Changing the choice clears any passwords you already entered.
+
+The keyboard picker moves from **System** to **Welcome** after Firn 0.15.0. If the local installer shows a **Network** step, plug in Ethernet or choose **Open Wi-Fi** to connect with your chosen layout. Quit the Wi-Fi tool to return to the wizard. If the map cannot load, retry or plug in Ethernet.
+
+Shift+Tab moves backwards through fields; at a page's first field it returns to the previous page. Esc or Ctrl+C quits during recipe collection.
 
 An invalid value blocks forward progress, but does not prevent backwards navigation to correct an earlier answer.
 
@@ -28,7 +32,7 @@ See [disks and encryption](disks-and-encryption.md) for layouts and refusal rule
 
 ## Configure the system
 
-Enter a hostname. Leave locale or time zone empty to keep the image default. Choose the keyboard layout for the account password and sign-in. On a local Linux console, choose English (US), English (UK), German, German (no dead keys), or French. If the installer cannot switch a local console, it explains the English (US) fallback. On serial or SSH, enter the layout you want for sign-in and activate it on your own computer before typing the account password; the installer cannot switch your terminal for you. Changing the choice clears any passwords you already entered.
+Enter a hostname. Leave locale or time zone empty to keep the image default.
 
 You can paste root SSH public keys. Each non-empty line must be an OpenSSH public-key record; do not paste a private key or `authorized_keys` options.
 

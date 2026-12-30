@@ -23,6 +23,7 @@ import (
 
 	"github.com/frostyard/firn/internal/bootcimg"
 	"github.com/frostyard/firn/internal/catalog"
+	"github.com/frostyard/firn/internal/consolewifi"
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/platform"
 	"github.com/frostyard/firn/internal/progress"
@@ -73,7 +74,7 @@ var pageMeta = [pageCount]struct {
 	pageImage:    {"System", "Choose your system", "Pick the snosi image to install. Each is a signed bootc image that updates itself atomically.", iconMonitor},
 	pageStorage:  {"Storage", "Where should it go?", "Choose the disk to install to and how to format it.", iconDrive},
 	pageSecurity: {"Security", "Protect your data", "Encrypt the disk so its contents stay private if the computer is lost or stolen.", iconLock},
-	pageRegion:   {"Region", "Name and region", "Name this computer and set its language, time zone and keyboard.", iconGlobe},
+	pageRegion:   {"Region", "Name and region", "Name this computer and set its language and time zone.", iconGlobe},
 	pageAccount:  {"Account", "Create your account", "This is the account you will sign in with.", iconUser},
 	pageApps:     {"Apps", "Choose your apps", "Install Flatpak apps along with the system.", iconPackage},
 	pageReview:   {"Review", "Ready to install", "Check your choices.", iconList},
@@ -118,6 +119,7 @@ type app struct {
 	network      networkState
 	networkBusy  bool
 	networkProbe bootcimg.Prober
+	consoleWiFi  bool
 
 	disks        []diskInfo
 	disksErr     string
@@ -393,10 +395,7 @@ func newApp(o Options) (*app, error) {
 
 		screenReaderBoot: os.Getenv("FIRN_SCREEN_READER") != "",
 	}
-	if o.Kiosk && !o.Demo {
-		a.networkRef = stockRegistryRef(entries)
-		a.networkProbe = bootcimg.HTTPRegistryProbe
-	}
+	a.configureWelcomeNetwork(o, consolewifi.Available)
 	if warn != nil {
 		a.notices = append(a.notices, warn.Error())
 	}
@@ -435,6 +434,14 @@ func newApp(o Options) (*app, error) {
 		return nil, err
 	}
 	return a, nil
+}
+
+func (a *app) configureWelcomeNetwork(o Options, wifiAvailable func() bool) {
+	if o.Kiosk && !o.Demo {
+		a.networkRef = stockRegistryRef(a.catalog)
+		a.networkProbe = bootcimg.HTTPRegistryProbe
+		a.consoleWiFi = wifiAvailable()
+	}
 }
 
 // probeMachine resolves the machine facts, honoring overrides. The demo
@@ -699,8 +706,8 @@ func (a *app) canReach(p page) bool {
 	if a.page == pageInstall || p >= pageInstall || p > a.furthest {
 		return false
 	}
-	if p > pageRegion && a.kb.canChoose() && a.c.keyboard != a.kb.chosen {
-		return false // Continue on Region first to commit the new layout.
+	if p > pageWelcome && a.kb.canChoose() && a.c.keyboard != a.kb.chosen {
+		return false // Continue on Welcome first to commit the new layout.
 	}
 	for q := pageWelcome; q < p; q++ {
 		if !a.pageValid(q) {
@@ -740,7 +747,7 @@ func (a *app) next() {
 	if a.refuseThrough(a.page) {
 		return
 	}
-	if a.page == pageRegion {
+	if a.page == pageWelcome {
 		a.chooseKeyboard()
 	}
 	a.goTo(a.page + 1)

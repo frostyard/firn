@@ -15,6 +15,7 @@ import (
 // page's in the order the page shows them. The names are the ones on the page.
 var formFields = []struct{ id, name string }{
 	{fieldUEFI, "This computer cannot run snosi"},
+	{"system.keyboard", "Keyboard layout"},
 	{fieldNetwork, "Network"},
 
 	{"image.ref", "System image"},
@@ -37,7 +38,6 @@ var formFields = []struct{ id, name string }{
 	{"system.hostname", "Hostname"},
 	{"system.locale", "Language and formats"},
 	{"system.timezone", "Time zone"},
-	{"system.keyboard", "Keyboard layout"},
 	{fieldRootSSHKey, "Authorized SSH keys"},
 
 	{"system.user.fullname", "Full name"},

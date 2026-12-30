@@ -124,11 +124,11 @@ func requireSecret(add func(string, string, bool), secret, confirm, field, confi
 // one of them keeps the user on that page. Anything unclaimed surfaces on
 // the review page.
 var pageFields = map[page][]string{
-	pageWelcome:  {fieldUEFI, fieldNetwork},
+	pageWelcome:  {fieldUEFI, fieldNetwork, "system.keyboard"},
 	pageImage:    {"image.", "target.bootloader"},
 	pageStorage:  {fieldDisk, "target.disk", "target.filesystem", "target.btrfs_subvolumes"},
 	pageSecurity: {"security.", fieldPassphrase, fieldPassphraseConfirm, fieldMokPassword, fieldMokConfirm},
-	pageRegion:   {"system.hostname", "system.locale", "system.timezone", "system.keyboard", "system.root_ssh_authorized_key"},
+	pageRegion:   {"system.hostname", "system.locale", "system.timezone", "system.root_ssh_authorized_key"},
 	pageAccount:  {"system.user.", fieldPassword, fieldPasswordConfirm},
 	pageApps:     {"system.flatpaks", "system.core_flatpaks", fieldCorePreview},
 }

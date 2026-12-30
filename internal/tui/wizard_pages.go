@@ -19,9 +19,10 @@ import (
 
 // Review-page actions.
 const (
-	actionInstall   = "install"
-	actionStartOver = "start-over"
-	actionQuit      = "quit"
+	actionInstall      = "install"
+	actionEditKeyboard = "edit-keyboard"
+	actionStartOver    = "start-over"
+	actionQuit         = "quit"
 )
 
 // rescanValue is the sentinel disk-picker option that re-enumerates.
@@ -39,14 +40,21 @@ func (w *wizard) welcomeForm() *huh.Form {
 			fmt.Fprintf(&b, "- %s\n", notice)
 		}
 	}
-	b.WriteString("\nPress enter to begin; esc quits at any point.")
-	return huh.NewForm(huh.NewGroup(
-		huh.NewNote().
-			Title("snosi installer").
-			Description(b.String()).
-			Next(true).
-			NextLabel("Begin"),
-	))
+	b.WriteString("\nPress Enter to choose a keyboard layout; Esc quits at any point.")
+	return huh.NewForm(
+		huh.NewGroup(huh.NewNote().Title("snosi installer").Description(b.String()).Next(true).NextLabel("Begin")),
+		huh.NewGroup(w.keyboardField()),
+	)
+}
+
+func (w *wizard) networkForm(connect *bool, result string) *huh.Form {
+	description := "Connect to Wi-Fi using " + consoleLayoutName(w.c.keyboard) + ", or plug in Ethernet."
+	if result != "" {
+		description += "\n\n" + result
+	}
+	return huh.NewForm(huh.NewGroup(huh.NewSelect[bool]().Title("Network").
+		Description(description).
+		Options(huh.NewOption("Continue", false), huh.NewOption("Open Wi-Fi", true)).Value(connect)))
 }
 
 func (w *wizard) imagePage(ctx context.Context) (quit bool, err error) {
@@ -356,7 +364,6 @@ func (w *wizard) systemForm() *huh.Form {
 				Suggestions(timezoneSuggestions(w.opts.Machine.ZoneinfoDir)).
 				Value(&w.c.timezone).
 				Validate(w.skipWhenBacking(validateTimezoneInput(w.opts.Machine.ZoneinfoDir))),
-			w.keyboardField(),
 		),
 		huh.NewGroup(
 			huh.NewText().
@@ -544,17 +551,14 @@ func (w *wizard) reviewForm(recipeTOML string, issues []recipe.Issue, action *st
 	// (observed live in the TUI E2E). Escape markdown emphasis so the
 	// TOML shows byte-exact.
 	desc = escapeMarkdown(desc)
+	options := []huh.Option[string]{huh.NewOption("Install", actionInstall)}
+	if w.keyboard.apply != nil || w.keyboard.remote {
+		options = append(options, huh.NewOption("Edit keyboard layout on Welcome", actionEditKeyboard))
+	}
+	options = append(options, huh.NewOption("Start over", actionStartOver), huh.NewOption("Quit without installing", actionQuit))
 	return huh.NewForm(huh.NewGroup(
-		huh.NewNote().
-			Title("Review — this exact recipe will be installed").
-			Description(desc),
-		huh.NewSelect[string]().
-			Options(
-				huh.NewOption("Install", actionInstall),
-				huh.NewOption("Start over", actionStartOver),
-				huh.NewOption("Quit without installing", actionQuit),
-			).
-			Value(action),
+		huh.NewNote().Title("Review — this exact recipe will be installed").Description(desc),
+		huh.NewSelect[string]().Options(options...).Value(action),
 	))
 }
 
