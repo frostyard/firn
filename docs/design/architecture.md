@@ -434,6 +434,9 @@ pipeline in-process.
   shows the default and keeps **No encryption** visible; navigating the
   wizard does not reset the choice. The recipe still records an explicit
   mode ([ADR-0025](../adr/0025-default-graphical-encryption-to-tpm2.md)).
+  Both wizards describe the US startup layout at the disk passphrase field,
+  without consulting the passphrase or the installed layout
+  ([ADR-0028](../adr/0028-explain-startup-keyboard-layout-at-passphrase-entry.md)).
   Optional fields are prefilled
   from the session (`$LC_ALL`/`$LANG`, `/etc/localtime`,
   `/etc/default/keyboard`) and the hostname from the image name, only when

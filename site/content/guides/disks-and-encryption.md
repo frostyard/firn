@@ -70,6 +70,8 @@ TPM modes fail validation when no TPM is detected; there is no silent fallback. 
 
 ## Supply a passphrase
 
+Choose a passphrase you can type with the US keyboard layout used at startup. The graphical and terminal installers show this advice next to the disk passphrase field.
+
 Passphrase modes require exactly 1 of `passphrase` or `passphrase_file`. Prefer a 0600 regular file for a headless recipe:
 
 ```toml

@@ -1253,6 +1253,28 @@ func TestUserFormCorrectingMismatchedPasswordCompletes(t *testing.T) {
 	}
 }
 
+func TestSecurityFormPassphraseExplainsStartupKeyboard(t *testing.T) {
+	const hint = "Use a passphrase you can type with the US keyboard layout used at startup."
+	for _, mode := range []string{"none", "tpm2-luks", "luks-passphrase", "tpm2-luks-passphrase"} {
+		t.Run(mode, func(t *testing.T) {
+			w := &wizard{
+				opts: WizardOpts{Machine: recipe.Env{TPM: true, SecureBoot: true}},
+				c:    wizardChoices{entry: bootcEntry(), encryption: mode},
+			}
+			m := newPageModel(w, w.securityForm())
+			pumpKeys(t, m, tea.WindowSizeMsg{Width: 80, Height: 24}, keyEnter)
+			view := ansi.Strip(m.View())
+			want := mode == "luks-passphrase" || mode == "tpm2-luks-passphrase"
+			if strings.Contains(view, hint) != want {
+				t.Fatalf("startup keyboard hint: want visible=%v after choosing %s; screen:\n%s", want, mode, view)
+			}
+			if want && !strings.Contains(view, "Encryption passphrase") {
+				t.Error("hint is not shown with the passphrase field")
+			}
+		})
+	}
+}
+
 func TestSecurityFormPassphraseMismatchAllowsBack(t *testing.T) {
 	w := &wizard{c: wizardChoices{entry: bootcEntry(), encryption: "luks-passphrase"}}
 	m := newPageModel(w, w.securityForm())

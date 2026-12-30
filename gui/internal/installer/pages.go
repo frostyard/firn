@@ -536,9 +536,13 @@ func (a *app) secretPair(label string, secret, confirm *string, field, confirmFi
 	// assistive technology that its text, the password, was removed.
 	ui.DynamicOn(a.shows(func() bool { return a.screenReaderBoot || !a.showSecret }), func(hidden bool) {
 		grid(2).Style(s.GapX(14), s.GapY(4)).Children(func() {
-			a.field(field, ui.Field(label, func() {
+			input := ui.Field(label, func() {
 				ui.TextInput(first).Password(hidden).Label(label)
-			}))
+			})
+			if field == fieldPassphrase {
+				input.Description("Use a passphrase you can type with the US keyboard layout used at startup.")
+			}
+			a.field(field, input)
 			a.field(confirmField, ui.Field("Confirm", func() {
 				ui.TextInput(second).Password(hidden).Label("Confirm " + strings.ToLower(label)).OnFocusLeave(announceOnLeave)
 			}).Description(matchHint))

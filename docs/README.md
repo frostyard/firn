@@ -20,6 +20,7 @@ Docs are split by the question they answer:
 
 ### Decisions (ADRs)
 
+- [0028 — Explain the startup keyboard layout at passphrase entry (Proposed)](adr/0028-explain-startup-keyboard-layout-at-passphrase-entry.md)
 - [0001 — Record architecture decisions](adr/0001-record-architecture-decisions.md)
 - [0002 — Agent-portable instruction surface](adr/0002-agent-portable-instruction-surface.md)
 - [0003 — Rewrite fisherman as firn rather than hard-forking](adr/0003-rewrite-fisherman-as-firn.md)
