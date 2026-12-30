@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Account password entry on the local terminal installer",
+  "correction": "Check direct typing by physical key and modifier against the installed sign-in layout, not only by ASCII coverage. Keep the spacing acute on the Brazilian, Swedish, and German no-dead-keys layouts distinct from apostrophe, and restore a clean US map when leaving Account.",
+  "evidence": "The review of Firn #250 found that ckbcomp turns the direct spacing acute into an apostrophe at three positions. The offline XKB comparison reproduces all three mismatches without the fix.",
+  "promoted_to": "internal/tui/keyboard_keymap_test.go"
+}

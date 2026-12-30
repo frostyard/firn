@@ -1,13 +1,19 @@
 package tui
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
+	"unicode"
+
+	"github.com/frostyard/firn/internal/consolewifi"
 )
 
 var (
@@ -103,29 +109,104 @@ func consoleTypingKey(key int) bool {
 		key == 57 || key == 86 || key == 89 || key == 124
 }
 
-func TestConsoleUSRestoreOverlaysABNT2AndJIS(t *testing.T) {
+// Compare physical keys, not just the set of characters that can be typed.
+// On sign-in the selected evdev/pc105 layout is applied by XKB. Test its
+// direct printable BMP characters; dead keys, Caps Lock, and characters
+// outside the Linux VT's keymap range are not covered by this comparison.
+func TestConsoleMatchesXKBDirectCharacters(t *testing.T) {
+	requireConsoleTools(t)
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 is not installed")
+	}
+	probe := `import ctypes, pathlib; ctypes.CDLL("libxkbcommon.so.0"); assert pathlib.Path("/usr/share/X11/xkb/rules/evdev").is_file()`
+	if err := exec.CommandContext(t.Context(), python, "-I", "-c", probe).Run(); err != nil {
+		t.Skip("libxkbcommon or evdev rules are not installed")
+	}
+	for _, layout := range consolewifi.Layouts() {
+		t.Run(layout.Spec, func(t *testing.T) {
+			maps := compiledConsoleTables(t, consoleMapInput(layout.Spec, rawConsoleMap(t, layout.Spec)))
+			xkb := xkbCharacters(t, python, layout.Spec)
+			if maps["plain"][42] != 0xf700 {
+				t.Fatal("left Shift does not reach the Shift table")
+			}
+			hasAltGr := maps["plain"][100] == 0xf701
+			for _, level := range []string{"plain", "shift", "altgr", "shift_altgr"} {
+				if len(xkb[level]) != 128 {
+					t.Fatalf("XKB did not report all %s keycodes", level)
+				}
+				for key, want := range xkb[level] {
+					if !consoleTypingKey(key) || !unicode.IsGraphic(want) || want > 0xffff {
+						continue
+					}
+					if !hasAltGr && (level == "altgr" || level == "shift_altgr") {
+						// Some layouts use right Alt as Meta on the VT. They
+						// must not rely on it to reach other XKB characters.
+						base := "plain"
+						if level == "shift_altgr" {
+							base = "shift"
+						}
+						if want != xkb[base][key] {
+							t.Errorf("%s keycode %d: XKB types %+q, but right Alt does not reach this console level", level, key, want)
+						}
+						continue
+					}
+					if got := consoleValue(maps[level][key]); got != want {
+						t.Errorf("%s keycode %d: console types %#U, sign-in types %#U", level, key, got, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func xkbCharacters(t *testing.T, python, spec string) map[string][]rune {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, python, "-I", "testdata/xkb-characters.py", spec).Output()
+	if err != nil {
+		t.Fatalf("XKB characters: %v", err)
+	}
+	var keys map[string][]rune
+	if err := json.Unmarshal(out, &keys); err != nil {
+		t.Fatalf("decode XKB characters: %v", err)
+	}
+	return keys
+}
+
+func TestConsoleUSRestoreClearsLayoutChanges(t *testing.T) {
 	requireConsoleTools(t)
 	us := rawConsoleMap(t, "us")
+	plainUS := compiledConsoleTables(t, consoleMapInput("us", us))
+	if len(plainUS) != 128 {
+		t.Fatalf("expected all 128 modifier tables, got %d", len(plainUS))
+	}
 	const void = 0xf200 // kernel K_HOLE
-	for _, spec := range []string{"br", "jp"} {
+	for _, spec := range []string{"br", "jp", "de:nodeadkeys", "se"} {
 		t.Run(spec, func(t *testing.T) {
 			prior := rawConsoleMap(t, spec)
-			// The raw US output omits both rows. Overlaying it alone
-			// is the negative control: a foreign key must survive.
-			uncleared := compiledConsoleTables(t, io.MultiReader(
-				consoleMapInput(spec, prior), consoleMapInput(spec, us)))
-			if uncleared["plain"][89] == void || (spec == "jp" && uncleared["plain"][124] == void) {
-				t.Fatal("test must start with a foreign key that raw US leaves behind")
+			if spec == "br" || spec == "jp" {
+				// The raw US output omits both rows. Overlaying it alone
+				// is the negative control: a foreign key must survive.
+				uncleared := compiledConsoleTables(t, io.MultiReader(
+					consoleMapInput(spec, prior), bytes.NewReader(us)))
+				if uncleared["plain"][89] == void || (spec == "jp" && uncleared["plain"][124] == void) {
+					t.Fatal("test must start with a foreign key that raw US leaves behind")
+				}
 			}
 
 			restored := compiledConsoleTables(t, io.MultiReader(
 				consoleMapInput(spec, prior), consoleMapInput("us", us)))
-			if len(restored) != 128 {
-				t.Fatalf("expected all 128 modifier tables, got %d", len(restored))
+			if len(restored) != len(plainUS) {
+				t.Fatalf("restored %d modifier tables, want %d", len(restored), len(plainUS))
 			}
-			for table, keys := range restored {
-				if len(keys) <= 124 || keys[89] != void || keys[124] != void {
-					t.Errorf("%s: US did not clear both extra keys", table)
+			for table, keys := range plainUS {
+				if !slices.Equal(restored[table], keys) {
+					t.Errorf("%s: restored table differs from plain US", table)
+				}
+				if keys[89] != void || keys[124] != void {
+					t.Errorf("%s: plain US did not explicitly clear both extra keys", table)
 				}
 			}
 		})

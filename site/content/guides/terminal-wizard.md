@@ -48,6 +48,12 @@ When Secure Boot is active, choose MOK enrollment or skip. Enrollment starts sel
 
 User creation starts enabled. The Account step shows the keyboard layout to use for the account password and sign-in. On a local console, use characters you can type directly rather than dead-key sequences: Linux console composition can differ from graphical sign-in (for example, German dead acute followed by `c`). Enter the username, optional full name, password and confirmation, then select supplementary groups. The catalog can preselect groups; without catalog defaults, `sudo` is selected. Groups absent from the installed image are skipped and reported. Additional groups accept commas or spaces. User SSH public keys are optional.
 
+The spacing acute accent (`´`) is a character on its own, not a dead key. Use the same keys in the text installer and at graphical sign-in:
+
+- **German (no dead keys):** Press the key just left of Backspace without a modifier.
+- **Portuguese (Brazil):** Hold right Alt and press the acute key just right of P.
+- **Swedish:** Hold right Alt and press the key at the US backslash position.
+
 Without a created user, arrange a supported way to log in, such as the configured root SSH key. Do not assume that omitting a user creates an account automatically.
 
 ## Choose apps

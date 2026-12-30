@@ -71,13 +71,22 @@ func consoleKeymapArgs(spec string) []string {
 }
 
 func consoleMapInput(spec string, keymap []byte) io.Reader {
-	// loadkeys leaves omitted keycodes intact in each loaded table. Plain
-	// US omits the ABNT2/JIS keys that br or jp filled; explicitly clear
-	// them at every modifier level before accepting a startup password.
-	// Keep the same reset in snosi's firn-wifi helper.
 	suffix := "\n"
-	if spec == "us" {
+	switch spec {
+	case "us":
+		// loadkeys leaves omitted keycodes intact in each loaded table.
+		// Clear the ABNT2/JIS keys at every modifier level. Keep this
+		// reset in sync with snosi's firn-wifi helper.
 		suffix += "keycode 89 = VoidSymbol\nkeycode 124 = VoidSymbol\n"
+	// ckbcomp deliberately converts XKB's spacing acute to an apostrophe.
+	// Override only the affected Linux keycode and modifier level so the
+	// keys match graphical sign-in without changing apostrophes or dead keys.
+	case "de:nodeadkeys":
+		suffix += "plain keycode 13 = U+00B4\n"
+	case "br":
+		suffix += "altgr keycode 26 = U+00B4\n"
+	case "se":
+		suffix += "altgr keycode 43 = U+00B4\n"
 	}
 
 	// UTF-8 ckbcomp output contains dead keys but no compose table.
