@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 
 	"github.com/frostyard/firn/internal/bootcimg"
@@ -39,7 +40,7 @@ type tuiRuntime struct {
 	removeSession func(string) error
 	runWizard     func(context.Context, tui.WizardOpts) (*tui.WizardResult, error)
 	writeRecipe   func(string, []byte, recipe.Env) (string, *recipe.Loaded, error)
-	runInstall    func(context.Context, *pipeline.Env, *recipe.Loaded) (tui.InstallResult, error)
+	runInstall    func(context.Context, *pipeline.Env, *recipe.Loaded, <-chan os.Signal) (tui.InstallResult, error)
 	stderr        io.Writer
 }
 
@@ -87,21 +88,52 @@ func (rt tuiRuntime) withDefaults() tuiRuntime {
 var errRetryDisk = errors.New("retry disk release")
 
 func runTUIWithRuntime(parent context.Context, o tuiOptions, rt tuiRuntime) error {
+	if parent == nil {
+		parent = context.Background()
+	}
+	// One owner across all screens, including the handoff to progress. Tea's
+	// own signal handler can deadlock if it sends a quit after the context
+	// has already ended Tea's event loop.
+	stops := make(chan os.Signal, 1)
+	signal.Notify(stops, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(stops)
 	for {
-		err := runTUIAttempt(parent, o, rt)
+		err := runTUIAttempt(parent, o, rt, stops)
 		if !errors.Is(err, errRetryDisk) {
 			return err
 		}
 	}
 }
 
-func runTUIAttempt(parent context.Context, o tuiOptions, rt tuiRuntime) (retErr error) {
+func runTUIAttempt(parent context.Context, o tuiOptions, rt tuiRuntime, stops <-chan os.Signal) (retErr error) {
 	rt = rt.withDefaults()
-	if parent == nil {
-		parent = context.Background()
-	}
-	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	setupDone, joined := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(joined)
+		select {
+		case <-stops:
+			cancel()
+		case <-ctx.Done():
+		case <-setupDone:
+		}
+	}()
+	finishSetup := sync.OnceFunc(func() {
+		close(setupDone)
+		<-joined
+	})
+	setup := true
+	var removeErr error
+	defer func() {
+		finishSetup()
+		if setup && ctx.Err() != nil && errors.Is(retErr, ctx.Err()) {
+			printTUIStopHint()
+		}
+		if removeErr != nil {
+			retErr = errors.Join(retErr, removeErr)
+		}
+	}()
 
 	env := &pipeline.Env{
 		Machine:       recipe.Env{ZoneinfoDir: "/usr/share/zoneinfo", Now: clock},
@@ -146,7 +178,7 @@ func runTUIAttempt(parent context.Context, o tuiOptions, rt tuiRuntime) (retErr 
 			return
 		}
 		if err := rt.removeSession(sessionDir); err != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("remove abandoned wizard session %s: %w", sessionDir, err))
+			removeErr = fmt.Errorf("remove abandoned wizard session %s: %w", sessionDir, err)
 		}
 	}()
 
@@ -158,10 +190,10 @@ func runTUIAttempt(parent context.Context, o tuiOptions, rt tuiRuntime) (retErr 
 		Notices:    notices,
 		SessionDir: sessionDir,
 	})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
-		if ctx.Err() != nil {
-			return err
-		}
 		return rt.holdError(ctx, "installer setup failed", err)
 	}
 	if confirmed == nil {
@@ -175,7 +207,6 @@ func runTUIAttempt(parent context.Context, o tuiOptions, rt tuiRuntime) (retErr 
 	// A persisted recipe owns this session from here through installer reboot,
 	// including when the install itself fails and the reproduction artifact is
 	// most useful.
-	keepSession = true
 	env.Recipe = &l.Recipe
 	env.SelectedDisk = &confirmed.Disk
 	env.ConfirmedRelease = confirmed.Release
@@ -185,8 +216,21 @@ func runTUIAttempt(parent context.Context, o tuiOptions, rt tuiRuntime) (retErr 
 	// same rule the install command enforces via --confirm for headless
 	// runs (docs/design/architecture.md, Operational notes).
 
-	res, uiErr := rt.runInstall(ctx, env, l)
-	if res.RetryDisk && uiErr == nil && ctx.Err() == nil {
+	// A signal before the handoff cancels setup. A subsequent signal is
+	// read by the install view so it can wait for cleanup or ask about a key.
+	finishSetup()
+	select {
+	case <-stops:
+		cancel() // a request queued during the handoff still precedes install
+	default:
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	setup = false
+	res, uiErr := rt.runInstall(parent, env, l, stops)
+	keepSession = !res.StoppedEarly
+	if res.RetryDisk && uiErr == nil && parent.Err() == nil {
 		return errRetryDisk
 	}
 	return reportTUIResult(rt.stderr, res, uiErr, path, l.Recipe.Target.Disk)
@@ -194,8 +238,22 @@ func runTUIAttempt(parent context.Context, o tuiOptions, rt tuiRuntime) (retErr 
 
 // runTUIInstall bridges the assembled engine to the in-process TUI progress
 // consumer.
-func runTUIInstall(ctx context.Context, env *pipeline.Env, l *recipe.Loaded) (tui.InstallResult, error) {
-	return runTUIInstallWithView(ctx, env, l, steps.Assemble(l), tui.RunInstall)
+func runTUIInstall(ctx context.Context, env *pipeline.Env, l *recipe.Loaded, stops <-chan os.Signal) (tui.InstallResult, error) {
+	p := steps.Assemble(l)
+	return runTUIInstallWithView(ctx, env, l, p, installView(p, stops))
+}
+
+func installView(p *pipeline.Pipeline, stops <-chan os.Signal) func(context.Context, <-chan progress.Event, context.CancelFunc, func()) (tui.InstallResult, error) {
+	preflight := 0
+	for _, step := range p.Steps {
+		if !step.Preflight {
+			break
+		}
+		preflight++
+	}
+	return func(ctx context.Context, events <-chan progress.Event, cancel context.CancelFunc, acknowledge func()) (tui.InstallResult, error) {
+		return tui.RunInstall(ctx, events, cancel, acknowledge, stops, preflight)
+	}
 }
 
 // runTUIInstallWithView lets tests exercise the bridge without a TTY or disks.
@@ -205,7 +263,9 @@ func runTUIInstallWithView(ctx context.Context, env *pipeline.Env, l *recipe.Loa
 	// The in-process channel is the interactive flow's only progress consumer
 	// (ADR-0007). NDJSON is headless-only because the TUI owns stdout.
 	ch := progress.NewChannel(64)
-	ictx, cancel := context.WithCancel(ctx)
+	// The view, not the command's context, decides when it is safe to
+	// cancel (in particular, a pending key needs a decision first).
+	ictx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 	ack := make(chan struct{})
 	env.Emitter = deprecationEmitter{
@@ -241,6 +301,10 @@ func runTUIInstallWithView(ctx context.Context, env *pipeline.Env, l *recipe.Loa
 // gated install view; unlike the headless renderer, this path never repeats
 // them into stderr, console scrollback, or journal-directed logs.
 func reportTUIResult(stderr io.Writer, res tui.InstallResult, uiErr error, path, disk string) error {
+	if res.StoppedEarly && uiErr == nil {
+		printTUIStopHint()
+		return errTUIStopped
+	}
 	var runErr error
 	switch {
 	case uiErr != nil:

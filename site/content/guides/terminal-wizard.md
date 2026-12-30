@@ -12,7 +12,7 @@ Follow the key hints in each form. On **Welcome**, press Enter and choose the ke
 
 The keyboard picker moves from **System** to **Welcome** after Firn 0.15.0. If the local installer shows a **Network** step, plug in Ethernet or choose **Open Wi-Fi** to connect with your chosen layout. Quit the Wi-Fi tool to return to the wizard. If the map cannot load, retry or plug in Ethernet.
 
-Shift+Tab moves backwards through fields; at a page's first field it returns to the previous page. Esc or Ctrl+C quits during recipe collection.
+Shift+Tab moves backwards through fields; at a page's first field it returns to the previous page. Ctrl+C quits during recipe collection.
 
 An invalid value blocks forward progress, but does not prevent backwards navigation to correct an earlier answer.
 
@@ -62,8 +62,8 @@ The installer checks the chosen disk in preflight, before initial partitioning w
 
 The progress view shows steps, warnings with stable codes and the final summary. Getting the system image, writing it to disk and installing apps can take several minutes. For these steps the installer shows what it is doing and how long the step has been running, rather than guessing a percentage. When apps need to be downloaded, it shows the current app ID, its place in the list, and how many downloads it has tried. It does not estimate how much time is left.
 
-Ctrl+C during installation cancels the pipeline and keeps the view open while cleanup runs. It cannot undo disk changes. The final screen remains until you dismiss it.
+Once the progress view opens, use Ctrl+C to request a stop; Esc does not stop a running install. During the initial checks, the installer cancels the checks and exits. If you started from a shell, run `firn` again. Once it starts work that may change the disk (including releasing storage), it waits for safe cleanup and then shows the outcome. Stopping cannot undo disk changes. When the operating system asks the installer to stop, it exits after cleanup instead of waiting for you to dismiss the outcome. A system stop during setup also exits with the restart hint. The nonzero exit lets the live ISO's kiosk restart the installer when the service itself was not stopped. Its built-in `tty1` service can clear the screen as it restarts.
 
 On success, the console tells you to restart and boot from the installed disk. If the install ran the MOK enrollment step, it also names the blue **MokManager** menu and explains how to complete an expected enrollment. Follow the [Secure Boot guide](secure-boot.md#complete-the-next-boot) if you need more detail. Press **Enter** to exit the installer; this does not restart the computer. On the live ISO, the console may go blank after you exit.
 
-For TPM-only encryption, the install pauses before formatting the encrypted partition. Save all four groups of eight letters somewhere other than the target disk, then press Enter. The key is cleared and the install resumes. At boot, [type the key in lowercase, without spaces](disks-and-encryption.md#enter-the-key-at-boot). The saved recipe and secret files stay in the run's private `/run/firn` session until reboot; see [headless reuse](headless-install.md#reuse-a-wizard-recipe).
+For TPM-only encryption, the install pauses before formatting the encrypted partition. Save all four groups of eight letters somewhere other than the target disk, then press Enter. The key is cleared and the install resumes. If you press Esc or Ctrl+C, or the system asks the installer to stop while the key is on screen, the installer asks before clearing it. Press **N** to keep the key on screen or **Y** to stop the installation without saving it. At boot, [type the saved key in lowercase, without spaces](disks-and-encryption.md#enter-the-key-at-boot). The saved recipe and secret files stay in the run's private `/run/firn` session until reboot, unless you stop during preflight; see [headless reuse](headless-install.md#reuse-a-wizard-recipe).

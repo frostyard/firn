@@ -88,9 +88,9 @@ The ISO's systemd kiosk directs stderr to the journal. On the live environment, 
 journalctl -b
 ```
 
-The terminal and graphical progress screens show warnings and the outcome. The GUI keeps an in-memory activity log, not a durable log file. The TUI final screen stays until dismissed.
+The terminal and graphical progress screens show warnings and the outcome. The GUI keeps an in-memory activity log, not a durable log file. The TUI final screen stays until dismissed, except after a system stop: it then closes after cleanup instead of waiting for a keypress.
 
-Saved interactive recipes and secret files are under the run's private `/run/firn` session directory, available through the printed headless command until reboot. They are installation inputs, not logs. Do not attach the whole directory to a report.
+When the installer prints a headless command, it uses the saved recipe and secret files under the run's private `/run/firn` session directory until reboot. A clean stop during the terminal installer's initial checks removes that session instead. They are installation inputs, not logs. Do not attach the whole directory to a report.
 
 !!! warning "Redact before sharing"
 

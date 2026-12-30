@@ -84,7 +84,7 @@ This is a section fragment, not a complete recipe. Create the file securely befo
 
 ## Keep the recovery material
 
-With `tpm2-luks`, Firn generates a recovery key. Store it outside the encrypted machine. Both interactive installers pause before formatting the encrypted partition and show the key in four groups of eight letters. The [graphical installer](graphical-installer.md#confirm-and-finish) checks a USB copy it wrote or asks you to type two groups from a copy you made. The terminal installer waits for you to store the displayed key and press Enter; it does not offer USB or QR saving. Both clear the key when you continue.
+With `tpm2-luks`, Firn generates a recovery key. Store it outside the encrypted machine. Both interactive installers pause before formatting the encrypted partition and show the key in four groups of eight letters. The [graphical installer](graphical-installer.md#confirm-and-finish) checks a USB copy it wrote or asks you to type two groups from a copy you made. The terminal installer waits for you to store the displayed key and press Enter; it does not offer USB or QR saving. It [asks before discarding a displayed key when stopping](terminal-wizard.md#review-confirm-and-watch). Both clear the key when you continue.
 
 Headless output deliberately exposes the key: stderr in human mode, stdout in `--json-progress` mode. Treat that stream as secret-bearing. See [progress events](../reference/progress.md#recovery-key-handling).
 

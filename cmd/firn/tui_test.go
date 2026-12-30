@@ -203,7 +203,7 @@ func TestRunTUISetupReachesWizardAndQuitStopsBridge(t *testing.T) {
 			t.Fatal("quit wizard persisted a recipe")
 			return "", nil, nil
 		},
-		runInstall: func(context.Context, *pipeline.Env, *recipe.Loaded) (tui.InstallResult, error) {
+		runInstall: func(context.Context, *pipeline.Env, *recipe.Loaded, <-chan os.Signal) (tui.InstallResult, error) {
 			t.Fatal("quit wizard launched the engine")
 			return tui.InstallResult{}, nil
 		},
@@ -391,7 +391,7 @@ func TestRunTUIPropagatesInstallResults(t *testing.T) {
 					}
 					return filepath.Join(dir, "recipe.toml"), loaded, nil
 				},
-				runInstall: func(_ context.Context, env *pipeline.Env, got *recipe.Loaded) (tui.InstallResult, error) {
+				runInstall: func(_ context.Context, env *pipeline.Env, got *recipe.Loaded, _ <-chan os.Signal) (tui.InstallResult, error) {
 					if env.RegistryProbe == nil {
 						t.Fatal("TUI install env has no registry probe wired")
 					}

@@ -338,7 +338,7 @@ func cleanupSecretFiles(dir string) error {
 	return errors.Join(errs...)
 }
 
-// page runs one huh form, translating a user abort (esc / ctrl-c) into
+// page runs one huh form, translating a user abort (Ctrl+C) into
 // quit=true and a context cancellation into its error.
 func (w *wizard) page(ctx context.Context, f *huh.Form) (bool, error) {
 	return w.runForm(ctx, f, nil)
@@ -361,6 +361,7 @@ func (w *wizard) runForm(ctx context.Context, f *huh.Form, review *releaseReview
 	} else {
 		result, err = tea.NewProgram(m,
 			tea.WithContext(ctx),
+			tea.WithoutSignalHandler(), // the command owns SIGINT/SIGTERM
 			tea.WithInput(os.Stdin),
 			tea.WithOutput(os.Stdout),
 			tea.WithReportFocus(),
