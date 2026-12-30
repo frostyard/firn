@@ -32,6 +32,8 @@ firn-gui --demo --appearance dark
 
 ## Walk through the pages
 
+The separate **Secure Boot** page and **Alt+9** shortcut for **Review** come after Firn v0.15.2. In v0.15.2, MOK enrollment is on **Security**, and **Alt+8** jumps to **Review**.
+
 On a small screen, scroll the page to see more. The navigation buttons stay visible at the bottom, and the keyboard button in the sidebar opens a scrollable list of shortcuts.
 
 | Page | What to check |

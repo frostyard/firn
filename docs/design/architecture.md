@@ -345,7 +345,6 @@ proves what was deployed, never who built it
 A source that reports no valid digest keeps the tag, and that residual
 tag-movement race stays.
 
-<a id="graphical-installer-gui"></a>
 ### Startup keyboard
 
 [ADR-0029](../adr/0029-save-the-supported-startup-keyboard-hint.md) extends
@@ -366,6 +365,7 @@ explicit promise Firn writes nothing, even if the selected image supports
 this feature. The UKI implements hint reading and fallback; Firn neither
 edits it nor changes enrollment or updating.
 
+<a id="graphical-installer-gui"></a>
 ### Graphical installer (gui/)
 
 [ADR-0021](../adr/0021-graphical-installer-separate-executable.md) adds a
