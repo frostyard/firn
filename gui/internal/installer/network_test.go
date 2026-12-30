@@ -109,13 +109,13 @@ func TestWelcomeWiFiUsesPickerBeforeNetwork(t *testing.T) {
 	}
 	tt.ClickAt(kb.Bounds.Center())
 	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("de:nodeadkeys")
+	tt.Type("cz")
 	tt.Key(0, ui.KeyTab)
 	tt.Frame()
-	if !tt.HasText("Run firn-wifi de:nodeadkeys") || a.page != pageWelcome {
+	if !tt.HasText("Run firn-wifi cz") || a.page != pageWelcome {
 		t.Fatalf("offline Wi-Fi instructions did not follow the picker: %q", tt.Texts())
 	}
-	a.c.keyboard = "us:intl"
+	a.c.keyboard = "ru"
 	a.changed()
 	tt.Frame()
 	if !tt.HasText("The Wi-Fi console cannot use that layout") || tt.HasText("Run firn-wifi") {

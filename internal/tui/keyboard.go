@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"slices"
 	"strings"
 	"syscall"
 
@@ -17,10 +16,6 @@ import (
 	"github.com/frostyard/firn/internal/consolewifi"
 	"github.com/frostyard/firn/internal/recipe"
 )
-
-// Only offer mappings we intend to support on the Linux console. XKB has
-// many more layouts than can be expressed as a kernel console keymap.
-var consoleLayouts = []string{"us", "de", "de:nodeadkeys", "fr", "gb"}
 
 // Client-controlled terminals retain the original XKB suggestions and allow
 // a layout to be entered by name; Firn does not apply it to the client.
@@ -56,27 +51,40 @@ func localKeyboard(in *os.File) consoleKeyboard {
 	}
 	tty := fmt.Sprintf("/dev/tty%d", dev-0x400)
 	return consoleKeyboard{apply: func(ctx context.Context, spec string) error {
-		layout, variant, _ := strings.Cut(spec, ":")
-		args := []string{"-model", "pc105", layout}
-		if variant != "" {
-			args = append(args, variant)
-		}
-		data, err := exec.CommandContext(ctx, "/usr/bin/ckbcomp", args...).Output()
+		data, err := exec.CommandContext(ctx, "/usr/bin/ckbcomp", consoleKeymapArgs(spec)...).Output()
 		if err != nil {
 			return err
 		}
 		load := exec.CommandContext(ctx, "/usr/bin/loadkeys", "-C", tty, "-u", "-c", "-")
-		load.Stdin = withConsoleCompose(data)
+		load.Stdin = consoleMapInput(spec, data)
 		return load.Run()
 	}}
 }
 
-func withConsoleCompose(keymap []byte) io.Reader {
+func consoleKeymapArgs(spec string) []string {
+	layout, variant, _ := strings.Cut(spec, ":")
+	args := []string{"-model", "pc105", layout}
+	if variant != "" {
+		args = append(args, variant)
+	}
+	return args
+}
+
+func consoleMapInput(spec string, keymap []byte) io.Reader {
+	// loadkeys leaves omitted keycodes intact in each loaded table. Plain
+	// US omits the ABNT2/JIS keys that br or jp filled; explicitly clear
+	// them at every modifier level before accepting a startup password.
+	// Keep the same reset in snosi's firn-wifi helper.
+	suffix := "\n"
+	if spec == "us" {
+		suffix += "keycode 89 = VoidSymbol\nkeycode 124 = VoidSymbol\n"
+	}
+
 	// UTF-8 ckbcomp output contains dead keys but no compose table.
 	// Supply kbd's standard Latin-1 pairs (including French and German
 	// accents) on each switch rather than clearing the table with -c alone
 	// or inheriting whatever a previous program happened to leave behind.
-	return io.MultiReader(bytes.NewReader(keymap), strings.NewReader("\ncompose as usual\n"))
+	return io.MultiReader(bytes.NewReader(keymap), strings.NewReader(suffix+"compose as usual\n"))
 }
 
 func (w *wizard) setKeyboard(spec string) {
@@ -182,9 +190,10 @@ func (w *wizard) keyboardField() huh.Field {
 		return huh.NewNote().Title("Keyboard layout").
 			Description("This installer cannot switch the console layout. Sign-in will use English (US).").Next(true)
 	}
-	options := make([]huh.Option[string], 0, len(consoleLayouts))
-	for _, spec := range consoleLayouts {
-		options = append(options, huh.NewOption(consoleLayoutName(spec), spec))
+	layouts := consolewifi.Layouts()
+	options := make([]huh.Option[string], 0, len(layouts))
+	for _, layout := range layouts {
+		options = append(options, huh.NewOption(layout.Name, layout.Spec))
 	}
 	return huh.NewSelect[string]().Title("Keyboard layout").
 		Description("Used for your account password and sign-in. Disk unlock and MokManager use English (US). " + w.keyboardNotice).
@@ -192,18 +201,10 @@ func (w *wizard) keyboardField() huh.Field {
 }
 
 func consoleLayoutName(spec string) string {
-	switch spec {
-	case "de":
-		return "German"
-	case "de:nodeadkeys":
-		return "German (no dead keys)"
-	case "fr":
-		return "French"
-	case "gb":
-		return "English (UK)"
-	default:
-		return "English (US)"
+	if layout, ok := consolewifi.LookupLayout(spec); ok {
+		return layout.Name
 	}
+	return "English (US)"
 }
 
 func (w *wizard) startupKeyboardHelp(local string) string {
@@ -230,8 +231,9 @@ func (w *wizard) welcomePage(ctx context.Context) (bool, error) {
 	if spec == "" {
 		spec = "us"
 	}
+	_, consoleSupported := consolewifi.LookupLayout(spec)
 	if (w.keyboard.remote && recipe.ValidateKeyboard(spec) == nil) ||
-		(w.keyboard.apply != nil && slices.Contains(consoleLayouts, spec)) {
+		(w.keyboard.apply != nil && consoleSupported) {
 		if spec != w.c.keyboard {
 			w.keyboardNotice = ""
 		}

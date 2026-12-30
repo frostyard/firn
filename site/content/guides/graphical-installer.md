@@ -51,8 +51,8 @@ letting you choose a system. The installer needs internet access to download
 the system. While no connection is detected, Firn checks again automatically. If no connection is detected, plug in an Ethernet cable or connect
 to Wi-Fi:
 
-1. Choose your keyboard layout on **Welcome**. Press **Ctrl+Alt+F2** to open a text console and log in as `root`.
-2. Run the `firn-wifi` command shown on **Welcome**, including the layout after it. Select your network and enter its password if asked. The Wi-Fi console supports English (US), English (UK), German (with or without dead keys), and French. If the installer cannot load the map, retry or plug in Ethernet.
+1. Choose your keyboard layout on **Welcome**. If the Wi-Fi console cannot use it, choose English (US) and retry, or plug in Ethernet. When **Welcome** shows a `firn-wifi` command, press **Ctrl+Alt+F2** to open a text console and log in as `root`.
+2. Run the command shown on **Welcome**, including the layout after it. Select your network and enter its password if asked. If the installer cannot load the map, retry or plug in Ethernet.
 3. Quit the Wi-Fi tool and run `chvt 1` to return to Firn. Wait for the next check or choose **Check again**.
 
 The keyboard picker moves from **Region** to **Welcome** after Firn 0.15.0. If your media show `nmtui` instead of `firn-wifi`, follow the on-screen instructions and use English (US) on the text console.

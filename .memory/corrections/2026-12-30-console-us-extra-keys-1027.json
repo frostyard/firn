@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Local installer console map before password entry",
+  "correction": "A plain US ckbcomp map must explicitly set keycodes 89 and 124 to VoidSymbol when applied. Omitted entries survive loadkeys, including when returning from Brazilian ABNT2 or Japanese JIS. Keep snosi's firn-wifi reset in sync.",
+  "evidence": "Blocking review of ticket 1027 at Firn 1aa308c1. The trixie loadkeys C table overlay of raw US onto br or jp leaves extra typing keys active; the US reset fixture clears them at every modifier level.",
+  "promoted_to": "internal/tui/keyboard_test.go; internal/tui/keyboard_keymap_test.go"
+}

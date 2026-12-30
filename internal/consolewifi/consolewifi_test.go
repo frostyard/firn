@@ -9,13 +9,30 @@ import (
 	"testing"
 )
 
+func TestConsoleLayoutContract(t *testing.T) {
+	// Same ordered contract as test/firn-wifi-test.py in snosi.
+	const want = "us de de:nodeadkeys fr gb us:intl es it pt br nl pl se no dk fi cz jp"
+	var specs []string
+	for _, layout := range Layouts() {
+		specs = append(specs, layout.Spec)
+		if layout.Name == "" || !strings.Contains(Instructions(layout.Spec), "Run firn-wifi "+layout.Spec+" to connect") {
+			t.Errorf("missing picker label or Wi-Fi instructions for %q", layout.Spec)
+		}
+	}
+	if got := strings.Join(specs, " "); got != want {
+		t.Fatalf("console layout contract: got %q; want %q", got, want)
+	}
+}
+
 func TestInstructionsUseOnlySupportedMaps(t *testing.T) {
 	for spec, want := range map[string]string{
 		"": "firn-wifi us", " de:nodeadkeys ": "firn-wifi de:nodeadkeys", "fr": "firn-wifi fr",
-		"us:intl": "retry, or plug in Ethernet", "de; echo unexpected": "retry, or plug in Ethernet",
+		"ru":                  "choose English (US) on Welcome and retry, or plug in Ethernet",
+		"de; echo unexpected": "choose English (US) on Welcome and retry, or plug in Ethernet",
 	} {
 		got := Instructions(spec)
-		if !strings.Contains(got, want) || strings.Contains(got, "echo unexpected") {
+		if !strings.Contains(got, want) || strings.Contains(got, "echo unexpected") ||
+			(spec == "ru" && strings.Contains(got, "Run firn-wifi")) {
 			t.Errorf("Instructions(%q) = %q, want %q", spec, got, want)
 		}
 	}
