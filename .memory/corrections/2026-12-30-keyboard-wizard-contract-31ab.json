@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Keyboard recipe and architecture documentation",
+  "correction": "Document the interactive keyboard as explicit, with an applied account layout or US fallback, and put Region before Security. Only an omitted headless recipe value keeps the default keyboard.",
+  "evidence": "Review of 31ab109e found the schema and architecture still said the graphical wizard prefills an optional keyboard from the running session, and the architecture still placed Security before Region.",
+  "promoted_to": "docs/specs/recipe-schema.md"
+}

@@ -4,7 +4,10 @@ import (
 	"bufio"
 	"io"
 	"net"
+	"os/exec"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -35,14 +38,14 @@ func TestKioskKeyboard(t *testing.T) {
 			case "ready":
 				_, _ = io.WriteString(conn, "ok")
 			case "check":
-				if spec == "de:nodeadkeys" || spec == "fr" {
+				if slices.Contains([]string{"de:nodeadkeys", "fr", "gb", "ru"}, spec) {
 					_, _ = io.WriteString(conn, "ok")
 				} else {
 					_, _ = io.WriteString(conn, "no")
 				}
 			case "switch":
 				active = spec
-				if spec == "fr" {
+				if spec == "gb" {
 					active = "fallback-us"
 				}
 				state, _ = io.ReadAll(r)
@@ -58,13 +61,21 @@ func TestKioskKeyboard(t *testing.T) {
 		if err := a.startKeyboard(Options{Kiosk: true}); err != nil {
 			t.Fatal(err)
 		}
+		a.kb.canType = func(spec string) bool { return spec != "ru" }
 		a.keyboardReady()
 		return a
 	}
 
 	a := start()
+	a.c.setEntry(a.catalog[1]) // restore must not inherit the first image's defaults
 	ready(t, a)
 	completeAnswers(a)
+	for i := range a.c.groups {
+		a.c.groups[i].On = a.c.groups[i].Name == "video"
+	}
+	a.c.createUser, a.c.hostnameAuto = false, false
+	a.c.mok, a.c.timezone, a.c.locale = "enroll", "Europe/Berlin", "de_DE.UTF-8"
+	a.c.coreFlatpaks, a.c.flatpaksRaw = false, "org.gnome.Calculator"
 	a.page = pageRegion
 	a.c.keyboard = "de:nodeadkeys"
 	a.chooseKeyboard()
@@ -75,14 +86,14 @@ func TestKioskKeyboard(t *testing.T) {
 	a.c.passphrase, a.c.passphraseConfirm, a.c.mokPassword, a.c.mokConfirm = "disk-key", "disk-key", "mok-key", "mok-key"
 	a.c.hostname = "saved-host"
 	a.page = pageSecurity
+	wantChoices := a.c
 	a.goTo(pageAccount)
 	if !a.leaving || a.page != pageSecurity || a.status != "quit app" {
 		t.Fatal("Account opened before Cage was restarted")
 	}
 	a = start()
-	if a.page != pageAccount || a.kb.active != "de:nodeadkeys" || a.c.hostname != "saved-host" ||
-		a.c.passphrase != "disk-key" || a.c.passphraseConfirm != "disk-key" || a.c.mokPassword != "mok-key" || a.c.mokConfirm != "mok-key" {
-		t.Fatal("restart lost answers or opened Account with the wrong layout")
+	if a.page != pageAccount || a.kb.active != "de:nodeadkeys" || !reflect.DeepEqual(a.c, wantChoices) {
+		t.Fatal("restart changed choices (including all group choices) or opened Account with the wrong layout")
 	}
 	if a.diskChoice.Path == "" || !a.disksScanned || a.confirmOpen || len(a.disks) != 0 {
 		t.Fatal("restart did not preserve only the disk identity pending a fresh scan")
@@ -97,14 +108,31 @@ func TestKioskKeyboard(t *testing.T) {
 		t.Fatal("back did not restore the US Security page with its answers intact")
 	}
 	a.back()
-	a.c.keyboard = "custom"
+	a.c.keyboard = "fr"
 	a.chooseKeyboard()
-	if a.kb.chosen != "us" || a.c.keyboard != "us" || a.c.password != "" || a.c.mokPassword != "" ||
-		a.c.passphraseConfirm != "" || !strings.Contains(a.kb.notice, keyboardFallback) || !strings.Contains(a.kb.notice, keyboardCleared) {
-		t.Fatal("unusable layout did not fall back to US and clear passwords")
+	if a.c.password != "" || a.c.passphraseConfirm != "" || a.c.mokPassword != "" ||
+		a.c.mokConfirm != "" || a.c.passphrase != "" || !strings.Contains(a.kb.notice, keyboardCleared) {
+		t.Fatal("switching from German to French did not clear all passwords and explain why")
+	}
+	a.goTo(pageSecurity)
+	a.c.passphrase, a.c.passphraseConfirm = "french-round-disk", "french-round-disk"
+	wantChoices = a.c
+	a.goTo(pageAccount)
+	a = start()
+	if a.page != pageAccount || a.kb.active != "fr" || !reflect.DeepEqual(a.c, wantChoices) {
+		t.Fatal("second non-US layout did not resume Account with the given choices")
+	}
+	a.back()
+	a = start()
+	a.back()
+	a.c.keyboard = "ru"
+	a.chooseKeyboard()
+	if a.kb.chosen != "us" || a.c.keyboard != "us" || a.c.passphrase != "" || a.c.passphraseConfirm != "" ||
+		!strings.Contains(a.kb.notice, keyboardMissingKeys) || !strings.Contains(a.kb.notice, keyboardCleared) {
+		t.Fatal("layout with missing Latin keys did not fall back to US and clear passwords")
 	}
 
-	a.c.keyboard = "fr"
+	a.c.keyboard = "gb"
 	a.chooseKeyboard()
 	a.c.passphrase, a.c.passphraseConfirm = "new-us-key", "new-us-key"
 	a.goTo(pageSecurity)
@@ -113,6 +141,21 @@ func TestKioskKeyboard(t *testing.T) {
 	if a.page != pageSecurity || a.kb.active != "us" || a.c.keyboard != "us" || a.c.hostname != "saved-host" ||
 		a.c.passphrase != "" || a.c.passphraseConfirm != "" || !strings.Contains(a.kb.notice, keyboardLaunchFallback) {
 		t.Fatal("relaunch failure did not restore US and explain the change before taking passwords")
+	}
+}
+
+func TestKeyboardCoverage(t *testing.T) {
+	// Desktop test runners without the live ISO's runtime can still run
+	// the transition tests with a fake probe. The real US probe must pass
+	// whenever Python, libxkbcommon and the XKB rules are present.
+	if err := exec.Command("/usr/bin/python3", "-I", "-c", `import ctypes, pathlib; ctypes.CDLL("libxkbcommon.so.0"); assert pathlib.Path("/usr/share/X11/xkb/rules/evdev").is_file()`).Run(); err != nil {
+		t.Skip("the live ISO's XKB probe runtime is not installed")
+	}
+	for _, spec := range []string{"us", "de", "de:nodeadkeys", "fr", "gb", "ru", "gr", "il", "custom", "de:unknown"} {
+		want := slices.Contains([]string{"us", "de", "de:nodeadkeys", "fr", "gb"}, spec)
+		if got := keyboardCanType(spec); got != want {
+			t.Errorf("keyboardCanType(%q) = %t, want %t", spec, got, want)
+		}
 	}
 }
 

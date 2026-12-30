@@ -108,10 +108,13 @@ OpenSSH `sk-*` security-key types. A final newline is allowed; blank lines,
 Both interactive frontends — the TUI and the graphical installer
 ([ADR-0021](../adr/0021-graphical-installer-separate-executable.md)) —
 follow this section; "the wizard" means either. The graphical installer
-also prefills optional `locale`, `timezone` and `keyboard` values from the
-running session, and `hostname` from the image name, when the value passes
-validation; each prefill can be changed or cleared, and an empty field
-still preserves the image default.
+also prefills optional `locale` and `timezone` values from the running
+session, and `hostname` from the image name, when the value passes
+validation. Leaving locale or time zone empty preserves the image default.
+Both wizards write an explicit `keyboard` for account password entry and
+sign-in: the selected layout when the installer can apply it, or `us` when
+it cannot. Disk and MOK entry use English (US) independently of this field.
+An omitted `keyboard` in a headless recipe still leaves the image default.
 
 The wizard exposes the common schema plus an opt-in **Advanced image options**
 page for `target_ref` and `bootloader`. The wizard offers GRUB 2 only when Secure Boot is

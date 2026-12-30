@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Graphical keyboard session restore",
+  "correction": "Decode keyboard handoff choices into empty values, never constructor defaults. An unchecked account group must remain unchecked through a compositor restart.",
+  "evidence": "Review of 31ab109e found gob omitted false fields and merged group choices into the new process's initialized slice. TestKioskKeyboard compares all choices from a non-first image across restarts, including unchecked default groups.",
+  "promoted_to": "gui/internal/installer/keyboard_test.go"
+}

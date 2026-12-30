@@ -449,8 +449,15 @@ grep -q 'family = "bootc"' "$work/recipe-out.toml" \
   || { echo "e2e-tui: FAIL — generated recipe is not bootc" >&2; exit 1; }
 grep -q 'version = 2' "$work/recipe-out.toml" \
   || { echo "e2e-tui: FAIL — generated recipe is not v2" >&2; exit 1; }
-if grep -Eq '^[[:space:]]*(locale|timezone|keyboard)[[:space:]]*=' "$work/recipe-out.toml"; then
-  echo "e2e-tui: FAIL — skipped system fields must preserve image defaults" >&2
+if grep -Eq '^[[:space:]]*(locale|timezone)[[:space:]]*=' "$work/recipe-out.toml"; then
+  echo "e2e-tui: FAIL — skipped locale and timezone must preserve image defaults" >&2
+  cat "$work/recipe-out.toml" >&2
+  exit 1
+fi
+# tmux is a PTY: the terminal controls key entry, and the installed recipe
+# must explicitly request US rather than pick up the image's default.
+if ! grep -Eq '^[[:space:]]*keyboard[[:space:]]*=[[:space:]]*"us"[[:space:]]*$' "$work/recipe-out.toml"; then
+  echo "e2e-tui: FAIL — the tmux session must write keyboard = us" >&2
   cat "$work/recipe-out.toml" >&2
   exit 1
 fi

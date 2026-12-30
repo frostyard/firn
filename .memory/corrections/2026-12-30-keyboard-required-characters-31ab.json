@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Graphical keyboard selection",
+  "correction": "Confirm the live XKB map can type the letters, digits and punctuation the wizard requires. Compilation alone does not prove it can type a username or the disk path.",
+  "evidence": "Review of 31ab109e identified valid maps such as Russian, Greek and Hebrew that lack required Latin characters. TestKeyboardCoverage exercises real XKB maps and TestKioskKeyboard checks that a compiling but unusable map falls back visibly to US.",
+  "promoted_to": "gui/internal/installer/keyboard_test.go"
+}

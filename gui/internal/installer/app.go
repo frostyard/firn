@@ -1337,8 +1337,8 @@ func (a *app) header() {
 		if subtitle != "" {
 			frostui.Muted(subtitle).Style(s.FontSize(frostui.TextSize(13.5)))
 		}
-		if a.page >= pageRegion && a.page < pageInstall && a.kb.notice != "" {
-			frostui.Toned(a.kb.notice, frostui.Warning)
+		if notice := a.keyboardNotice(); notice != "" {
+			frostui.Toned(notice, frostui.Warning)
 		}
 	})
 }

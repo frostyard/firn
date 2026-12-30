@@ -3,12 +3,51 @@ package tui
 import (
 	"context"
 	"errors"
+	"io"
+	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+func TestConsoleComposeDirective(t *testing.T) {
+	const keymap = "keycode 26 = dead_circumflex\n"
+	data, err := io.ReadAll(withConsoleCompose([]byte(keymap)))
+	if err != nil || string(data) != keymap+"\ncompose as usual\n" {
+		t.Fatalf("console keymap lacks the standard compose directive: %q, %v", data, err)
+	}
+}
+
+func TestConsoleComposeWithKbd(t *testing.T) {
+	if _, err := exec.LookPath("ckbcomp"); err != nil {
+		t.Skip("ckbcomp is not installed")
+	}
+	if _, err := exec.LookPath("loadkeys"); err != nil {
+		t.Skip("loadkeys is not installed")
+	}
+	for _, layout := range []string{"de", "fr"} {
+		t.Run(layout, func(t *testing.T) {
+			data, err := exec.CommandContext(t.Context(), "ckbcomp", "-model", "pc105", layout).Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			// -m compiles to a C table without opening or changing a VT.
+			load := exec.CommandContext(t.Context(), "loadkeys", "-u", "-m", "-")
+			load.Stdin = withConsoleCompose(data)
+			out, err := load.Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, pair := range []string{`{'^', 'e', 0x00ea}`, `{'"', 'u', 0x00fc}`} {
+				if !strings.Contains(string(out), pair) {
+					t.Errorf("compiled %s keymap lacks compose pair %s", layout, pair)
+				}
+			}
+		})
+	}
+}
 
 func TestConsoleKeyboardTransitions(t *testing.T) {
 	var calls []string

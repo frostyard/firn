@@ -2,14 +2,18 @@ package installer
 
 import (
 	"bytes"
+	"context"
+	_ "embed"
 	"encoding/gob"
 	"errors"
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
+	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/recipe"
 )
 
@@ -19,6 +23,7 @@ const (
 	keyboardUS             = "us"
 	keyboardCleared        = "The keyboard layout changed. For safety, enter your passwords again."
 	keyboardFallback       = "That layout could not be used. English (US) will be used for the account password and sign-in."
+	keyboardMissingKeys    = "That layout could not be confirmed to type all the letters, numbers and symbols needed by this installer. English (US) will be used for the account password and sign-in."
 	keyboardLaunchFallback = "Could not switch keyboard layout. English (US) is active and will be installed. Type your account password using English (US)."
 )
 
@@ -27,11 +32,23 @@ const (
 // The state goes directly between processes and is never put in a file,
 // command line, environment variable, or diagnostic.
 type keyboardSession struct {
-	socket string
-	active string
-	chosen string
-	notice string
-	demo   bool
+	socket  string
+	active  string
+	chosen  string
+	notice  string
+	demo    bool
+	canType func(string) bool
+}
+
+//go:embed keyboard-coverage.py
+var keyboardCoverage string
+
+// The supervisor checks that Cage can compile the keymap. Before committing
+// an answer, Firn also checks that the map can type its required fields.
+func keyboardCanType(spec string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, "/usr/bin/python3", "-I", "-B", "-c", keyboardCoverage, spec).Run() == nil
 }
 
 func (k keyboardSession) managed() bool { return k.socket != "" }
@@ -60,7 +77,7 @@ func (k keyboardSession) exchange(header string, state []byte) ([]byte, error) {
 // Both frontends start from US. Only a negotiated compositor restart lets
 // the live kiosk say it can type with another layout.
 func (a *app) startKeyboard(o Options) error {
-	a.kb = keyboardSession{active: keyboardUS, chosen: keyboardUS, demo: o.Demo}
+	a.kb = keyboardSession{active: keyboardUS, chosen: keyboardUS, demo: o.Demo, canType: keyboardCanType}
 	if o.Demo {
 		return nil
 	}
@@ -142,14 +159,29 @@ func (a *app) chooseKeyboard() {
 		return
 	}
 	a.kb.notice = ""
-	if response, err := a.kb.exchange("check "+spec, nil); err != nil || string(response) != "ok" {
-		spec = keyboardUS
-		a.kb.notice = keyboardFallback
+	switch {
+	case spec == keyboardUS:
+		// The supervisor started with this layout; no probe is needed.
+	case recipe.ValidateKeyboard(spec) != nil:
+		spec, a.kb.notice = keyboardUS, keyboardFallback
+	default:
+		if response, err := a.kb.exchange("check "+spec, nil); err != nil || string(response) != "ok" {
+			spec, a.kb.notice = keyboardUS, keyboardFallback
+		} else if !a.kb.canType(spec) {
+			spec, a.kb.notice = keyboardUS, keyboardMissingKeys
+		}
 	}
 	if spec != a.kb.chosen && a.clearPasswords() {
 		a.kb.notice = strings.TrimSpace(a.kb.notice + " " + keyboardCleared)
 	}
 	a.c.keyboard, a.kb.chosen = spec, spec
+}
+
+func (a *app) keyboardNotice() string {
+	if a.page >= pageRegion && a.page < pageInstall {
+		return a.kb.notice
+	}
+	return ""
 }
 
 func (a *app) accountKeyboardName() string {
@@ -224,6 +256,10 @@ func (a *app) keyboardFields(destination *page) []any {
 }
 
 func (a *app) decodeKeyboardState(state []byte) bool {
+	// Gob merges structs (including structs in slices) into the target and
+	// omits zero fields. Never restore into defaults: an unchecked group
+	// could otherwise pick up a default admin grant from the new process.
+	a.c, a.diskChoice = choices{}, disk.Selection{}
 	dec := gob.NewDecoder(bytes.NewReader(state))
 	for _, field := range a.keyboardFields(&a.page) {
 		if err := dec.Decode(field); err != nil {

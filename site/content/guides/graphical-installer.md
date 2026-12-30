@@ -67,7 +67,7 @@ checks the selected image again before writing to disk.
 
 Locale and time zone can start with valid values from the running session. Leave either empty to keep the image default. The hostname can start from the image name.
 
-In **Region**, choose the **Keyboard layout** for the **Account** step and sign-in. The window may close briefly while the installer switches layouts. Your other choices stay in place. Use the same keys to enter the account password and to sign in after installation. If the layout cannot be used, Firn tells you and uses English (US) for both. Changing the layout clears any passwords and confirmations you already entered. Enter them again when prompted.
+In **Region**, choose the **Keyboard layout** for the **Account** step and sign-in. The window may close briefly while the installer switches layouts. Your other choices stay in place. Use the same keys to enter the account password and to sign in after installation. If the layout cannot be applied or cannot type the letters, numbers and symbols needed for fields such as the username and disk path, Firn tells you and uses English (US) for both. Changing the layout clears any passwords and confirmations you already entered. Enter them again when prompted.
 
 This switch needs installer media that support it. Firn tells you when the switch is unavailable. If you run Firn from a separate live desktop, switch that desktop to English (US) yourself before typing passwords. On the Frostyard ISO, **Security** uses English (US) even if you go back from **Account**. Disk unlock and MokManager at startup also use English (US). The layout choice does not change the Wi-Fi console on the **Welcome** step.
 

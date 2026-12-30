@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -55,9 +56,17 @@ func localKeyboard(in *os.File) consoleKeyboard {
 			return err
 		}
 		load := exec.CommandContext(ctx, "/usr/bin/loadkeys", "-C", tty, "-u", "-c", "-")
-		load.Stdin = bytes.NewReader(data)
+		load.Stdin = withConsoleCompose(data)
 		return load.Run()
 	}}
+}
+
+func withConsoleCompose(keymap []byte) io.Reader {
+	// UTF-8 ckbcomp output contains dead keys but no compose table.
+	// Supply kbd's standard Latin-1 pairs (including French and German
+	// accents) on each switch rather than clearing the table with -c alone
+	// or inheriting whatever a previous program happened to leave behind.
+	return io.MultiReader(bytes.NewReader(keymap), strings.NewReader("\ncompose as usual\n"))
 }
 
 func (w *wizard) setKeyboard(spec string) {
