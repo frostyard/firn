@@ -75,7 +75,7 @@ Open the [graphical installer](../guides/graphical-installer.md). It accepts fla
 
 ## Exit status and streams
 
-For the firn CLI, success exits 0 and failure returns non-zero. Do not depend on distinct non-zero values for recipe and install failures. A valid bootc-v1 recipe before its cutoff can exit 0 with a deprecation warning on stderr.
+For the firn CLI, success exits 0 and failure returns non-zero. Do not depend on distinct non-zero values for recipe and install failures. Firn rejects version-1 recipes before starting an install.
 
 Headless human progress goes to stderr. With `--json-progress`, stdout contains only NDJSON events while the progress stream is active; human diagnostics still go to stderr. Early argument or validation errors can occur before a progress stream starts. A started stream must end with `done` or `error`; absence of either is failure.
 

@@ -105,8 +105,6 @@ truncate -s 30G "$work/target.raw"
 truncate -s 3G "$work/peer.raw"
 ssh-keygen -t ed25519 -N "" -f "$work/id_e2e" -C firn-e2e >/dev/null
 
-# Uses a version-2 bootc recipe: v1 is deprecated, and rejected from
-# 2026-12-30, so the harness must not depend on the compatibility window.
 cat >"$work/recipe.toml" <<EOF
 version = 2
 

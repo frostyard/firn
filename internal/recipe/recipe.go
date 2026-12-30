@@ -15,8 +15,8 @@ import (
 // SchemaVersion is the recipe schema version this package implements.
 const SchemaVersion = 2
 
-// SchemaVersionV1Bootc remains accepted during the bootc migration window.
-const SchemaVersionV1Bootc = 1
+// legacySchemaVersion identifies recipes that get a targeted rejection.
+const legacySchemaVersion = 1
 
 // Families.
 const (
@@ -126,7 +126,7 @@ func Parse(data []byte) (*Loaded, error) {
 	if _, err := toml.Decode(string(data), &discriminator); err != nil {
 		return nil, safeDecodeError(err)
 	}
-	if discriminator.Version == SchemaVersionV1Bootc && discriminator.Image.Family == "ab" {
+	if discriminator.Version == legacySchemaVersion && discriminator.Image.Family == "ab" {
 		return &Loaded{Recipe: Recipe{Version: discriminator.Version, Image: Image{Family: discriminator.Image.Family}}, legacyAB: true}, nil
 	}
 	var r Recipe

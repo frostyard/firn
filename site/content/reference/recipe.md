@@ -1,5 +1,5 @@
 ---
-description: A user summary of the version-2 TOML recipe fields, file rules and bootc-v1 compatibility window.
+description: A user summary of the version-2 TOML recipe fields, file rules and how to migrate a bootc v1 recipe.
 ---
 
 # Recipe
@@ -79,10 +79,11 @@ Firn removes all trailing CR and LF characters from a secret file, including rep
 
 The wizards write session-owned secret files instead of inline passwords. Precomputed user password hashes and installer-environment SSH key file paths are headless-only representations. Protect recipes and referenced files; do not paste their secrets into logs or issue reports.
 
-## Bootc-v1 compatibility
+<a id="bootc-v1-compatibility"></a>
+## Migrate a bootc v1 recipe
 
-Bootc `version = 1` remains accepted with a deprecation warning until **2026-12-30T00:00:00Z**. On and after that instant, the validator rejects it with `expired-version`. No environment variable moves the compiled-in cutoff. Older releases that lack the cutoff change can behave differently.
+Firn rejects bootc `version = 1` with `expired-version`, regardless of the system clock. It does not update the recipe for you.
 
-To migrate, confirm `family = "bootc"`, validate every bootc field and referenced file on the intended new medium, then change only `version = 1` to `version = 2`. Old firn releases cannot consume v2 recipes. There is no automatic upgrade or downgrade.
+Before migrating, confirm `family = "bootc"` and check the fields and referenced files against this reference on the intended installer medium. Change only `version = 1` to `version = 2`, then run `firn validate recipe.toml`.
 
-A/B-v1 is rejected with `family-scope`, not converted. In v2, `family = "ab"` and A/B-only fields such as `image.product` or `target.var_filesystem` are errors. See the [compatibility contract](https://github.com/frostyard/firn/blob/main/docs/specs/recipe-schema.md#bootc-version-1-compatibility) for the exact diagnostics.
+A/B-v1 is rejected with `family-scope`, not converted. In v2, `family = "ab"` and A/B-only fields such as `image.product` or `target.var_filesystem` are errors. See the [recipe schema](https://github.com/frostyard/firn/blob/main/docs/specs/recipe-schema.md#version-1-rejection) for the exact diagnostics.

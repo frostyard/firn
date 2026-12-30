@@ -6,21 +6,9 @@ import (
 	"os"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/frostyard/firn/internal/bootcimg"
 )
-
-// BootcV1EndDate is the day bootc recipe version 1 stops being accepted:
-// from 2026-12-30T00:00:00Z the validator rejects it.
-const BootcV1EndDate = "2026-12-30"
-
-// bootcV1End is the UTC instant BootcV1EndDate names.
-var bootcV1End = time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
-
-// BootcV1Expired reports whether now is on or after BootcV1EndDate. The
-// comparison is in UTC, so the local zone of now does not matter.
-func BootcV1Expired(now time.Time) bool { return !now.UTC().Before(bootcV1End) }
 
 // Env carries the install-machine facts validation depends on (spec
 // rule 3). Callers supply these without hardware probing in validation.
@@ -30,17 +18,6 @@ type Env struct {
 	// ZoneinfoDir is the install machine's TZif directory. An empty path
 	// uses /usr/share/zoneinfo.
 	ZoneinfoDir string
-	// Now reports the current time for the bootc-v1 end-date check. Nil
-	// means time.Now; tests inject a fixed clock.
-	Now func() time.Time
-}
-
-// now applies the injected clock, defaulting to time.Now.
-func (e Env) now() time.Time {
-	if e.Now == nil {
-		return time.Now()
-	}
-	return e.Now()
 }
 
 // Issue is one validation failure. Code is a stable identifier (one
@@ -56,29 +33,28 @@ func (i Issue) Error() string { return fmt.Sprintf("%s: %s (%s)", i.Field, i.Mes
 
 // Issue codes.
 const (
-	CodeVersion           = "bad-version"
-	CodeDeprecatedVersion = "deprecated-version"
-	CodeExpiredVersion    = "expired-version"
-	CodeRequired          = "required"
-	CodeEnum              = "enum"
-	CodeFamilyScope       = "family-scope"
-	CodeMutex             = "mutex"
-	CodeSecretFile        = "secret-file"
-	CodeFile              = "file"
-	CodeDisk              = "disk"
-	CodeHostname          = "hostname"
-	CodeLocale            = "locale"
-	CodeTimezone          = "timezone"
-	CodeKeyboard          = "keyboard"
-	CodeUsername          = "username"
-	CodeFullname          = "fullname"
-	CodeGroup             = "group"
-	CodeSSHKey            = "ssh-key"
-	CodeHash              = "password-hash"
-	CodePassphrase        = "passphrase"
-	CodeMok               = "mok"
-	CodeTPM               = "tpm"
-	CodeSubvolumes        = "subvolumes"
+	CodeVersion        = "bad-version"
+	CodeExpiredVersion = "expired-version"
+	CodeRequired       = "required"
+	CodeEnum           = "enum"
+	CodeFamilyScope    = "family-scope"
+	CodeMutex          = "mutex"
+	CodeSecretFile     = "secret-file"
+	CodeFile           = "file"
+	CodeDisk           = "disk"
+	CodeHostname       = "hostname"
+	CodeLocale         = "locale"
+	CodeTimezone       = "timezone"
+	CodeKeyboard       = "keyboard"
+	CodeUsername       = "username"
+	CodeFullname       = "fullname"
+	CodeGroup          = "group"
+	CodeSSHKey         = "ssh-key"
+	CodeHash           = "password-hash"
+	CodePassphrase     = "passphrase"
+	CodeMok            = "mok"
+	CodeTPM            = "tpm"
+	CodeSubvolumes     = "subvolumes"
 )
 
 var (
@@ -87,19 +63,6 @@ var (
 	usernameRe      = regexp.MustCompile(`^[a-z_][a-z0-9_-]*$`)
 	sshKeyRe        = regexp.MustCompile(`^(ssh-ed25519|ssh-rsa|ecdsa-sha2-[a-z0-9-]+|sk-[a-z0-9-]+@openssh\.com|sk-ssh-ed25519@openssh\.com)[ \t]+[A-Za-z0-9+/]+={0,3}(?:[ \t]+[^\r\n]*)?$`)
 )
-
-// Deprecations reports migration guidance separately from validation errors.
-// Bootc version 1 gets the deprecation warning only before its end date; on
-// and after that date validation rejects it instead.
-func Deprecations(l *Loaded, env Env) []Issue {
-	if l.Recipe.Version != SchemaVersionV1Bootc || l.Recipe.Image.Family != FamilyBootc {
-		return nil
-	}
-	if BootcV1Expired(env.now()) {
-		return nil
-	}
-	return []Issue{{Code: CodeDeprecatedVersion, Field: "version", Message: fmt.Sprintf("bootc recipe version 1 is deprecated and is rejected on and after %s; validate the bootc fields, then change only version to 2", BootcV1EndDate)}}
-}
 
 // Validate checks a loaded recipe against the schema spec and the
 // install-machine environment. It returns every violation found (spec
@@ -113,11 +76,11 @@ func Validate(l *Loaded, env Env) []Issue {
 	if l.legacyAB {
 		return []Issue{{Code: CodeFamilyScope, Field: "image.family", Message: "A/B version 1 is unsupported by this bootc-only Firn; no conversion was performed; use a pre-transition installer only where separately authorized"}}
 	}
-	if r.Version == SchemaVersionV1Bootc && BootcV1Expired(env.now()) {
-		return []Issue{{Code: CodeExpiredVersion, Field: "version", Message: fmt.Sprintf("bootc recipe version 1 is no longer accepted on and after %s; validate the bootc fields, then change only version to 2; no conversion was performed", BootcV1EndDate)}}
+	if r.Version == legacySchemaVersion {
+		return []Issue{{Code: CodeExpiredVersion, Field: "version", Message: "Replace version = 1 with version = 2 after checking the recipe against the bootc schema."}}
 	}
 
-	if r.Version != SchemaVersion && r.Version != SchemaVersionV1Bootc {
+	if r.Version != SchemaVersion {
 		add(CodeVersion, "version", "schema version %d is not supported (this firn implements version %d)", r.Version, SchemaVersion)
 	}
 

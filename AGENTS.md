@@ -1,8 +1,8 @@
 # Firn
 
-Firn installs snosi bootc OCI images from version-2 recipes (with temporary
-bootc-v1 compatibility), with a built-in TUI and a separate graphical
-installer, `firn-gui` (nested module `gui/`, ADR-0021).
+Firn installs snosi bootc OCI images from version-2 recipes, with a
+built-in TUI and a separate graphical installer, `firn-gui` (nested module
+`gui/`, ADR-0021).
 It is a deeply-inspired GPL-3.0-only rewrite of fisherman (attribution in
 `NOTICE`, rationale in ADR-0003). Start at
 [docs/README.md](docs/README.md).

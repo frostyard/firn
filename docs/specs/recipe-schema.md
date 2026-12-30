@@ -14,7 +14,7 @@ Top level:
 
 | Field | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `version` | integer | yes | `2` is the operative contract; bootc `1` is accepted with a deprecation warning until 2026-12-30 and rejected on and after that date (see compatibility below). All other versions are rejected. |
+| `version` | integer | yes | `2` is the only supported version; see [version-1 rejection](#version-1-rejection). |
 | `[image]` | table | yes | See below. |
 | `[target]` | table | yes | See below. |
 | `[security]` | table | yes | See below. |
@@ -158,37 +158,19 @@ hostname = "frost01"
 
 ```
 
-### Bootc version-1 compatibility
+<a id="bootc-version-1-compatibility"></a>
+### Version-1 rejection
 
-`version = 1` with `image.family = "bootc"` remains accepted under the
-existing bootc validation rules, without rewriting the recipe, until the
-end date below. The non-fatal `recipe.Deprecations` issue has field
-`version`, code `deprecated-version`, and message: `bootc recipe version 1
-is deprecated and is rejected on and after 2026-12-30; validate the bootc
-fields, then change only version to 2`. `firn validate` prints this warning
-to stderr and exits 0; `firn install` and the TUI emit the
-[`recipe_v1_deprecated` warning](progress-protocol.md#stable-codes) before
-the first step event. Migrate only after confirming the family and checking
-all bootc fields and referenced files on the intended installer medium;
-change only `version = 1` to `version = 2`. Old Firn releases cannot consume
-v2 recipes. Never infer a family or convert an A/B recipe to bootc.
+Bootc `version = 1` fails validation before pipeline assembly with one
+issue: field `version`, code `expired-version`, message:
 
-The version-2 contract shipped in release **v0.6.0**, published
-**2026-10-01**. Its bootc-v1 compatibility window ends at
-**2026-12-30T00:00:00Z** (the release plus 90 days), decided by Brian on
-2026-10-23. Before that instant validation accepts bootc v1 with the
-warning above. On and after it, validation fails closed before assembly
-with exactly one issue: field `version`, code `expired-version`, message
-`bootc recipe version 1 is no longer accepted on and after 2026-12-30;
-validate the bootc fields, then change only version to 2; no conversion was
-performed`. The comparison is in UTC. `version = 1` with `family = "ab"`
-still returns only `family-scope`. The validator never changes the recipe's
-`version` or its bytes; there is no auto-upgrade.
+> Replace version = 1 with version = 2 after checking the recipe against the bootc schema.
 
-The end date is compiled into the validator
-([firn#116](https://github.com/frostyard/firn/issues/116)); no setting or
-environment variable moves it. It takes effect only in a Firn release that
-contains that change; older releases keep accepting bootc v1.
+The rejection does not depend on the system clock and emits no
+[progress warning](progress-protocol.md#retired-codes). Firn never rewrites the recipe. To migrate a bootc recipe, check
+its fields and referenced files on the intended installer medium, change
+only `version = 1` to `version = 2`, then run `firn validate`. Never infer
+a family or convert an A/B recipe to bootc.
 
 `version = 1` with `image.family = "ab"` parses but fails validation before
 pipeline assembly or disk writes with one issue: field `image.family`, code
@@ -227,8 +209,7 @@ fail closed with `bad-version`; no downgrade or conversion is attempted.
    echoed in logs, progress events, or error messages. Recipe parse
    errors omit values and report the line and key when available.
 7. `version` gates the whole schema: any breaking change to this spec
-    increments it; only the explicit bootc-v1 compatibility exception above
-    is accepted in addition to v2.
+   increments it.
 
 ## References
 

@@ -30,7 +30,7 @@ func TestTUIStopProbe(t *testing.T) {
 		rt.runWizard = func(context.Context, tui.WizardOpts) (*tui.WizardResult, error) {
 			return &tui.WizardResult{Reviewed: reviewed, Disk: disk.Selection{Path: "/dev/vda"}}, nil
 		}
-		rt.runInstall = func(ctx context.Context, env *pipeline.Env, l *recipe.Loaded, stops <-chan os.Signal) (tui.InstallResult, error) {
+		rt.runInstall = func(ctx context.Context, env *pipeline.Env, _ *recipe.Loaded, stops <-chan os.Signal) (tui.InstallResult, error) {
 			env.InstallLockPath = filepath.Join(root, "install.lock")
 			p := &pipeline.Pipeline{Steps: []pipeline.Step{{
 				Name: "luks-format", Weight: 1, Destructive: true,
@@ -61,7 +61,7 @@ func TestTUIStopProbe(t *testing.T) {
 					},
 				}}
 			}
-			return runTUIInstallWithView(ctx, env, l, p, installView(p, stops))
+			return runTUIInstallWithView(ctx, env, p, installView(p, stops))
 		}
 	}
 	o := tuiOptions{secureBoot: "off", tpm: "off", uefi: "on"}
