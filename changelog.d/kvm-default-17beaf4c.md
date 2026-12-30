@@ -1,2 +1,2 @@
 ### Changed
-- The installer now selects the `kvm` group by default for the account it creates on Snow and Snowfield, so it can run virtual machines with hardware acceleration.
+- Firn’s built-in catalog selects the `kvm` group by default for new Snow and Snowfield accounts, so they can run virtual machines with hardware acceleration. Snow installer media get this default when their own catalog is updated.
