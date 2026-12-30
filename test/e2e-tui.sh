@@ -238,15 +238,15 @@ choose_disk 'nvme0n1' '/dev/nvme0n1'
 expect_screen 'Root filesystem'
 choose 'btrfs'
 accept_field 'Create btrfs subvolumes' # initially Yes
-expect_screen 'Disk encryption'        # SB inactive in this VM: no MOK group
-choose 'none'
 # System form: Hostname, Locale, Timezone, Keyboard, Root SSH key — one
 # form; named gates pin its declaration order.
 type_input 'Hostname' 'frn-tui-e2e'
 accept_field 'Locale'                  # empty: keep image default
 accept_field 'Timezone'                # empty: keep image default
-accept_field 'Keyboard layout'         # empty: keep image default
+accept_field 'Keyboard layout'         # tmux is a PTY: use English (US)
 type_textarea 'Root SSH authorized key' "$root_pubkey"
+expect_screen 'Disk encryption'        # SB inactive in this VM: no MOK group
+choose 'none'
 # User form: create? (default Yes) → username, full name, password x2,
 # groups multi-select (sudo preselected), extra groups, user SSH key.
 accept_field 'Create a user account'  # initially Yes

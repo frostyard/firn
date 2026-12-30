@@ -56,8 +56,8 @@ const (
 	pageWelcome page = iota
 	pageImage
 	pageStorage
-	pageSecurity
 	pageRegion
+	pageSecurity
 	pageAccount
 	pageApps
 	pageReview
@@ -89,6 +89,7 @@ type app struct {
 	catalog []catalog.Entry
 	notices []string
 	lists   regionLists
+	kb      keyboardSession
 
 	session     string
 	placeholder string
@@ -258,11 +259,15 @@ func (a *app) startWindow() *mygo.Window {
 		}
 	})
 	a.takeSignals()
+	a.keyboardReady()
 	if a.networkRef != "" {
 		a.checkNetwork()
 		a.changed()
 	} else {
 		a.rescan()
+	}
+	if a.page > pageImage {
+		a.refreshPreview()
 	}
 	return win
 }
@@ -425,6 +430,10 @@ func newApp(o Options) (*app, error) {
 	sess := detectSession(os.Getenv, zoneinfo, "/etc/localtime", "/etc/default/keyboard")
 	a.lists = loadRegionLists(zoneinfo, "/usr/share/i18n/SUPPORTED", "/usr/share/X11/xkb/rules/base.lst")
 	a.c = defaultChoices(a.catalog[0], sess, m.env.TPM)
+	if err := a.startKeyboard(o); err != nil {
+		a.cleanup()
+		return nil, err
+	}
 	return a, nil
 }
 
@@ -624,6 +633,9 @@ func (a *app) setPreview(p corePreview) {
 		}
 	}
 	a.c.coreRef = p.ref
+	if a.page == pageReview {
+		a.prepareReview()
+	}
 }
 
 // --- validation and navigation ---
@@ -687,6 +699,9 @@ func (a *app) canReach(p page) bool {
 	if a.page == pageInstall || p >= pageInstall || p > a.furthest {
 		return false
 	}
+	if p > pageRegion && a.kb.managed() && a.c.keyboard != a.kb.chosen {
+		return false // Continue on Region first to commit the new layout.
+	}
 	for q := pageWelcome; q < p; q++ {
 		if !a.pageValid(q) {
 			return false
@@ -696,6 +711,9 @@ func (a *app) canReach(p page) bool {
 }
 
 func (a *app) goTo(p page) {
+	if a.switchKeyboard(p) {
+		return
+	}
 	if p > pageImage && p < pageInstall {
 		a.refreshPreview() // past the image page, its app list is needed
 	}
@@ -721,6 +739,9 @@ func (a *app) next() {
 	}
 	if a.refuseThrough(a.page) {
 		return
+	}
+	if a.page == pageRegion {
+		a.chooseKeyboard()
 	}
 	a.goTo(a.page + 1)
 }
@@ -1027,6 +1048,9 @@ func (a *app) changed() {
 // follows what it changed.
 func (a *app) act(fn func()) func() {
 	return func() {
+		if a.leaving {
+			return
+		}
 		a.errs = a.validate()
 		fn()
 		a.changed()
@@ -1312,6 +1336,9 @@ func (a *app) header() {
 		frostui.Title(title).Role(ui.RoleHeading)
 		if subtitle != "" {
 			frostui.Muted(subtitle).Style(s.FontSize(frostui.TextSize(13.5)))
+		}
+		if a.page >= pageRegion && a.page < pageInstall && a.kb.notice != "" {
+			frostui.Toned(a.kb.notice, frostui.Warning)
 		}
 	})
 }

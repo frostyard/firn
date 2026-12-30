@@ -73,6 +73,8 @@ func RunWizard(ctx context.Context, o WizardOpts) (*WizardResult, error) {
 		catalog:    catalog,
 		theme:      huh.ThemeBase16(), // ANSI 16-color: safe on consoles and serial terminals
 		secretsDir: o.SessionDir,
+		keyboard:   localKeyboard(os.Stdin),
+		c:          wizardChoices{keyboard: "us"},
 
 		showProgress: showInspecting,
 	}
@@ -81,11 +83,14 @@ func RunWizard(ctx context.Context, o WizardOpts) (*WizardResult, error) {
 
 // wizard holds the flow state for one RunWizard call.
 type wizard struct {
-	opts       WizardOpts
-	catalog    []CatalogEntry
-	theme      *huh.Theme
-	secretsDir string
-	c          wizardChoices
+	opts           WizardOpts
+	catalog        []CatalogEntry
+	theme          *huh.Theme
+	secretsDir     string
+	c              wizardChoices
+	keyboard       consoleKeyboard
+	keyboardChoice string
+	keyboardNotice string
 	// preview is the chosen image's core Flatpak set as last inspected by
 	// the flatpaks page; it is display-only and never enters the recipe.
 	preview corePreview
@@ -123,8 +128,8 @@ const (
 	pageAdvancedImage
 	pageDisk
 	pageFilesystem
-	pageSecurity
 	pageSystem
+	pageSecurity
 	pageUser
 	pageFlatpaks
 	pageReview
@@ -180,7 +185,7 @@ type wizardChoices struct {
 }
 
 // run drives the page flow: welcome, then a collection pass (image, advanced
-// image options, disk, filesystem, security, system, user, flatpaks), then
+// image options, disk, filesystem, system, security, user, flatpaks), then
 // the review / typed-confirmation / validation loop.
 func (w *wizard) run(ctx context.Context) (*WizardResult, error) {
 	if len(w.catalog) == 0 {
@@ -202,12 +207,12 @@ func (w *wizard) run(ctx context.Context) (*WizardResult, error) {
 			quit, err = w.diskPage(ctx)
 		case pageFilesystem:
 			quit, err = w.page(ctx, w.filesystemForm())
-		case pageSecurity:
-			quit, err = w.page(ctx, w.securityForm())
 		case pageSystem:
-			quit, err = w.page(ctx, w.systemForm())
+			quit, err = w.systemPage(ctx)
+		case pageSecurity:
+			quit, err = w.securityPage(ctx)
 		case pageUser:
-			quit, err = w.page(ctx, w.userForm())
+			quit, err = w.userPage(ctx)
 		case pageFlatpaks:
 			if quit, err = w.refreshCorePreview(ctx); !quit && err == nil {
 				quit, err = w.page(ctx, w.flatpaksForm())
@@ -227,7 +232,8 @@ func (w *wizard) run(ctx context.Context) (*WizardResult, error) {
 				return nil, nil
 			}
 			if startOver {
-				w.c = wizardChoices{}
+				w.c = wizardChoices{keyboard: "us"}
+				w.keyboardNotice = ""
 				current = pageImage
 				continue
 			}
@@ -816,9 +822,4 @@ var commonLocales = []string{
 	"it_IT.UTF-8", "pt_BR.UTF-8", "nl_NL.UTF-8", "pl_PL.UTF-8", "sv_SE.UTF-8",
 	"da_DK.UTF-8", "fi_FI.UTF-8", "nb_NO.UTF-8", "cs_CZ.UTF-8", "ru_RU.UTF-8",
 	"ja_JP.UTF-8", "ko_KR.UTF-8", "zh_CN.UTF-8",
-}
-
-var commonKeyboards = []string{
-	"us", "us:intl", "gb", "de", "de:nodeadkeys", "fr", "es", "it", "pt",
-	"br", "nl", "pl", "se", "no", "dk", "fi", "cz", "jp", "ru",
 }

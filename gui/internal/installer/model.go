@@ -71,7 +71,7 @@ type choices struct {
 // groupChoice is one offered supplementary group and whether it is chosen.
 type groupChoice struct {
 	catalog.Group
-	on bool
+	On bool // carried across a kiosk restart
 }
 
 // Secret file names inside the session directory.
@@ -135,12 +135,12 @@ func groupChoices(entry catalog.Entry) []groupChoice {
 	var out []groupChoice
 	offered := make(map[string]bool)
 	for _, g := range catalog.Groups() {
-		out = append(out, groupChoice{Group: g, on: chosen[g.Name]})
+		out = append(out, groupChoice{Group: g, On: chosen[g.Name]})
 		offered[g.Name] = true
 	}
 	for _, g := range defaults {
 		if !offered[g] {
-			out = append(out, groupChoice{Group: catalog.Group{Name: g}, on: true})
+			out = append(out, groupChoice{Group: catalog.Group{Name: g}, On: true})
 			offered[g] = true
 		}
 	}
@@ -152,7 +152,7 @@ func groupChoices(entry catalog.Entry) []groupChoice {
 func (c *choices) selectedGroups() []string {
 	var names []string
 	for _, g := range c.groups {
-		if g.on {
+		if g.On {
 			names = append(names, g.Name)
 		}
 	}

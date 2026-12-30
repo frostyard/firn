@@ -38,7 +38,7 @@ func TestAnnouncePageChanges(t *testing.T) {
 		wantAnnouncements(t, tt)
 	}
 	tt.Key(ui.Alt, ui.Key4)
-	wantAnnouncements(t, tt, "Step 3 of 7: Protect your data")
+	wantAnnouncements(t, tt, "Step 3 of 7: Name and region")
 	tt.Key(ui.Alt, ui.Key1)
 	wantAnnouncements(t, tt, "Welcome")
 }

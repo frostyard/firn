@@ -11,7 +11,7 @@ import (
 )
 
 func TestPassphraseFieldExplainsStartupKeyboard(t *testing.T) {
-	const hint = "Use a passphrase you can type with the US keyboard layout used at startup."
+	const hint = "Type with the English (US) layout. Use the same keys at startup."
 	for _, mode := range []string{"none", "tpm2-luks", "luks-passphrase", "tpm2-luks-passphrase"} {
 		t.Run(mode, func(t *testing.T) {
 			a, _ := newTestApp(t, Options{TPM: "on"})

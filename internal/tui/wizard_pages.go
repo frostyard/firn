@@ -263,19 +263,20 @@ func (w *wizard) securityForm() *huh.Form {
 		huh.NewGroup(
 			huh.NewSelect[string]().
 				Title("Disk encryption").
-				Description("Choose explicitly. Initial selection: none (no encryption)."+noTPMNote).
+				Description("Choose explicitly. Initial selection: none (no encryption)."+noTPMNote+"\n"+w.keyboardNotice).
 				Options(encOpts...).
 				Value(&w.c.encryption),
 		),
 		huh.NewGroup(
 			huh.NewInput().
 				Title("Encryption passphrase").
-				Description("Use a passphrase you can type with the US keyboard layout used at startup.").
+				Description("Type it as English (US) here and at startup, even if you chose another layout for sign-in.").
 				EchoMode(huh.EchoModePassword).
 				Value(&w.c.passphrase).
 				Validate(w.skipWhenBacking(requireNonEmpty("a passphrase"))),
 			huh.NewInput().
 				Title("Confirm passphrase").
+				Description("English (US), just like the first entry.").
 				EchoMode(huh.EchoModePassword).
 				Value(&passConfirm).
 				Validate(w.skipWhenBacking(func(s string) error {
@@ -316,7 +317,7 @@ func (w *wizard) appendMOKGroups(groups []*huh.Group) []*huh.Group {
 		huh.NewGroup(
 			huh.NewInput().
 				Title("MOK enrollment password").
-				Description("Use printable ASCII only. MokManager asks for this once at the next boot.").
+				Description("Use printable ASCII only. Type it as English (US) here and in MokManager at the next boot.").
 				EchoMode(huh.EchoModePassword).
 				Value(&w.c.mokPassword).
 				Validate(w.skipWhenBacking(recipe.ValidateMOKPassword)),
@@ -355,13 +356,7 @@ func (w *wizard) systemForm() *huh.Form {
 				Suggestions(timezoneSuggestions(w.opts.Machine.ZoneinfoDir)).
 				Value(&w.c.timezone).
 				Validate(w.skipWhenBacking(validateTimezoneInput(w.opts.Machine.ZoneinfoDir))),
-			huh.NewInput().
-				Title("Keyboard layout").
-				Description("XKB LAYOUT[:VARIANT[:MODEL]], e.g. us or de:nodeadkeys; empty keeps the image default.").
-				Placeholder("us").
-				Suggestions(commonKeyboards).
-				Value(&w.c.keyboard).
-				Validate(w.skipWhenBacking(validateKeyboardInput)),
+			w.keyboardField(),
 		),
 		huh.NewGroup(
 			huh.NewText().
@@ -440,6 +435,7 @@ func (w *wizard) userForm() *huh.Form {
 				Validate(w.skipWhenBacking(validateFullnameInput)),
 			huh.NewInput().
 				Title("Password").
+				Description("Use the same keys here and at sign-in. Layout: "+consoleLayoutName(w.c.keyboard)+". "+w.keyboardNotice).
 				EchoMode(huh.EchoModePassword).
 				Value(&w.c.password).
 				Validate(w.skipWhenBacking(requireNonEmpty("a password"))),

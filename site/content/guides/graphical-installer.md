@@ -39,8 +39,8 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 | Welcome | Network check on the graphical snosi ISO, machine capabilities, and catalog notices. |
 | System | The image; optional advanced update reference and bootloader. GRUB 2 is offered only with Secure Boot inactive. |
 | Storage | The disk's path, size, transport, labels, serial and WWN; refusal reasons; filesystem and optional btrfs subvolumes. |
-| Security | Encryption is on by default if a TPM 2.0 is detected. Select **No encryption** to turn it off. Check any passphrase or MOK choices here too. |
 | Region | Hostname, locale, timezone, keyboard and optional root SSH public keys. |
+| Security | Encryption is on by default if a TPM 2.0 is detected. Select **No encryption** to turn it off. Type the disk passphrase and MOK password using English (US). |
 | Account | User, password, groups and optional user SSH public keys. |
 | Apps | The image's core Flatpaks preview and extra app IDs. |
 | Review | The exact TOML recipe, disk identity and validation issues. |
@@ -52,8 +52,9 @@ the system. While no connection is detected, Firn checks again automatically. If
 to Wi-Fi:
 
 1. Press **Ctrl+Alt+F2** to open a text console. Log in as `root`.
-2. Run `nmtui`. Choose **Activate a connection**, select your Wi-Fi network,
-   and enter its password if prompted.
+2. Run `nmtui`. Choose **Activate a connection** and select your Wi-Fi network.
+   The Wi-Fi console uses the English (US) keyboard layout. Enter the network
+   password if prompted.
 3. Quit `nmtui` and run `chvt 1` to return to Firn. Wait for the next check or
    choose **Check again**.
 
@@ -64,7 +65,11 @@ If Firn could not reach the download server but detected a network, check that
 your connection has internet access. You can still continue; the installer
 checks the selected image again before writing to disk.
 
-Optional locale, timezone and keyboard fields can start with valid values from the running session. The hostname can start from the image name. Change or clear these values as needed; empty optional fields keep the image default.
+Locale and time zone can start with valid values from the running session. Leave either empty to keep the image default. The hostname can start from the image name.
+
+In **Region**, choose the **Keyboard layout** for the **Account** step and sign-in. The window may close briefly while the installer switches layouts. Your other choices stay in place. Use the same keys to enter the account password and to sign in after installation. If the layout cannot be used, Firn tells you and uses English (US) for both. Changing the layout clears any passwords and confirmations you already entered. Enter them again when prompted.
+
+This switch needs installer media that support it. Firn tells you when the switch is unavailable. If you run Firn from a separate live desktop, switch that desktop to English (US) yourself before typing passwords. On the Frostyard ISO, **Security** uses English (US) even if you go back from **Account**. Disk unlock and MokManager at startup also use English (US). The layout choice does not change the Wi-Fi console on the **Welcome** step.
 
 On **Account**, Firn suggests a lowercase username from the first part of your full name that contains Latin letters, dropping accents where possible. If it cannot make a suggestion, the field stays empty. Edit or clear the suggestion to take over; later changes to your full name will not change your username.
 

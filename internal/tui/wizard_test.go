@@ -142,7 +142,7 @@ func TestPreviousPage(t *testing.T) {
 	}{
 		{name: "welcome stays at welcome", current: pageWelcome, want: pageWelcome},
 		{name: "image returns to welcome", current: pageImage, want: pageWelcome},
-		{name: "ordinary page decrements", current: pageSecurity, want: pageFilesystem},
+		{name: "ordinary page decrements", current: pageSecurity, want: pageSystem},
 		{name: "review returns to flatpaks", current: pageReview, want: pageFlatpaks},
 	}
 
@@ -1254,7 +1254,7 @@ func TestUserFormCorrectingMismatchedPasswordCompletes(t *testing.T) {
 }
 
 func TestSecurityFormPassphraseExplainsStartupKeyboard(t *testing.T) {
-	const hint = "Use a passphrase you can type with the US keyboard layout used at startup."
+	const hint = "Type it as English (US) here and at startup"
 	for _, mode := range []string{"none", "tpm2-luks", "luks-passphrase", "tpm2-luks-passphrase"} {
 		t.Run(mode, func(t *testing.T) {
 			w := &wizard{
