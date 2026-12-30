@@ -60,7 +60,9 @@ The review page shows the exact recipe to install. Choose **Install**, **Start o
 
 The installer checks the chosen disk in preflight, before initial partitioning writes, and before writing the root partition type on systemd-boot installs. For the last check it also compares the disk with the device opened before unmounting. If it cannot verify the disk, it stops without making that write. The checks do not cover other later writes or undo any writes already made. Restart the wizard and choose the target disk again.
 
-The progress view shows steps, warnings with stable codes and the final summary. The elapsed time keeps updating even when the percentage stays the same, such as while writing the system image or installing Flatpaks. It does not estimate how much time is left. Ctrl+C during installation cancels the pipeline and keeps the view open while cleanup runs. It cannot undo disk changes. The final screen remains until you dismiss it.
+The progress view shows steps, warnings with stable codes and the final summary. Getting the system image, writing it to disk and installing apps can take several minutes. For these steps the installer shows what it is doing and how long the step has been running, rather than guessing a percentage. When apps need to be downloaded, it shows the current app ID, its place in the list, and how many downloads it has tried. It does not estimate how much time is left.
+
+Ctrl+C during installation cancels the pipeline and keeps the view open while cleanup runs. It cannot undo disk changes. The final screen remains until you dismiss it.
 
 On success, the console tells you to restart and boot from the installed disk. If the install ran the MOK enrollment step, it also names the blue **MokManager** menu and explains how to complete an expected enrollment. Follow the [Secure Boot guide](secure-boot.md#complete-the-next-boot) if you need more detail. Press **Enter** to exit the installer; this does not restart the computer. On the live ISO, the console may go blank after you exit.
 

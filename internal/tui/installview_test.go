@@ -176,6 +176,34 @@ func TestQuietInstallShowsElapsedTime(t *testing.T) {
 	})
 }
 
+func TestLongStepActivityShowsRealProgress(t *testing.T) {
+	m := newInstallModel(nil, nil)
+	m, _ = apply(t, m, progress.Start{Steps: []progress.Step{
+		{Name: "partition", Weight: 20}, {Name: "bootc-install", Weight: 55}, {Name: "flatpaks", Weight: 15},
+	}})
+	m, _ = apply(t, m, progress.StepStart{Index: 1, Name: "bootc-install"})
+	m, _ = apply(t, m, progress.StepActivity{Index: 1, Message: "Writing the system to the disk."})
+	next, _ := m.Update(elapsedTickMsg(m.started.Add(16 * time.Second)))
+	m = next.(installModel)
+	assert := func(want ...string) {
+		t.Helper()
+		view := m.View()
+		for _, text := range want {
+			if !strings.Contains(view, text) {
+				t.Errorf("missing %q:\n%s", text, view)
+			}
+		}
+		if strings.Contains(view, "%") {
+			t.Errorf("view invented a percentage:\n%s", view)
+		}
+	}
+	assert("Installing the system image", "Writing the system to the disk.", "This can take several minutes.", "16s elapsed in this step.")
+	m, _ = apply(t, m, progress.StepStart{Index: 2, Name: "flatpaks"})
+	m, _ = apply(t, m, progress.StepActivity{Index: 2, Message: "Getting org.kde.okular (app 3 of 22).", Completed: 2, Total: 22})
+	m, _ = apply(t, m, progress.StepActivity{Index: 1, Message: "old activity"})
+	assert("Installing apps", "Getting org.kde.okular (app 3 of 22).", "App downloads tried: 2 of 22")
+}
+
 func TestWeightsToPercent(t *testing.T) {
 	m := startedModel(t)
 	if f := m.overallFraction(); f != 0 {

@@ -281,6 +281,13 @@ func runBootcInstallWithRedirect(ctx context.Context, env *pipeline.Env, ramPath
 		env.ScratchDir = scratch
 	}
 
+	activity := func(message string) error {
+		return env.Emit(progress.StepActivity{Index: env.CurrentStep, Message: message})
+	}
+	if err := activity("Getting the system image ready."); err != nil {
+		return err
+	}
+
 	// On a RAM-only installer ISO the whole rootfs is tmpfs, so podman's
 	// default image store (/var/lib/containers) and the scratch dir are
 	// RAM-backed: a bootc image pull unpacks into /var/lib/containers and
@@ -312,6 +319,7 @@ func runBootcInstallWithRedirect(ctx context.Context, env *pipeline.Env, ramPath
 		TargetDir:    targetDir(env),
 		Bootloader:   bootloader,
 		ScratchDir:   scratch,
+		Activity:     func(message string) { _ = activity(message) },
 		// Always on: firn installs snosi images, and all snosi bootc
 		// images use the composefs-native backend. Becomes a recipe
 		// field only if a non-composefs snosi image ever exists.
@@ -719,6 +727,9 @@ func runFlatpaks(ctx context.Context, env *pipeline.Env) error {
 	}
 	unreachable, err := flatpak.Provision(ctx, env.Runner, flatpak.Opts{
 		TargetDir: targetDir(env), Apps: apps,
+		Activity: func(message string, completed, total int) {
+			_ = env.Emit(progress.StepActivity{Index: env.CurrentStep, Message: message, Completed: completed, Total: total})
+		},
 	})
 	if err != nil {
 		return err

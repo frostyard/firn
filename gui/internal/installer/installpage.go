@@ -33,7 +33,11 @@ func (a *app) installHeadline() (string, string) {
 	if a.inst.canceling {
 		return "Stopping…", "Undoing mounts and closing the disk. This can take a moment."
 	}
-	return "Installing " + name, fmt.Sprintf("to %s with %s. This usually takes several minutes.", a.c.disk, a.c.filesystem)
+	subtitle := fmt.Sprintf("to %s with %s.", a.c.disk, a.c.filesystem)
+	if a.inst.activity.Message == "" {
+		subtitle += " The installation usually takes several minutes."
+	}
+	return "Installing " + name, subtitle
 }
 
 // installPage shows the install as it runs and how it ended. Its parts
@@ -73,7 +77,7 @@ func (a *app) installPage() {
 						lines = lines[len(lines)-12:]
 					}
 					if len(lines) == 0 {
-						frostui.Mono("Waiting for the first step…").Style(s.TextColor(s.Palette.TextMuted))
+						frostui.Mono("No warnings or notes yet.").Style(s.TextColor(s.Palette.TextMuted))
 					}
 					for _, l := range lines {
 						line := frostui.Mono(l.text).Style(s.LineHeight(1.4))
@@ -88,11 +92,23 @@ func (a *app) installPage() {
 	})
 }
 
-// progressPanel is the current step, the elapsed time and the overall
-// progress.
+// progressPanel shows measurable progress or the current long-running work
+// when a percentage for the whole step would be misleading.
 func (a *app) progressPanel() {
 	a.tick.Get() // the elapsed time moves each second
 	st := &a.inst
+	if st.phase == phaseRunning && !st.canceling && st.activity.Message != "" {
+		activity := st.activity
+		frostui.Heading(stepTitle(st.currentName())).Style(s.FontSize(frostui.TextSize(16)))
+		frostui.Body(activity.Message)
+		frostui.Muted(progress.LongStepWait + " " + humanDuration(time.Since(st.stepStarted)) + " elapsed in this step.").Style(s.FontFeatures("tnum"))
+		if activity.Total > 0 {
+			label := fmt.Sprintf("App downloads tried: %d of %d", activity.Completed, activity.Total)
+			frostui.Body(label)
+			ui.ProgressBar(float64(activity.Completed) / float64(activity.Total)).Label("App download attempts")
+		}
+		return
+	}
 	ui.Row().Style(s.Gap(frostui.SpaceL), s.Align(s.End)).Children(func() {
 		ui.Column().Style(s.Gap(4), s.Grow(1), s.Shrink(1)).Children(func() {
 			label := stepTitle(st.currentName())

@@ -15,6 +15,7 @@ This page summarizes the stream. The [full protocol specification](https://githu
 | `start` | First event, once; `protocol = 1`, firn version and ordered step names with weights. |
 | `step_start` | A step begins; index is 0-based and increases. |
 | `step_progress` | Optional movement within a step: fraction or bytes. |
+| `step_activity` | Current work during a step with no known overall fraction, sometimes with an app download count. |
 | `info` | Human narration; do not parse it for machine meaning. |
 | `warning` | Non-fatal degradation with a stable `code`. |
 | `recovery_key` | Deliberate disclosure of a generated recovery key. |
@@ -35,6 +36,8 @@ Argument and recipe-validation errors can occur before the stream starts. Check 
 ## Measure progress
 
 `start.steps` provides the assembled steps and weights for overall progress. `step_progress` includes `index`, `fraction`, `bytes` and `total_bytes` on every event. When `total_bytes > 0`, use byte progress; otherwise use `fraction`, including 0.0. Unused numeric fields are zero.
+
+`step_activity` includes the current `index` and a display `message`. A positive `total` counts app downloads and `completed` counts attempts that have returned, including unsuccessful ones. Omitted counts are zero. Do not parse the message or turn these counts into a percentage of the whole step.
 
 No wall-clock pacing is promised. A step without fine-grained updates can still be running.
 

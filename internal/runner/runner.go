@@ -38,6 +38,10 @@ func New() *Runner {
 				cmd.Stdin = in
 				cmd.Stdout = out
 			}
+			if out, errOut, ok := ObservedOutput(ctx); ok {
+				cmd.Stdout = io.MultiWriter(cmd.Stdout, out)
+				cmd.Stderr = io.MultiWriter(cmd.Stderr, errOut)
+			}
 			if err := cmd.Run(); err != nil {
 				return stdout.Bytes(), fmt.Errorf("%s: %w (stderr: %s)", name, err, bytes.TrimSpace(stderr.Bytes()))
 			}

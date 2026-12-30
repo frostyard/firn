@@ -21,7 +21,8 @@ active (human/log output goes to stderr). Every event carries `event`
 | --- | --- | --- |
 | `start` | `protocol` (int, `1`), `firn` (version string), `steps` (array of `{name, weight}`) | First event, exactly once. `steps` is the fully assembled pipeline, in order. |
 | `step_start` | `index` (int, 0-based into `steps`), `name` | A step began. Strictly increasing `index`. |
-| `step_progress` | `index`, `fraction` (0.0–1.0), `bytes`, `total_bytes` | Optional fine-grained progress within a step (e.g. image streaming). All fields are present: `total_bytes > 0` selects byte mode; otherwise `fraction` is authoritative, including `0.0`. Unused numeric fields are zero. |
+| `step_progress` | `index`, `fraction` (0.0–1.0), `bytes`, `total_bytes` | Optional fine-grained progress when the fraction of the whole step is known. All fields are present: `total_bytes > 0` selects byte mode; otherwise `fraction` is authoritative, including `0.0`. Unused numeric fields are zero. |
+| `step_activity` | `index`, `message`, optional `completed`, `total` | Current work when the fraction of the whole step is unknown. `message` is for display; do not parse it. When `total > 0`, it counts the requested app downloads for this step and `completed` counts attempts that have returned, including failures. Omitted numbers mean zero. Do not use these counts as a fraction of the whole step. |
 | `info` | `message` | Human-readable narration; no machine meaning. |
 | `warning` | `code` (string, stable), `message` | Non-fatal degradation (e.g. `no_tpm`, `flatpak_unreachable`). |
 | `summary` | `items` (array of `{code, detail}`) | Once when non-empty, after cleanup warnings and immediately before either terminal event: everything the user must know (unreachable flatpaks, skipped enrollments), on success or failure. |
@@ -61,7 +62,9 @@ version-1 wire contract.
 5. Every line is valid standalone JSON under 64 KiB; consumers may
    process the stream with a line reader and no buffering lookahead.
 6. Event order is the source of truth for progress; wall-clock pacing
-   carries no meaning.
+   carries no meaning. `step_activity` belongs to the active step, identified
+   by `index`. It is not a heartbeat or a completion signal. Consumers may
+   display their own elapsed clock without using it to advance progress.
 
 ### Stable codes
 
@@ -124,7 +127,8 @@ contain the key.
 | --- | --- |
 | TUI progress view | Renders the same event structs pre-serialization. Warning and error stable codes remain visible alongside their messages; `flatpak_unreachable` is expanded into an intelligible sentence without dropping the code, and `install_in_progress` heads the final screen "install not started" with a sentence saying another install is running and that nothing was touched, keeping the code and the message. A closed channel without a terminal event becomes `stream_truncated`. |
 | GUI progress view | The graphical installer ([ADR-0021](../adr/0021-graphical-installer-separate-executable.md)) renders the same event structs in-process: weighted overall progress from `start` weights, per-step `step_progress`, warnings with their stable codes, `summary` items on the outcome screen, and the [recovery-key prompt](#recovery-key-disclosure). While the key is pending, ordinary window close is blocked; kiosk mode also blocks restart, power off and exit to the console installer. The key is never copied to the clipboard. `install_in_progress` becomes "Another installation is already running", a "Not started" step line, and a sentence saying nothing was touched, with the code chip kept. A closed channel without a terminal event becomes `stream_truncated`. |
-| Headless human renderer | Renders every event kind to stderr, including fraction- and byte-based `step_progress`; the NDJSON stdout contract is unchanged. |
+| Long-running steps | Both interactive views show the current `step_activity`, time elapsed in the step, and an app-attempt count and bar when the total is known, in place of overall percentage. The screen reader says the wait hint once per step, not each update or tick. |
+| Headless human renderer | Renders every event kind to stderr, including fraction- and byte-based `step_progress` and `step_activity` messages; the NDJSON framing and version are unchanged. |
 | E2E test assertions | Tests assert on `code` values and terminal events. |
 
 ## References

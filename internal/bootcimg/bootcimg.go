@@ -61,6 +61,9 @@ type Options struct {
 	// container. Defaults to "/var/firn-tmp" when empty (fisherman's
 	// default was "/var/fisherman-tmp").
 	ScratchDir string
+	// Activity receives plain-language milestones observed in the tool's
+	// output; it is not a fraction of the install.
+	Activity func(string)
 }
 
 // scratchDir returns the host-side scratch directory from o, falling back
@@ -233,7 +236,7 @@ func Install(ctx context.Context, r *runner.Runner, o Options) error {
 	}
 
 	if _, err := r.LookPath("bootc"); err == nil {
-		if _, err := r.Run(ctx, "bootc", BuildArgs(o)...); err != nil {
+		if err := runInstall(ctx, r, o.Activity, "bootc", BuildArgs(o)); err != nil {
 			return fmt.Errorf("bootc install to-filesystem: %w", err)
 		}
 		return nil
@@ -257,7 +260,7 @@ func Install(ctx context.Context, r *runner.Runner, o Options) error {
 		return fmt.Errorf("bootcimg: installing with SELinux disabled on an SELinux-active host requires the LD_PRELOAD xattr shim, which the installer does not implement (see fisherman's BuildSelinuxBypassShim); disable SELinux on the host or install from a host whose policy matches the image")
 	}
 
-	if _, err := r.Run(ctx, "podman", BuildPodmanArgs(o)...); err != nil {
+	if err := runInstall(ctx, r, o.Activity, "podman", BuildPodmanArgs(o)); err != nil {
 		return fmt.Errorf("bootc install to-filesystem (via container): %w", err)
 	}
 	return nil
@@ -271,7 +274,6 @@ func Install(ctx context.Context, r *runner.Runner, o Options) error {
 // ImageCheck{NeedsPull, LayerCount, Offline} used to drive an explicit
 // retrying pull with layer-progress reporting; firn's podman path pulls
 // implicitly, so that result is reduced to reachable-or-not.
-// TODO: port NeedsPull/LayerCount if firn grows explicit pull progress.
 func CheckImage(ctx context.Context, r *runner.Runner, image string) error {
 	_, err := CheckAndPinImage(ctx, r, image, "", nil, nil)
 	return err
