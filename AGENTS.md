@@ -258,6 +258,9 @@ anchors valid) and add the back-links on the targets. Use relative paths.
 
 ### Housekeeping
 
+- When removing a compatibility window or cutoff, search the whole tracked
+  tree for the old terms, including summaries and link text in `site/content/`.
+  Keep accurate history, accepted ADRs, and existing link anchors.
 - New doc ⇒ add a line to the index in [docs/README.md](docs/README.md).
 - New significant decision ⇒ new ADR *first*, then update the affected design
   docs/specs in the same change.

@@ -12,7 +12,7 @@ A version-2 recipe names the image, whole target disk, filesystem, explicit secu
 
 Validation is fail-closed. Unknown fields, unsupported enum values and wrong-family fields are errors. The current contract is bootc-only; A/B recipes are not converted into bootc recipes.
 
-[The recipe reference](../reference/recipe.md) summarizes the fields and compatibility window.
+[The recipe reference](../reference/recipe.md) summarizes the fields.
 
 ## Preflight comes before disk writes
 
