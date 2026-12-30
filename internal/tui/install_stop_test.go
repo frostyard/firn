@@ -47,6 +47,17 @@ func TestExternalStopAtKeyCanBeDeclinedThenConfirmed(t *testing.T) {
 	}
 }
 
+func TestSystemStopDismissesCompletedOutcomeWithoutCanceling(t *testing.T) {
+	m := newInstallModel(nil, func() { t.Error("canceled an already completed pipeline") })
+	m, cmd := apply(t, m, progress.Done{OK: true})
+	requireNoQuit(t, cmd)
+	next, cmd := m.Update(stopInstallMsg{})
+	requireQuit(t, cmd)
+	if got := next.(installModel); !got.result.Done || got.result.StoppedEarly {
+		t.Fatalf("stop changed the completed result: %+v", got.result)
+	}
+}
+
 func TestKeyboardStopBeforeWritesExitsAfterPreflightUnwinds(t *testing.T) {
 	for _, tc := range []struct {
 		step string
@@ -69,6 +80,9 @@ func TestKeyboardStopBeforeWritesExitsAfterPreflightUnwinds(t *testing.T) {
 			m, cmd = apply(t, m, progress.Error{Code: progress.CodeStepFailed, Message: "context canceled"})
 			if tc.quit {
 				requireQuit(t, cmd)
+				if view := m.View(); view != "" {
+					t.Fatalf("early stop should leave the terminal clear for the restart hint, got %q", view)
+				}
 			} else {
 				requireNoQuit(t, cmd)
 			}

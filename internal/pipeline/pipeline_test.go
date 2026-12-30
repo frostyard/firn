@@ -117,6 +117,39 @@ func TestEmitFailureStopsBeforeNextStepAndUnwinds(t *testing.T) {
 	}
 }
 
+func TestCanceledPreflightDoesNotEnterNextStep(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	env, events := lockEnv(t)
+	cleaned := false
+	p := &Pipeline{Steps: []Step{
+		{Name: "preflight", Preflight: true, Run: func(_ context.Context, env *Env) error {
+			env.Defer("preflight cleanup", func() error { cleaned = true; return nil })
+			cancel()
+			return nil // a successful check can race with a stop request
+		}},
+		{Name: "write", Destructive: true, Run: func(context.Context, *Env) error {
+			t.Error("write started after the stop")
+			return nil
+		}},
+	}}
+	if err := p.Run(ctx, env, false); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run = %v, want context.Canceled", err)
+	}
+	for _, e := range *events {
+		if start, ok := e.(progress.StepStart); ok && start.Name == "write" {
+			t.Fatal("announced a write step after the stop")
+		}
+	}
+	terminal, ok := (*events)[len(*events)-1].(progress.Error)
+	if !ok || terminal.Step != "" || terminal.Message != context.Canceled.Error() {
+		t.Fatalf("expected a run-level cancellation event, got %+v", *events)
+	}
+	if !cleaned || !lockIsFree(t, env.InstallLockPath) {
+		t.Fatal("a stop between steps must finish cleanup and release the install lock")
+	}
+}
+
 func TestCleanupUnwindsLIFOOnFailure(t *testing.T) {
 	env, _ := lockEnv(t)
 	var order []string
