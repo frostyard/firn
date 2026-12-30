@@ -46,9 +46,11 @@ every structural rule. Rules that remove a degree of freedom are the
 valuable ones: every choice an agent doesn't have to make is a failure mode
 removed. -->
 
-- Run `make check` (fmt + lint + test) before calling any change done —
-  the frostyard house gate (ADR-0011; exemplar: frostyard/updex). CI
-  runs `make ci`, the 1 local gate (core ADR-0083): it aggregates
+- Use `make check` (fmt + lint + test) for the quick loop and run it before
+  calling any change done (ADR-0011; exemplar: frostyard/updex). Before
+  pushing, run `make ci BASE=origin/main` for the full gate (substitute the
+  target branch's ref if it isn't `origin/main`). `make ci` is the full local
+  gate (core ADR-0083): it aggregates
   `ci-core` (the root module: `make verify`, the credential-free,
   non-mutating gate a read-only reviewer runs instead — tidy diff, the
   `THIRD_PARTY_NOTICES` check, `gofmt -l`, the pinned golangci-lint,

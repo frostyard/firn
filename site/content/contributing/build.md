@@ -28,10 +28,13 @@ make build
 | `make ci-core` | The root module only: verify plus coverage, the race detector and cross-architecture CLI builds. With `BASE=<ref>`, also checks the corrections records against the base (no record removed or renamed). |
 | `make e2e-harness-syntax` | Parses each `test/e2e-*.sh` harness with `bash -n`. Syntax only: no harness command runs, so no root, KVM or VM is needed. |
 
+Use `make check` for the quick development loop and `make verify` for a read-only review. Before pushing, run the full gate:
+
 ```sh
-make verify
-make ci
+make ci BASE=origin/main
 ```
+
+Use the target branch's ref for `BASE` if it isn't `origin/main`, so the corrections records check compares against the right base. Run without `-j` so the root and GUI linter invocations run one at a time.
 
 `make ci` runs the graphical installer's gate too, so install Pango and Cairo first (see [Build the graphical installer](#build-the-graphical-installer)); without them the GUI tests fall back to a text stub that draws nothing. The root/KVM E2E harnesses are only parsed locally (`make e2e-harness-syntax`); hosted CI parses them in the `E2E Harness Syntax` job with the same target.
 
