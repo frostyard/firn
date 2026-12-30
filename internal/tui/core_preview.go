@@ -94,7 +94,7 @@ func showInspecting(ctx context.Context, title string, inspect func(context.Cont
 	if err != nil {
 		return corePreview{}, false, err
 	}
-	return m.result, false, nil
+	return m.result, m.aborted, nil
 }
 
 // inspectingModel is the spinner shown while the preview inspection runs.
@@ -103,6 +103,7 @@ type inspectingModel struct {
 	title   string
 	inspect func() corePreview
 	done    bool
+	aborted bool
 	result  corePreview
 }
 
@@ -118,8 +119,9 @@ func (m *inspectingModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.result, m.done = msg.preview, true
 		return m, tea.Quit
 	case tea.KeyMsg:
-		if msg.Type == tea.KeyCtrlC || msg.Type == tea.KeyEsc {
-			return m, tea.Interrupt
+		if msg.Type == tea.KeyCtrlC {
+			m.aborted = true
+			return m, tea.Quit
 		}
 		return m, nil // swallow keys typed while waiting
 	}
@@ -129,10 +131,10 @@ func (m *inspectingModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *inspectingModel) View() string {
-	if m.done {
+	if m.done || m.aborted {
 		return ""
 	}
-	return m.spin.View() + " " + m.title + "\n"
+	return m.spin.View() + " " + m.title + "\nCtrl+C to quit\n"
 }
 
 func inspectCorePreview(ctx context.Context, w *wizard, ref string) corePreview {

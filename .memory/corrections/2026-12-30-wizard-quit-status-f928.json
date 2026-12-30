@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "terminal wizard quit before installation",
+  "correction": "Return a nonzero command status on wizard quit. The live kiosk replaces the login prompt and restarts only on failure; printing a shell-only restart command is not enough.",
+  "evidence": "Blocking desk review of f1f9b1f: Escape and Ctrl+C left the wizard with status zero under the live ISO units' Restart=on-failure policy.",
+  "promoted_to": "cmd/firn/tui_test.go"
+}

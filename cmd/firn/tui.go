@@ -165,7 +165,8 @@ func runTUIAttempt(parent context.Context, o tuiOptions, rt tuiRuntime) (retErr 
 		return rt.holdError(ctx, "installer setup failed", err)
 	}
 	if confirmed == nil {
-		return nil // user quit the wizard; nothing was touched
+		printTUIStopHint() // Tea has restored the terminal.
+		return errTUIStopped
 	}
 
 	path, l, err := rt.writeRecipe(sessionDir, confirmed.Reviewed, env.Machine)
