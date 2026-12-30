@@ -13,6 +13,27 @@ import (
 	"github.com/frostyard/firn/internal/catalog"
 )
 
+func TestConfigureWelcomeNetworkEnablesWiFiHelperOnlyInLiveKiosk(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		o               Options
+		available, want bool
+	}{
+		{"live kiosk", Options{Kiosk: true}, true, true},
+		{"older ISO", Options{Kiosk: true}, false, false},
+		{"demo kiosk", Options{Kiosk: true, Demo: true}, true, false},
+		{"separate desktop", Options{}, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := &app{catalog: catalog.Builtin()}
+			a.configureWelcomeNetwork(tc.o, func() bool { return tc.available })
+			if a.consoleWiFi != tc.want {
+				t.Fatalf("Wi-Fi helper enabled=%t, want %t", a.consoleWiFi, tc.want)
+			}
+		})
+	}
+}
+
 func TestWelcomeChecksNetworkBeforeDiskScan(t *testing.T) {
 	a, q := newTestApp(t, Options{Kiosk: true})
 	a.networkRef = stockRegistryRef(catalog.Builtin())
@@ -72,6 +93,39 @@ func TestWelcomeChecksNetworkBeforeDiskScan(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if a.page != pageImage {
 		t.Fatal("a successful recheck did not let Enter proceed to the System page")
+	}
+}
+
+func TestWelcomeWiFiUsesPickerBeforeNetwork(t *testing.T) {
+	a, _ := newTestApp(t, Options{Kiosk: true})
+	a.consoleWiFi = true
+	a.networkRef, a.network = stockRegistryRef(catalog.Builtin()), networkOffline
+	tt := ui.NewTester(a.view, 1120, 1000)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	kb, ok := tt.AccessByRole(ui.RoleComboBox, "Keyboard layout")
+	if !ok {
+		t.Fatal("offline Welcome has no keyboard picker")
+	}
+	tt.ClickAt(kb.Bounds.Center())
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("de:nodeadkeys")
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	if !tt.HasText("Run firn-wifi de:nodeadkeys") || a.page != pageWelcome {
+		t.Fatalf("offline Wi-Fi instructions did not follow the picker: %q", tt.Texts())
+	}
+	a.c.keyboard = "us:intl"
+	a.changed()
+	tt.Frame()
+	if !tt.HasText("The Wi-Fi console cannot use that layout") || tt.HasText("Run firn-wifi") {
+		t.Fatal("an unsupported console map did not offer another layout or Ethernet")
+	}
+	a.goTo(pageRegion)
+	a.changed()
+	tt.Frame()
+	if _, found := tt.AccessByRole(ui.RoleComboBox, "Keyboard layout"); found {
+		t.Fatal("Region still has a second keyboard picker")
 	}
 }
 

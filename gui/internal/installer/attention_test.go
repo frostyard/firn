@@ -67,7 +67,7 @@ func TestRefusedNextSaysWhy(t *testing.T) {
 			focus: "Language and formats", say: "Language and formats: ", invalid: true},
 		{name: "wrong time zone", page: pageRegion, set: func(a *app) { a.c.timezone = "Nowhere/None" },
 			focus: "Time zone", say: "Time zone: ", invalid: true},
-		{name: "wrong keyboard", page: pageRegion, set: func(a *app) { a.c.keyboard = "!" },
+		{name: "wrong keyboard", page: pageWelcome, set: func(a *app) { a.c.keyboard = "!" },
 			focus: "Keyboard layout", say: "Keyboard layout: ", invalid: true},
 		{name: "wrong root key in a closed section", page: pageRegion, set: func(a *app) { a.c.rootSSHKey = "nonsense" },
 			focus: "Authorized SSH keys", say: "Authorized SSH keys: ", invalid: true},

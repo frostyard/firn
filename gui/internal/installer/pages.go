@@ -14,6 +14,7 @@ import (
 	"github.com/frostyard/frostui"
 
 	"github.com/frostyard/firn/internal/catalog"
+	"github.com/frostyard/firn/internal/consolewifi"
 	"github.com/frostyard/firn/internal/disk"
 )
 
@@ -57,6 +58,18 @@ func (a *app) welcomePage() {
 		frostui.Hero(frostui.HeroIcon{Logo: logo}, "Install snosi on this computer",
 			"Answer a few questions, review every choice, and only then does anything touch your disk. Defaults are filled in for you; change whatever you like.")
 
+		if a.kb.canChoose() || a.kb.demo {
+			frostui.Card().Children(func() {
+				a.field("system.keyboard", ui.Field("Keyboard layout", func() {
+					ui.Autocomplete(a.text(&a.c.keyboard), a.lists.keyboards).Placeholder("English (US)")
+				}).Description(a.live(a.keyboardDescription)))
+				a.follow(func() {
+					if a.kb.notice != "" {
+						callout(frostui.Warning, "Keyboard layout", a.kb.notice)
+					}
+				})
+			})
+		}
 		if a.networkRef != "" {
 			a.retryNetworkWhileOffline()
 			a.follow(a.welcomeNetwork)
@@ -158,8 +171,12 @@ func (a *app) welcomeNetwork() {
 			if a.screenReaderBoot {
 				frostui.Body("The text console does not speak. Use Ethernet if you need speech, or ask for help connecting to Wi-Fi.")
 			}
-			frostui.Body("Press Ctrl+Alt+F2 and log in as root. Run nmtui and choose Activate a connection. Choose your Wi-Fi network. The Wi-Fi console uses the English (US) keyboard layout. Enter the network password if needed.")
-			frostui.Body("Quit nmtui and run chvt 1 to return here. Choose Check again to retry now.")
+			if a.consoleWiFi {
+				frostui.Body(a.live(func() string { return consolewifi.Instructions(a.c.keyboard) }))
+			} else {
+				frostui.Body("Press Ctrl+Alt+F2 and log in as root. Run nmtui and choose Activate a connection. Choose your Wi-Fi network. The Wi-Fi console uses the English (US) keyboard layout. Enter the network password if needed.")
+				frostui.Body("Quit nmtui and run chvt 1 to return here. Choose Check again to retry now.")
+			}
 		})
 	default:
 		callout(frostui.Neutral, a.networkMessage(), "The installer needs internet access to download the system.")
@@ -600,11 +617,6 @@ func (a *app) regionPage() {
 		a.field("system.timezone", ui.Field("Time zone", func() {
 			timeZoneInput(a.text(&a.c.timezone), a.lists.timezones).Placeholder("Image default")
 		}).Description(a.live(a.zoneDescription)))
-		if a.kb.canChoose() || a.kb.demo {
-			a.field("system.keyboard", ui.Field("Keyboard layout", func() {
-				ui.Autocomplete(a.text(&a.c.keyboard), a.lists.keyboards).Placeholder("English (US)")
-			}).Description(a.live(a.keyboardDescription)))
-		}
 	})
 
 	frostui.Card().Children(func() {
@@ -825,6 +837,7 @@ func (a *app) reviewSummary() {
 	}
 
 	grid(2).Style(s.Gap(frostui.SpaceM)).Children(func() {
+		a.summary(pageWelcome, []frostui.KeyValue{{Key: "Layout", Value: orDefault(a.c.keyboard)}})
 		e := a.c.entry
 		a.summary(pageImage, []frostui.KeyValue{
 			{Key: "Image", Value: displayName(e.Name)},
@@ -855,7 +868,6 @@ func (a *app) reviewSummary() {
 			{Key: "Hostname", Value: a.c.hostname},
 			{Key: "Language", Value: orDefault(a.c.locale)},
 			{Key: "Time zone", Value: orDefault(a.c.timezone)},
-			{Key: "Keyboard", Value: orDefault(a.c.keyboard)},
 			{Key: "Root SSH", Value: keyCount(a.c.rootSSHKey)},
 		})
 		acct := []frostui.KeyValue{{Key: "User", Value: "None"}}
@@ -888,10 +900,21 @@ func (a *app) reviewSummary() {
 func (a *app) summary(pg page, rows []frostui.KeyValue) {
 	frostui.Card().Key(pg).Children(func() {
 		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-			frostui.IconTile(pageMeta[pg].icon, frostui.Accent, 28).Style(s.NoShrink(true))
-			frostui.Heading(pageMeta[pg].nav).Style(s.Grow(1))
-			frostui.LabeledButton(iconPencil, "Edit", false).Label("Edit " + pageMeta[pg].nav).
-				Tooltip(fmt.Sprintf("Edit (Alt+%d)", int(pg)+1)).OnClick(a.act(func() { a.jump(pg) }))
+			title, icon := pageMeta[pg].nav, pageMeta[pg].icon
+			if pg == pageWelcome {
+				title, icon = "Keyboard layout", iconKeyboard
+			}
+			frostui.IconTile(icon, frostui.Accent, 28).Style(s.NoShrink(true))
+			frostui.Heading(title).Style(s.Grow(1))
+			if pg != pageWelcome || a.kb.canChoose() || a.kb.demo {
+				frostui.LabeledButton(iconPencil, "Edit", false).Label("Edit " + title).
+					Tooltip(fmt.Sprintf("Edit (Alt+%d)", int(pg)+1)).OnClick(a.act(func() {
+					a.jump(pg)
+					if pg == pageWelcome && a.page == pageWelcome {
+						a.focusWanted = "system.keyboard"
+					}
+				}))
+			}
 		})
 		frostui.KeyValues(rows, frostui.KeyValuesStyle{KeyWidth: 104})
 	})

@@ -186,7 +186,7 @@ func (a *app) chooseKeyboard() {
 }
 
 func (a *app) keyboardNotice() string {
-	if a.page >= pageRegion && a.page < pageInstall {
+	if a.page > pageWelcome && a.page < pageInstall {
 		return a.kb.notice
 	}
 	return ""
@@ -286,7 +286,7 @@ func (a *app) decodeKeyboardState(state []byte) bool {
 	switch a.page {
 	case pageSecurity:
 		a.focusWanted = "security.encryption"
-	case pageRegion:
+	case pageWelcome:
 		a.focusWanted = "system.keyboard"
 	case pageStorage:
 		a.focusWanted = fieldDisk

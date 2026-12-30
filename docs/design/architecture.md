@@ -419,16 +419,17 @@ pipeline in-process.
   controls bind their own signals to the state (`app.text`, `app.flag`),
   so a text input is never remade while the user types.
 
-- **Pages.** Welcome (network check in the snosi kiosk, machine capabilities, catalog notices) → System
+- **Pages.** Welcome (keyboard picker, network check in the snosi kiosk,
+  machine capabilities, catalog notices) → System
   (catalog entry; opt-in advanced `target_ref` and bootloader, GRUB 2
   offered only with Secure Boot inactive) → Storage (disk cards with
   availability and refusal reasons from `disk.PlanRelease`, filesystem, btrfs
   subvolumes) → Region (hostname, locale, timezone searchable by city name,
-  keyboard, root SSH keys) → Security (encryption modes, TPM modes disabled
+  root SSH keys) → Security (encryption modes, TPM modes disabled
   without a TPM; MOK enroll/skip only under Secure Boot) → Account (user, groups from
   `catalog.Groups` preselected by the entry's `default_groups`, user SSH
-  keys) → Apps (core Flatpaks preview, extra Flatpak IDs) → Review →
-  Install. Initial selections match the TUI except for encryption: the GUI
+  keys) → Apps (core Flatpaks preview, extra Flatpak IDs) → Review (including
+  an edit link from Keyboard layout back to Welcome) → Install. Initial selections match the TUI except for encryption: the GUI
   checks for a TPM device with major version 2 and preselects `tpm2-luks`
   when detected (`none` otherwise), subject to `--tpm` overrides. Security
   shows the default and keeps **No encryption** visible; navigating the
@@ -452,11 +453,15 @@ pipeline in-process.
   `ghcr.io/frostyard/` and uses the built-in signing-key path, the GUI probes
   the shared registry before scanning disks. A failed transport
   check with no routable network address keeps the user on Welcome; the screen
-  explains Ethernet and `nmtui`, the live system console tool for NetworkManager,
-  and retries every two seconds after an offline result while Welcome is open.
-  **Check again** retries without waiting. Other transport failures are advisory
-  because the direct registry check does not know about Skopeo mirrors. The normal image
-  checks still run before disk writes.
+  offers Ethernet or shows how to run the ISO's `firn-wifi` tool with the
+  keyboard selected there (`nmtui` in US on older media). It retries every two
+  seconds after an offline result; **Check again** retries without waiting.
+  Other transport failures are advisory because the direct registry check does
+  not know about Skopeo mirrors. The normal image checks run before disk writes.
+  On the local terminal, the wizard releases its VT and runs `firn-wifi` there.
+  The helper runs `nmtui` with the chosen temporary map and restores US before
+  returning; it and Firn's VT password steps share a lock. Serial and SSH
+  never run the helper, and Wi-Fi never restarts the graphical session.
 - **Validation.** `validateChoices` (`gui/internal/installer/validate.go`)
   assembles a recipe from the current answers with every secret pointing
   at one 0600 placeholder file, round-trips it through `recipe.Marshal`,

@@ -218,6 +218,7 @@ expect_screen '^[┃│|[:space:]]*snosi installer[[:space:]]*$' # welcome note 
 cap | grep -Eiq 'Secure Boot inactive' \
   || fail 'e2e-tui requires Secure Boot inactive; the welcome page reported a different state (MOK flow is not scripted)'
 tmux send-keys -t "$S" Enter
+accept_field 'Keyboard layout'         # tmux is a PTY: keep English (US)
 expect_screen '^[┃│|[:space:]]*Image[[:space:]]*$' # stable image-page title
 choose 'floe[[:space:]]+\(bootc image\)'
 expect_screen 'Advanced image options'
@@ -228,6 +229,7 @@ expect_screen '^[┃│|[:space:]]*Image[[:space:]]*$'
 tmux send-keys -t "$S" BTab
 expect_screen '^[┃│|[:space:]]*snosi installer[[:space:]]*$'
 tmux send-keys -t "$S" Enter
+accept_field 'Keyboard layout'
 expect_screen '^[┃│|[:space:]]*Image[[:space:]]*$'
 choose 'floe[[:space:]]+\(bootc image\)'
 expect_screen 'Advanced image options'
@@ -238,12 +240,11 @@ choose_disk 'nvme0n1' '/dev/nvme0n1'
 expect_screen 'Root filesystem'
 choose 'btrfs'
 accept_field 'Create btrfs subvolumes' # initially Yes
-# System form: Hostname, Locale, Timezone, Keyboard, Root SSH key — one
-# form; named gates pin its declaration order.
+# System form: Hostname, Locale, Timezone, Root SSH key — one form;
+# named gates pin its declaration order.
 type_input 'Hostname' 'frn-tui-e2e'
 accept_field 'Locale'                  # empty: keep image default
 accept_field 'Timezone'                # empty: keep image default
-accept_field 'Keyboard layout'         # tmux is a PTY: keep the English (US) default
 type_textarea 'Root SSH authorized key' "$root_pubkey"
 expect_screen 'Disk encryption'        # SB inactive in this VM: no MOK group
 choose 'none'

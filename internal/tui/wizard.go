@@ -21,6 +21,7 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/frostyard/firn/internal/consolewifi"
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/platform"
 	"github.com/frostyard/firn/internal/recipe"
@@ -78,6 +79,7 @@ func RunWizard(ctx context.Context, o WizardOpts) (*WizardResult, error) {
 
 		showProgress: showInspecting,
 	}
+	w.enableConsoleWiFi(consolewifi.Available)
 	return w.run(ctx)
 }
 
@@ -89,6 +91,8 @@ type wizard struct {
 	secretsDir     string
 	c              wizardChoices
 	keyboard       consoleKeyboard
+	consoleWiFi    func() (unlock func(), err error)
+	configureWiFi  func(context.Context, string) error
 	keyboardChoice string
 	keyboardNotice string
 	// preview is the chosen image's core Flatpak set as last inspected by
@@ -198,7 +202,7 @@ func (w *wizard) run(ctx context.Context) (*WizardResult, error) {
 		var err error
 		switch current {
 		case pageWelcome:
-			quit, err = w.page(ctx, w.welcomeForm())
+			quit, err = w.welcomePage(ctx)
 		case pageImage:
 			quit, err = w.imagePage(ctx)
 		case pageAdvancedImage:
@@ -208,7 +212,7 @@ func (w *wizard) run(ctx context.Context) (*WizardResult, error) {
 		case pageFilesystem:
 			quit, err = w.page(ctx, w.filesystemForm())
 		case pageSystem:
-			quit, err = w.systemPage(ctx)
+			quit, err = w.page(ctx, w.systemForm())
 		case pageSecurity:
 			quit, err = w.securityPage(ctx)
 		case pageUser:
@@ -218,9 +222,9 @@ func (w *wizard) run(ctx context.Context) (*WizardResult, error) {
 				quit, err = w.page(ctx, w.flatpaksForm())
 			}
 		case pageReview:
-			var startOver bool
+			var action string
 			var reviewed []byte
-			startOver, reviewed, err = w.reviewLoop(ctx)
+			action, reviewed, err = w.reviewLoop(ctx)
 			if err == nil && reviewed != nil {
 				choice := &WizardResult{Reviewed: reviewed, Disk: w.c.diskSelection}
 				if w.c.diskPlan.NeedsConsent() {
@@ -228,13 +232,18 @@ func (w *wizard) run(ctx context.Context) (*WizardResult, error) {
 				}
 				return choice, nil
 			}
-			if err == nil && !startOver {
-				return nil, nil
-			}
-			if startOver {
-				w.c = wizardChoices{keyboard: "us"}
-				w.keyboardNotice = ""
-				current = pageImage
+			if err == nil {
+				switch action {
+				case actionStartOver:
+					w.c = wizardChoices{keyboard: "us"}
+					w.keyboardNotice = ""
+				case actionEditKeyboard:
+					// Keep the other answers; Welcome clears passwords only if
+					// the user commits a different keyboard.
+				default:
+					return nil, nil
+				}
+				current = pageWelcome
 				continue
 			}
 		}
@@ -265,7 +274,7 @@ func previousPage(current wizardPage) wizardPage {
 // point is a wizard bug: it is displayed on a second review pass, and if
 // it persists the issues are returned as an error (spec rule 5 says this
 // must be unreachable).
-func (w *wizard) reviewLoop(ctx context.Context) (startOver bool, result []byte, err error) {
+func (w *wizard) reviewLoop(ctx context.Context) (next string, result []byte, err error) {
 	defer func() {
 		if result != nil {
 			return
@@ -279,36 +288,32 @@ func (w *wizard) reviewLoop(ctx context.Context) (startOver bool, result []byte,
 	for {
 		rec, err := assembleRecipe(w.c, w.secretsDir)
 		if err != nil {
-			return false, nil, err
+			return "", nil, err
 		}
 		reviewed, err := marshalAssembled(rec)
 		if err != nil {
-			return false, nil, err
+			return "", nil, err
 		}
 		action := actionInstall
 		quit, err := w.page(ctx, w.reviewForm(string(reviewed), issues, &action))
 		if quit || err != nil {
-			return false, nil, err
+			return "", nil, err
 		}
-		startOver, quit := reviewAction(action)
-		switch {
-		case startOver:
-			return true, nil, nil
-		case quit:
-			return false, nil, nil
+		if action != actionInstall {
+			return action, nil, nil
 		}
 		if quit, err := w.runForm(ctx, w.confirmForm(), &releaseReview{plan: w.c.diskPlan, width: 80, height: 24}); quit || err != nil {
 			if errors.Is(err, errPageBack) {
 				continue
 			}
-			return false, nil, err
+			return "", nil, err
 		}
 		issues = validateAssembled(reviewed, w.opts.Machine)
 		if len(issues) == 0 {
-			return false, reviewed, nil
+			return "", reviewed, nil
 		}
 		if retried {
-			return false, nil, issuesError(issues)
+			return "", nil, issuesError(issues)
 		}
 		retried = true // loop back to review with the issues displayed
 	}
@@ -331,10 +336,6 @@ func cleanupSecretFiles(dir string) error {
 		}
 	}
 	return errors.Join(errs...)
-}
-
-func reviewAction(action string) (startOver, quit bool) {
-	return action == actionStartOver, action == actionQuit
 }
 
 // page runs one huh form, translating a user abort (esc / ctrl-c) into

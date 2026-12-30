@@ -14,6 +14,7 @@ import (
 
 	"github.com/charmbracelet/huh"
 
+	"github.com/frostyard/firn/internal/consolewifi"
 	"github.com/frostyard/firn/internal/recipe"
 )
 
@@ -89,7 +90,44 @@ func (w *wizard) setKeyboard(spec string) {
 	w.c.passphrase, w.c.mokPassword, w.c.password = "", "", ""
 }
 
+func (w *wizard) enableConsoleWiFi(available func() bool) {
+	if w.keyboard.apply != nil && available() {
+		w.consoleWiFi = consolewifi.Lock
+		w.configureWiFi = consolewifi.Configure
+	}
+}
+
+func (w *wizard) lockPasswordKeyboard(ctx context.Context) (unlock func(), quit bool, err error) {
+	if w.consoleWiFi == nil {
+		return func() {}, false, nil
+	}
+	for {
+		unlock, err := w.consoleWiFi()
+		if err == nil {
+			return unlock, false, nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, false, fmt.Errorf("could not reserve the console keyboard: %w", err)
+		}
+		quit, err := w.page(ctx, busyKeyboardForm())
+		if quit || err != nil {
+			return nil, quit, err
+		}
+	}
+}
+
+func busyKeyboardForm() *huh.Form {
+	return huh.NewForm(huh.NewGroup(huh.NewNote().Title("Console keyboard in use").
+		Description("Quit the Wi-Fi tool on the other console, then press Enter to retry. No password has been requested.").
+		Next(true).NextLabel("Retry")))
+}
+
 func (w *wizard) securityPage(ctx context.Context) (bool, error) {
+	unlock, quit, err := w.lockPasswordKeyboard(ctx)
+	if quit || err != nil {
+		return quit, err
+	}
+	defer unlock()
 	if w.keyboard.apply != nil {
 		if err := w.keyboard.apply(ctx, "us"); err != nil {
 			return false, errors.New("could not switch this console to English (US); no disk or MOK password was requested")
@@ -99,6 +137,17 @@ func (w *wizard) securityPage(ctx context.Context) (bool, error) {
 }
 
 func (w *wizard) userPage(ctx context.Context) (quit bool, err error) {
+	unlock, quit, err := w.lockPasswordKeyboard(ctx)
+	if quit || err != nil {
+		return quit, err
+	}
+	defer unlock()
+	if w.consoleWiFi != nil && w.c.keyboard == "us" {
+		// A Wi-Fi attempt between pages may have failed to restore the map.
+		if err := w.keyboard.apply(ctx, "us"); err != nil {
+			return false, errors.New("could not restore English (US); no account password was requested")
+		}
+	}
 	if w.keyboard.apply != nil && w.c.keyboard != "us" {
 		// loadkeys can fail after setting some keys. Reload the entire US
 		// map before offering any password field on the failure path.
@@ -171,9 +220,9 @@ func (w *wizard) accountKeyboardHelp() string {
 	return "Use the same keys here and at sign-in. Layout: " + consoleLayoutName(w.c.keyboard) + ". Use characters you can type directly; some dead-key combinations differ at sign-in. " + w.keyboardNotice
 }
 
-func (w *wizard) systemPage(ctx context.Context) (bool, error) {
+func (w *wizard) welcomePage(ctx context.Context) (bool, error) {
 	w.keyboardChoice = w.c.keyboard
-	quit, err := w.page(ctx, w.systemForm())
+	quit, err := w.page(ctx, w.welcomeForm())
 	if quit || err != nil {
 		return quit, err
 	}
@@ -188,5 +237,24 @@ func (w *wizard) systemPage(ctx context.Context) (bool, error) {
 		}
 		w.setKeyboard(spec)
 	}
-	return false, nil
+	if w.configureWiFi == nil {
+		return false, nil
+	}
+	result := ""
+	for {
+		connect := false
+		quit, err := w.page(ctx, w.networkForm(&connect, result))
+		if quit || err != nil || !connect {
+			return quit, err
+		}
+		// The network form has exited and released the VT. Never pass it
+		// any password; nmtui has direct terminal input and output.
+		if err := w.configureWiFi(ctx, w.c.keyboard); ctx.Err() != nil {
+			return false, ctx.Err()
+		} else if err != nil {
+			result = "Wi-Fi did not finish. Retry or plug in Ethernet."
+		} else {
+			result = "Continue when connected, or open Wi-Fi again."
+		}
+	}
 }

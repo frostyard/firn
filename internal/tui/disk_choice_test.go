@@ -51,16 +51,26 @@ func TestWizardReturnsDiskIdentityAfterExplicitReselection(t *testing.T) {
 		name string
 		keys []tea.Msg
 	}{
-		{"welcome", one(keyEnter)},
+		{"welcome", []tea.Msg{keyEnter, keyEnter}},
 		{"image", one(keyEnter)},
 		{"advanced", one(keyEnter)},
 		{"initial disk", one(keyEnter)},
 		{"back to disk", one(keyShiftTab)},
 		{"choose replacement", []tea.Msg{tea.KeyMsg{Type: tea.KeyUp}, keyEnter}},
 		{"filesystem", []tea.Msg{keyEnter, keyEnter}},
-		{"system", seq(typeKeys("frost01"), []tea.Msg{keyEnter, keyEnter, keyEnter, keyEnter, keyEnter})},
+		{"system", seq(typeKeys("frost01"), []tea.Msg{keyEnter, keyEnter, keyEnter, keyEnter})},
 		{"security", one(keyEnter)},
 		{"no user", []tea.Msg{tea.KeyMsg{Type: tea.KeyLeft}, keyEnter}},
+		{"applications", one(keyEnter)},
+		{"edit keyboard", []tea.Msg{tea.KeyMsg{Type: tea.KeyDown}, keyEnter}},
+		{"welcome again", []tea.Msg{keyEnter, tea.KeyMsg{Type: tea.KeyDown}, keyEnter}},
+		{"image", one(keyEnter)},
+		{"advanced", one(keyEnter)},
+		{"saved disk", one(keyEnter)},
+		{"filesystem", []tea.Msg{keyEnter, keyEnter}},
+		{"saved system", []tea.Msg{keyEnter, keyEnter, keyEnter, keyEnter}},
+		{"security", one(keyEnter)},
+		{"no user again", one(keyEnter)},
 		{"applications", one(keyEnter)},
 		{"review", one(keyEnter)},
 		{"confirm", seq(typeKeys(replacement.Path), one(keyEnter))},
@@ -70,6 +80,8 @@ func TestWizardReturnsDiskIdentityAfterExplicitReselection(t *testing.T) {
 		catalog:    []CatalogEntry{bootcEntry()},
 		theme:      huh.ThemeBase16(),
 		secretsDir: t.TempDir(),
+		keyboard:   consoleKeyboard{apply: func(context.Context, string) error { return nil }},
+		c:          wizardChoices{keyboard: "us"},
 	}
 	page := 0
 	w.runPage = func(_ context.Context, m *wizardPageModel) (tea.Model, error) {
@@ -89,6 +101,11 @@ func TestWizardReturnsDiskIdentityAfterExplicitReselection(t *testing.T) {
 			if focusedValue(m) != rescanValue || !strings.Contains(m.View(), "Choose the disk again.") {
 				t.Fatalf("replacement was not cleared and announced: default %q; page %s", focusedValue(m), m.View())
 			}
+		case "welcome again":
+			pumpKeys(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
+			if !strings.Contains(m.View(), "snosi installer") || w.c.hostname != "frost01" || w.c.diskSelection != replacement.Selection() {
+				t.Fatal("Edit keyboard did not return to Welcome with the other answers")
+			}
 		case "confirm":
 			// An additional swap is invisible to the wizard; do not silently
 			// refresh the choice while returning the confirmed result.
@@ -106,8 +123,8 @@ func TestWizardReturnsDiskIdentityAfterExplicitReselection(t *testing.T) {
 		return m, nil
 	}
 	result, err := w.run(t.Context())
-	if err != nil || result == nil || page != len(steps) || scans != 2 {
-		t.Fatalf("wizard did not complete its two scans and confirmation: result %+v, error %v, pages %d, scans %d", result, err, page, scans)
+	if err != nil || result == nil || page != len(steps) || scans != 3 {
+		t.Fatalf("wizard did not complete its scans, keyboard edit and confirmation: result %+v, error %v, pages %d, scans %d", result, err, page, scans)
 	}
 	if result.Disk != replacement.Selection() {
 		t.Fatalf("confirmed result returned %+v, want %+v", result.Disk, replacement.Selection())
@@ -116,7 +133,7 @@ func TestWizardReturnsDiskIdentityAfterExplicitReselection(t *testing.T) {
 		t.Fatal("wizard did not return the exact release plan shown at confirmation")
 	}
 	loaded, err := recipe.Parse(result.Reviewed)
-	if err != nil || loaded.Recipe.Target.Disk != result.Disk.Path {
+	if err != nil || loaded.Recipe.Target.Disk != result.Disk.Path || loaded.Recipe.System.Keyboard != "de" {
 		t.Fatalf("reviewed recipe does not match confirmed disk: recipe %+v, error %v", loaded, err)
 	}
 }
