@@ -85,7 +85,7 @@ version-1 wire contract.
 | `no_tpm` | `warning` | No TPM was detected; only choices that do not require it remain valid. |
 | `recipe_v1_deprecated` | `warning` | Accepted bootc version-1 recipe; message is the `deprecated-version` text in the [recipe schema](recipe-schema.md#bootc-version-1-compatibility). Emitted by install and the TUI before the first `step_start`. `firn validate` writes the deprecation to stderr instead of emitting progress and exits 0. Not emitted on and after 2026-12-30 (the end date in that spec section): validation fails instead, with the `expired-version` recipe issue. |
 | `registry_unreachable` | `error` | `preflight-image` could not resolve or verify the image with a failure that positively looks like connectivity (DNS, dial, timeout), and a diagnostic probe of its registry (HTTPS `/v2/`, through the environment's proxy settings) also found no route to a server: a DNS or dial failure, a timeout, or a proxy answering 502/503/504. The message names the registry and the probe's cause, says the network or the registry may be responsible, and carries the original failure. Ambiguous failures keep their original code: TLS trust, alert and protocol failures and proxy 407/403 (a server or proxy answered), registry-level responses (`manifest unknown`, `unauthorized`, `denied`, rate limits), cosign verdicts (`no matching signatures`, ...), and anything without a connectivity marker (`step_failed`, or `image_verification_failed` for a signed recipe). `registries.conf` mirrors are not consulted. No destructive step has run. |
-| `step_failed` | `error` | A pipeline step failed without a more specific stable code. In a headless install this includes `retag-root` if Firn cannot read the disk sequence at step entry or if the sequence cannot be verified again after unmounting and closing any LUKS mapper. The root partition type write does not run; earlier writes remain. Cancellation is not reported as a disk identity mismatch. |
+| `step_failed` | `error` | The pipeline failed without a more specific stable code, including cancellation between steps (empty `step`). In a headless install this includes `retag-root` if Firn cannot read the disk sequence at step entry or if the sequence cannot be verified again after unmounting and closing any LUKS mapper. The root partition type write does not run; earlier writes remain. Cancellation is not reported as a disk identity mismatch. |
 | `store_cleanup_failed` | `warning` | Cleanup of the redirected bootc container-image store failed. |
 | `store_umount_failed` | `warning` | Unmounting the redirected bootc container-image store failed; the run is unsuccessful and the target is not finalized. The terminal error tells the user to reboot into the live installer before retrying. |
 | `stream_truncated` | consumer-synthesized `error` | The producer stream ended without `done` or `error`; consumers render this as failure, never user cancellation. |
@@ -105,7 +105,8 @@ verbatim and not rely on a fixed length or alphabet across versions.
   resumes on acknowledgement; the graphical installer resumes only after
   verifying its USB copy or matching the two requested groups from the
   user's copy ([ADR-0027](../adr/0027-check-graphical-recovery-key-copies.md)).
-  Both clear the key on resume. Cancellation stops the install without
+  Both clear the key on resume. A stop request on the terminal key screen
+  asks before discarding the key. Confirmed cancellation stops the install without
   formatting the encrypted partition. Neither repeats the key to stdout,
   stderr, console scrollback, or ordinary logs after it exits.
 - **Headless with `--json-progress`:** the literal key is the `key` field of

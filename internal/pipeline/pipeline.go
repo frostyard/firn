@@ -313,6 +313,11 @@ func (p *Pipeline) Run(ctx context.Context, env *Env, dryRun bool) error {
 
 func (p *Pipeline) runSteps(ctx context.Context, env *Env, dryRun bool) (string, error) {
 	for i, s := range p.Steps {
+		// A read-only check can return success while cancellation races it.
+		// Never cross into the next step (which may write) after that stop.
+		if err := ctx.Err(); err != nil {
+			return "", err // canceled between steps, not inside a named step
+		}
 		env.CurrentStep = i
 		if err := env.Emit(progress.StepStart{Index: i, Name: s.Name}); err != nil {
 			return s.Name, err

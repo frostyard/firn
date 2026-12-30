@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "terminal installer signals, preflight and serial input",
+  "correction": "Check real PTY exit status as well as terminal recovery. Early stops must exit nonzero because the live kiosk replaces getty and restarts only on failure. A lone Escape can be the first read of an arrow sequence on serial, so never cancel disk work on Escape.",
+  "evidence": "Blocking desk review of 3f2e9c2: wizard SIGTERM and preflight stop returned success under Restart=on-failure; sending just the Escape prefix to a writing progress view started cleanup.",
+  "promoted_to": "cmd/firn/tui_stop_pty_linux_test.go"
+}

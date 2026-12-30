@@ -10,6 +10,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -28,6 +29,7 @@ type InstallResult struct {
 	Done         bool
 	Failed       bool
 	RetryDisk    bool
+	StoppedEarly bool
 	FailedStep   string
 	ErrorCode    string
 	ErrorMessage string
@@ -35,17 +37,31 @@ type InstallResult struct {
 }
 
 // RunInstall renders a running install from events until a terminal
-// event (Done/Error) arrives or the channel closes. ctx bounds the
-// UI's lifetime; cancel must abort the *pipeline's* context (a child
-// of ctx, not ctx itself, or cancellation would kill the UI before
-// cleanup finishes). Ctrl+C calls cancel and keeps the view alive —
-// showing "cleaning up" — until the pipeline reports its terminal
-// event; the install is never orphaned. acknowledge releases the producer
-// only when the user confirms saving the displayed recovery key.
-func RunInstall(ctx context.Context, events <-chan progress.Event, cancel context.CancelFunc, acknowledge func()) (InstallResult, error) {
+// event (Done/Error) arrives or the channel closes. Process signals and
+// parent context cancellation are stop requests, not abrupt Tea exits.
+// The view can ask about a pending key and wait for pipeline cleanup.
+// preflight is the number of leading read-only checks in the pipeline;
+// after it, work (starting with any storage release) may touch the disk.
+func RunInstall(ctx context.Context, events <-chan progress.Event, cancel context.CancelFunc, acknowledge func(), stops <-chan os.Signal, preflight int) (InstallResult, error) {
 	m := newInstallModel(events, cancel)
 	m.acknowledge = acknowledge
-	p := tea.NewProgram(m, tea.WithContext(ctx))
+	m.preflight = preflight
+	p := tea.NewProgram(m, tea.WithoutSignalHandler())
+	viewDone := make(chan struct{})
+	defer close(viewDone)
+	go func() {
+		parentDone := ctx.Done()
+		for {
+			select {
+			case <-viewDone:
+				return
+			case <-parentDone:
+				parentDone = nil // deliver cancellation only once
+			case <-stops:
+			}
+			p.Send(stopInstallMsg{})
+		}
+	}()
 	final, err := p.Run()
 	m, ok := final.(installModel)
 	if !ok {
@@ -75,6 +91,8 @@ type tailLine struct {
 
 // eventMsg delivers one pipeline event into the bubbletea loop.
 type eventMsg struct{ event progress.Event }
+
+type stopInstallMsg struct{}
 
 // channelClosedMsg reports the event channel closing (pipeline gone).
 type channelClosedMsg struct{}
@@ -122,12 +140,16 @@ type installModel struct {
 	deprecations []tailLine
 	// Keep the reboot requirement even if the warning rolls out of the tail.
 	storeUnmountFailed bool
+	cleanupFailed      bool
 	mokStageRan        bool // offer guidance only if the enrollment step ran
 
-	recoveryKey string // held only in the view, never in InstallResult
-	canceling   bool   // Ctrl+C seen; waiting for the pipeline to stop
-	finished    bool   // terminal event seen, or a truncated channel detected
-	result      InstallResult
+	recoveryKey   string // held only in the view, never in InstallResult
+	confirmStop   bool   // a key is visible; require an explicit stop decision
+	exitAfterStop bool   // an external stop must not wait on the outcome screen
+	preflight     int
+	canceling     bool // waiting for the pipeline to stop
+	finished      bool // terminal event seen, or a truncated channel detected
+	result        InstallResult
 }
 
 func newInstallModel(events <-chan progress.Event, cancel context.CancelFunc) installModel {
@@ -155,6 +177,13 @@ func (m installModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case stopInstallMsg:
+		m.exitAfterStop = true
+		if m.finished {
+			return m, tea.Quit
+		}
+		return m.stop()
+
 	case tea.KeyMsg:
 		// On the ISO, failed exits restart the kiosk; successful exits
 		// do not, and the service clears its VT. Keep the first-boot
@@ -166,17 +195,23 @@ func (m installModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.result.RetryDisk = m.result.ErrorCode == progress.CodeDiskReleaseBlocked && msg.String() == "r"
 			return m, tea.Quit
 		}
-		if msg.Type == tea.KeyCtrlC {
-			// Abort the pipeline but never orphan it: stay alive
-			// until its terminal event (or channel close) arrives.
-			if !m.canceling {
-				m.canceling = true
+		if m.confirmStop {
+			switch msg.String() {
+			case "y", "Y":
 				m.recoveryKey = ""
-				if m.cancel != nil {
-					m.cancel()
-				}
+				m.confirmStop = false
+				return m.stop()
+			case "n", "N":
+				m.confirmStop = false
+				m.exitAfterStop = false
 			}
 			return m, nil
+		}
+		// A serial read can split an arrow sequence and deliver Esc by
+		// itself. Esc may open a question while paused at the key, but
+		// must never directly cancel a running pipeline.
+		if msg.Type == tea.KeyCtrlC || (msg.Type == tea.KeyEsc && m.recoveryKey != "") {
+			return m.stop()
 		}
 		if m.recoveryKey != "" && msg.Type == tea.KeyEnter {
 			m.recoveryKey = ""
@@ -204,8 +239,23 @@ func (m installModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.result.ErrorCode = progress.CodeStreamTruncated
 			m.result.ErrorMessage = "progress stream closed before a terminal event"
 		}
-		m.finished = true
+		return m.finish()
+	}
+	return m, nil
+}
+
+func (m installModel) stop() (tea.Model, tea.Cmd) {
+	if m.recoveryKey != "" {
+		m.confirmStop = true
 		return m, nil
+	}
+	// Abort the pipeline but never orphan it: wait for a terminal event
+	// or channel close, even for a stop during preflight.
+	if !m.canceling {
+		m.canceling = true
+		if m.cancel != nil {
+			m.cancel()
+		}
 	}
 	return m, nil
 }
@@ -257,6 +307,9 @@ func (m installModel) handleEvent(e progress.Event) (tea.Model, tea.Cmd) {
 		if e.Code == progress.CodeStoreUnmountFailed {
 			m.storeUnmountFailed = true
 		}
+		if e.Code == progress.CodeCleanupFailed {
+			m.cleanupFailed = true
+		}
 
 	case progress.Summary:
 		m.result.Summary = e.Items
@@ -285,6 +338,14 @@ func (m installModel) handleEvent(e progress.Event) (tea.Model, tea.Cmd) {
 // user dismisses it.
 func (m installModel) finish() (tea.Model, tea.Cmd) {
 	m.finished = true
+	m.confirmStop = false
+	// A StepStart is sent before any work for that step: count the first
+	// non-preflight step as potentially writing even if it was a no-op.
+	m.result.StoppedEarly = m.canceling && m.currentIndex < m.preflight &&
+		!m.cleanupFailed && m.result.ErrorCode != progress.CodeStreamTruncated
+	if m.result.StoppedEarly || m.exitAfterStop {
+		return m, tea.Quit
+	}
 	return m, nil
 }
 
@@ -324,6 +385,9 @@ func (m installModel) View() string {
 		return m.recoveryView()
 	}
 	if m.finished {
+		if m.result.StoppedEarly {
+			return "" // the command prints a restart hint after Tea restores the tty
+		}
 		return m.finalView()
 	}
 	return m.runningView()
@@ -374,7 +438,7 @@ func (m installModel) runningView() string {
 	if m.canceling {
 		b.WriteString(warnStyle.Render("cancelled — cleaning up… (waiting for the install to stop safely)"))
 	} else {
-		b.WriteString(dimStyle.Render("ctrl+c to cancel"))
+		b.WriteString(dimStyle.Render("Ctrl+C to stop"))
 	}
 	b.WriteString("\n")
 	return b.String()
@@ -391,8 +455,13 @@ func (m installModel) recoveryView() string {
 	b.WriteString("The install is paused. Save the key somewhere other than this disk.\n")
 	b.WriteString("At the disk unlock prompt, type the key in lowercase, without spaces.\n")
 	b.WriteString("The installer clears the key from this screen after confirmation.\n\n")
-	b.WriteString(titleStyle.Render("Press Enter to confirm: I have saved it"))
-	b.WriteString("\n")
+	if m.confirmStop {
+		b.WriteString(titleStyle.Render("Stop without saving the recovery key?"))
+		b.WriteString("\nY: stop installation   N: keep this key on screen\n")
+	} else {
+		b.WriteString(titleStyle.Render("Press Enter to confirm: I have saved it"))
+		b.WriteString("\nEsc or Ctrl+C to ask about stopping\n")
+	}
 	return b.String()
 }
 
@@ -454,6 +523,8 @@ func (m installModel) finalView() string {
 	b.WriteString("\n")
 	prompt := "press any key to exit"
 	switch {
+	case m.exitAfterStop:
+		prompt = "Closing the installer."
 	case m.result.Failed && m.storeUnmountFailed:
 		prompt = "press any key to dismiss"
 	case m.result.ErrorCode == progress.CodeDiskReleaseBlocked:

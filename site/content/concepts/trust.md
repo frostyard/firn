@@ -32,7 +32,7 @@ Read [Secure Boot](../guides/secure-boot.md) and [disks and encryption](../guide
 
 ## Recipes, files and recovery keys
 
-Interactive runs own private 0700 directories below `/run/firn`. Secrets use 0600 files. The reviewed recipe references those files instead of placing passphrases inline. Persisted sessions remain until reboot so the printed headless command can reproduce the install. Protect any copy you keep beyond that live session.
+Interactive runs own private 0700 directories below `/run/firn`. Secrets use 0600 files. The reviewed recipe references those files instead of placing passphrases inline. Persisted sessions remain until reboot so the printed headless command can reproduce the install. A clean stop during the terminal installer's initial checks removes its session instead. Protect any copy you keep beyond that live session.
 
 Ordinary progress events must not contain secrets. The deliberate exception is a generated recovery key. Interactive frontends pause for a checked copy in the GUI or acknowledgement in the terminal, then clear the key. Headless human output prints it to stderr; JSON mode emits it on stdout. Those streams can therefore contain secrets and must not enter ordinary logs.
 

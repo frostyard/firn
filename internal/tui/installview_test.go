@@ -329,8 +329,19 @@ func TestCancelAtRecoveryKeyShowsPipelineCancellation(t *testing.T) {
 				var cmd tea.Cmd
 				m, cmd = key(t, m, tea.KeyCtrlC)
 				requireNoQuit(t, cmd)
+				if m.recoveryKey == "" || !strings.Contains(m.View(), "Stop without saving the recovery key?") || ctx.Err() != nil {
+					t.Fatal("Ctrl+C did not keep the key and ask before stopping")
+				}
+				m, cmd = key(t, m, tea.KeyEnter)
+				requireNoQuit(t, cmd)
+				if !m.confirmStop || ctx.Err() != nil {
+					t.Fatal("Enter decided the stop question")
+				}
+				next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+				requireNoQuit(t, cmd)
+				m = next.(installModel)
 				if m.recoveryKey != "" || !strings.Contains(m.View(), "cleaning up") {
-					t.Fatal("Ctrl+C did not clear the key and wait for cleanup")
+					t.Fatal("confirmed stop did not clear the key and wait for cleanup")
 				}
 				// A key arriving concurrently with cancellation must not re-open the screen.
 				m, _ = apply(t, m, ev)

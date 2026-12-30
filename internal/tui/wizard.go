@@ -362,6 +362,7 @@ func (w *wizard) runForm(ctx context.Context, f *huh.Form, review *releaseReview
 	} else {
 		result, err = tea.NewProgram(m,
 			tea.WithContext(ctx),
+			tea.WithoutSignalHandler(), // the command owns SIGINT/SIGTERM
 			tea.WithInput(os.Stdin),
 			tea.WithOutput(os.Stdout),
 			tea.WithReportFocus(),

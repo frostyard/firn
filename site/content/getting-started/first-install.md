@@ -58,4 +58,4 @@ You can still enroll the key without a new install, because firn also puts the p
 3. Select **View key 0** and check the fingerprint as the [Secure Boot guide](../guides/secure-boot.md#recover-from-a-missed-enrollment) says. If it differs, do not enroll the key; follow that guide.
 4. If it matches, press a key to go back. Select **Continue**, then **Yes**, then **Reboot**.
 
-The installer prints a headless reproduction command unless it could not verify the chosen disk. Its recipe and secret files remain in a private session directory below `/run/firn` until the live environment reboots. They are not a permanent backup. Protect them if you retain a copy, and review them before any later destructive run.
+The installer can print a headless reproduction command. It skips the command if it could not verify the chosen disk, or if you stop the terminal installer during its initial checks. When shown, the command uses the recipe and secret files in a private session directory below `/run/firn`, which the live environment clears at reboot. They are not a permanent backup. Protect them if you retain a copy, and review them before any later destructive run.

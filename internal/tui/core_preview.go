@@ -82,6 +82,7 @@ func showInspecting(ctx context.Context, title string, inspect func(context.Cont
 	}
 	_, err := tea.NewProgram(m,
 		tea.WithContext(ctx),
+		tea.WithoutSignalHandler(), // the command owns SIGINT/SIGTERM
 		tea.WithInput(os.Stdin),
 		tea.WithOutput(os.Stdout),
 	).Run()

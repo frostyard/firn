@@ -90,9 +90,10 @@ The reviewed recipe references only 0600 secret files in that directory, and
 the wizard's canonical serializer returns the accepted review bytes directly
 to the command layer. That layer writes them unchanged as `recipe.toml` beside
 the secrets, reloads that file, and gives the loaded recipe to the engine.
-Start-over, quit, abort, and pre-persistence errors remove abandoned plaintext;
-once the recipe is persisted, the directory remains available for the printed
-headless reproduction command until the installer environment reboots.
+Start-over, quit, abort, and pre-persistence errors remove abandoned plaintext.
+A clean stop during preflight also removes the session. Otherwise, once the
+recipe is persisted, the directory remains available for the printed headless
+reproduction command until the installer environment reboots.
 
 ## Design
 
@@ -667,6 +668,12 @@ exception. Both interactive channels render the 32-letter recovery key in
 four groups of eight and pause the emitting step before LUKS formatting
 ([ADR-0026](../adr/0026-shorten-generated-recovery-keys.md)). The TUI resumes
 on acknowledgement and does not repeat the key into logs after it exits.
+The terminal command alone listens for SIGINT/SIGTERM. During recipe
+collection a signal cancels the wizard context. In the install view it
+becomes a stop request: the view asks before discarding a visible recovery
+key, and waits for pipeline cleanup before exiting. Bubble Tea does not
+subscribe separately: its signal send could block shutdown after a context
+cancellation.
 The GUI resumes after it reads back a USB file that matches the key, or
 matches the two groups it requested while hiding the key and QR
 ([ADR-0027](../adr/0027-check-graphical-recovery-key-copies.md)). The GUI

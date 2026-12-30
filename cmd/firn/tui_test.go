@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 	"testing/synctest"
@@ -203,7 +204,7 @@ func TestRunTUISetupReachesWizardAndQuitStopsBridge(t *testing.T) {
 			t.Fatal("quit wizard persisted a recipe")
 			return "", nil, nil
 		},
-		runInstall: func(context.Context, *pipeline.Env, *recipe.Loaded) (tui.InstallResult, error) {
+		runInstall: func(context.Context, *pipeline.Env, *recipe.Loaded, <-chan os.Signal) (tui.InstallResult, error) {
 			t.Fatal("quit wizard launched the engine")
 			return tui.InstallResult{}, nil
 		},
@@ -226,6 +227,72 @@ func TestRunTUISetupReachesWizardAndQuitStopsBridge(t *testing.T) {
 	}
 	if _, err := os.Stat(got.SessionDir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("quit wizard retained abandoned session %q: %v", got.SessionDir, err)
+	}
+}
+
+func TestTUIStopWhilePersistingRecipeDoesNotLaunchInstall(t *testing.T) {
+	reviewed, _ := commandTUIRecipe(t)
+	session := t.TempDir()
+	stops := make(chan os.Signal, 1)
+	removed := false
+	removeErr := errors.New("session cleanup failed")
+	err := runTUIAttempt(t.Context(), tuiOptions{secureBoot: "off", tpm: "off", uefi: "on"}, tuiRuntime{
+		createSession: func() (string, error) { return session, nil },
+		runWizard: func(context.Context, tui.WizardOpts) (*tui.WizardResult, error) {
+			return &tui.WizardResult{Reviewed: reviewed, Disk: disk.Selection{Path: "/dev/vda"}}, nil
+		},
+		writeRecipe: func(dir string, data []byte, env recipe.Env) (string, *recipe.Loaded, error) {
+			// The wizard has confirmed the disk, but the progress view does
+			// not own the signal channel yet. The stop can reach either the
+			// setup watcher or the final check at the handoff.
+			stops <- syscall.SIGTERM
+			return writeRecipeTo(dir, data, env)
+		},
+		runInstall: func(context.Context, *pipeline.Env, *recipe.Loaded, <-chan os.Signal) (tui.InstallResult, error) {
+			t.Fatal("a stop during the handoff reached disk work")
+			return tui.InstallResult{}, nil
+		},
+		removeSession: func(dir string) error {
+			if dir != session {
+				t.Fatalf("removing session %q, want %q", dir, session)
+			}
+			removed = true
+			return removeErr
+		},
+	}, stops)
+	if !removed || !errors.Is(err, context.Canceled) || !errors.Is(err, removeErr) {
+		t.Fatalf("removed=%t; want cancellation and cleanup failure, got %v", removed, err)
+	}
+}
+
+func TestTUIEarlyStopDropsSessionWithoutReproductionInstructions(t *testing.T) {
+	reviewed, _ := commandTUIRecipe(t)
+	root := t.TempDir()
+	var stderr bytes.Buffer
+	var saved string
+	err := runTUIWithRuntime(t.Context(), tuiOptions{secureBoot: "off", tpm: "off", uefi: "on"}, tuiRuntime{
+		stderr:        &stderr,
+		createSession: func() (string, error) { return newTUISession(root) },
+		runWizard: func(context.Context, tui.WizardOpts) (*tui.WizardResult, error) {
+			return &tui.WizardResult{Reviewed: reviewed, Disk: disk.Selection{Path: "/dev/vda"}}, nil
+		},
+		writeRecipe: func(dir string, data []byte, env recipe.Env) (string, *recipe.Loaded, error) {
+			path, loaded, err := writeRecipeTo(dir, data, env)
+			saved = path
+			return path, loaded, err
+		},
+		runInstall: func(context.Context, *pipeline.Env, *recipe.Loaded, <-chan os.Signal) (tui.InstallResult, error) {
+			return tui.InstallResult{StoppedEarly: true}, nil
+		},
+	})
+	if !errors.Is(err, errTUIStopped) || saved == "" {
+		t.Fatalf("after persisting %q: got %v, want early stop", saved, err)
+	}
+	if _, err := os.Stat(filepath.Dir(saved)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("early stop retained the session: %v", err)
+	}
+	if strings.Contains(stderr.String(), saved) || strings.Contains(stderr.String(), "reproduce headless") {
+		t.Fatalf("advertised the removed recipe: %s", &stderr)
 	}
 }
 
@@ -391,7 +458,7 @@ func TestRunTUIPropagatesInstallResults(t *testing.T) {
 					}
 					return filepath.Join(dir, "recipe.toml"), loaded, nil
 				},
-				runInstall: func(_ context.Context, env *pipeline.Env, got *recipe.Loaded) (tui.InstallResult, error) {
+				runInstall: func(_ context.Context, env *pipeline.Env, got *recipe.Loaded, _ <-chan os.Signal) (tui.InstallResult, error) {
 					if env.RegistryProbe == nil {
 						t.Fatal("TUI install env has no registry probe wired")
 					}

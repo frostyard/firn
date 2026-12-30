@@ -54,6 +54,10 @@ func HoldError(ctx context.Context, title string, err error) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	_, _ = tea.NewProgram(errorModel{title: title, err: err, width: 80}, tea.WithContext(ctx)).Run()
+	_, _ = tea.NewProgram(errorModel{title: title, err: err, width: 80},
+		tea.WithContext(ctx), tea.WithoutSignalHandler()).Run()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	return err
 }
