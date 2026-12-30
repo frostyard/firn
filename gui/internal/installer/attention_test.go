@@ -49,14 +49,14 @@ func TestRefusedNextSaysWhy(t *testing.T) {
 		{name: "unconfirmed passphrase", page: pageSecurity,
 			set:   func(a *app) { a.c.encryption, a.c.passphrase = "luks-passphrase", secret },
 			focus: "Confirm encryption passphrase", say: "Confirm encryption passphrase: Type it again to confirm.", invalid: true},
-		{name: "empty MOK password with TPM", page: pageSecurity, opts: Options{SecureBoot: "on"},
+		{name: "empty MOK password with TPM", page: pageMOK, opts: Options{SecureBoot: "on"},
 			set: func(a *app) {
 				a.machine.env.TPM = true
 				a.c.encryption, a.c.mok = "tpm2-luks", "enroll"
 				a.c.mokPassword, a.c.mokConfirm = "", ""
 			},
 			focus: "One-time MOK password", say: "One-time MOK password: Enter a MOK enrollment password.", invalid: true},
-		{name: "wrong MOK confirmation", page: pageSecurity, opts: Options{SecureBoot: "on"},
+		{name: "wrong MOK confirmation", page: pageMOK, opts: Options{SecureBoot: "on"},
 			set:   func(a *app) { a.c.mok, a.c.mokPassword, a.c.mokConfirm = "enroll", secret, wrong },
 			focus: "Confirm one-time mok password", say: "Confirm one-time mok password: Passwords do not match.", invalid: true},
 		{name: "empty hostname", page: pageRegion, set: func(a *app) { a.c.hostname = "" },
@@ -203,9 +203,11 @@ func TestNextAfterRefusalOnlyAnnouncesPage(t *testing.T) {
 	tt.Type("frost01") // the focus is already there
 	wantAnnouncements(t, tt)
 	tt.Key(ui.Alt, ui.KeyRight)
-	wantAnnouncements(t, tt, fmt.Sprintf("Step %d of 7: %s", pageSecurity, pageMeta[pageSecurity].title))
+	wantAnnouncements(t, tt, "Step 4 of 8: Trust the boot key")
 	tt.Key(ui.Alt, ui.KeyRight)
-	wantAnnouncements(t, tt, fmt.Sprintf("Step %d of 7: %s", pageAccount, pageMeta[pageAccount].title))
+	wantAnnouncements(t, tt, fmt.Sprintf("Step %d of 8: %s", pageSecurity, pageMeta[pageSecurity].title))
+	tt.Key(ui.Alt, ui.KeyRight)
+	wantAnnouncements(t, tt, fmt.Sprintf("Step %d of 8: %s", pageAccount, pageMeta[pageAccount].title))
 	if got := focusedName(tt); got != "Full name" {
 		t.Errorf("focus on %q, want the page's own first field", got)
 	}
@@ -262,7 +264,7 @@ func TestReviewRefusalFocusesField(t *testing.T) {
 	tt.Frame()
 	tt.Announcements()
 	tt.Key(ui.Ctrl, ui.KeyEnter)
-	wantAnnouncements(t, tt, "Step 5 of 7: Create your account", "Password: Enter a password.")
+	wantAnnouncements(t, tt, "Step 6 of 8: Create your account", "Password: Enter a password.")
 	if got := focusedName(tt); got != "Password" {
 		t.Errorf("focus on %q, want Password", got)
 	}
@@ -359,7 +361,7 @@ func TestInstallAfterFailedRescanSaysWhy(t *testing.T) {
 		tt.Frame()
 		tt.Announcements()
 		tt.Key(ui.Ctrl, ui.KeyEnter)
-		wantAnnouncements(t, tt, "Step 2 of 7: Where should it go?",
+		wantAnnouncements(t, tt, "Step 2 of 8: Where should it go?",
 			"Target disk: Could not list disks: Demo failure. Rescan to try again.")
 		if a.page != pageStorage || a.confirmOpen {
 			t.Fatalf("page %d, confirmation open %v", a.page, a.confirmOpen)
@@ -378,7 +380,7 @@ func TestInstallAfterFailedRescanSaysWhy(t *testing.T) {
 		ready(t, a)
 		a.changed()
 		tt.Key(ui.Alt, ui.KeyRight)
-		wantAnnouncements(t, tt, "Step 3 of 7: Name and region")
+		wantAnnouncements(t, tt, "Step 3 of 8: Name and region")
 		if a.c.disk != chosen {
 			t.Errorf("disk %q, want the choice kept: %q", a.c.disk, chosen)
 		}
@@ -413,7 +415,7 @@ func TestConfirmationDuringScanSaysWhy(t *testing.T) {
 	tt.Frame()
 	tt.Announcements()
 	tt.Key(0, ui.KeyEnter)
-	wantAnnouncements(t, tt, "Step 2 of 7: Where should it go?",
+	wantAnnouncements(t, tt, "Step 2 of 8: Where should it go?",
 		"Target disk: Still looking for disks. Wait for the scan to finish.")
 	if a.installing() || a.confirmOpen || a.page != pageStorage {
 		t.Fatalf("installing %v, confirmation open %v, page %d", a.installing(), a.confirmOpen, a.page)
@@ -472,7 +474,7 @@ func TestLaterPagesNeedAUsableDisk(t *testing.T) {
 					t.Fatalf("on page %d, confirmation open %v, want Storage", a.page, a.confirmOpen)
 				}
 				said := tt.Announcements()
-				if len(said) != 2 || said[0] != "Step 2 of 7: Where should it go?" || !strings.HasPrefix(said[1], tc.say) {
+				if len(said) != 2 || said[0] != "Step 2 of 8: Where should it go?" || !strings.HasPrefix(said[1], tc.say) {
 					t.Errorf("announcements = %q, want the page and %q", said, tc.say)
 				}
 				if focusedName(tt) == "" {
@@ -508,7 +510,7 @@ func TestRefusalHidesShownPasswords(t *testing.T) {
 		{name: "another field", page: pageAccount, set: account("", wrong), next: next, from: "Confirm password", focus: "Username"},
 		{name: "passphrase", page: pageSecurity, next: next, from: "Encryption passphrase", focus: "Confirm encryption passphrase",
 			set: func(a *app) { a.c.encryption, a.c.passphrase, a.c.passphraseConfirm = "luks-passphrase", secret, wrong }},
-		{name: "MOK password", page: pageSecurity, next: next, from: "One-time MOK password", focus: "Confirm one-time mok password",
+		{name: "MOK password", page: pageMOK, next: next, from: "One-time MOK password", focus: "Confirm one-time mok password",
 			set: func(a *app) { a.c.mok, a.c.mokPassword, a.c.mokConfirm = "enroll", secret, wrong }},
 		{name: "sent back by the review", page: pageAccount, set: account("ada", wrong), review: true, focus: "Confirm password",
 			next: func(tt *ui.Tester) error { tt.Key(ui.Ctrl, ui.KeyEnter); return nil }},

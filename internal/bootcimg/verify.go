@@ -107,7 +107,7 @@ func CheckAndPinImage(ctx context.Context, r *runner.Runner, image, keyPath stri
 			}
 			if localOK && local.Digest == digest {
 				labels, inspected = local.Labels, true
-			} else if remoteOK {
+			} else if remoteOK && remote.Digest == digest {
 				labels, inspected = remote.Labels, true
 			}
 			return Source{Ref: image, Labels: labels, Inspected: inspected, Pinned: true}, nil
@@ -156,7 +156,7 @@ func CheckAndPinImage(ctx context.Context, r *runner.Runner, image, keyPath stri
 		return Source{}, fmt.Errorf("bootcimg: invalid immutable digest in image reference %q", image)
 	} else if localOK && local.Digest == digest {
 		labels, inspected = local.Labels, true
-	} else if remoteOK {
+	} else if remoteOK && remote.Digest == digest {
 		labels, inspected = remote.Labels, true
 	}
 
@@ -169,7 +169,7 @@ func CheckAndPinImage(ctx context.Context, r *runner.Runner, image, keyPath stri
 		}
 		return Source{}, err
 	}
-	return Source{Ref: bare, Labels: labels, Inspected: inspected}, nil
+	return Source{Ref: bare, Labels: labels, Inspected: inspected, Pinned: true}, nil
 }
 
 // diagnoseTransport diagnoses the skopeo failure cause only when its text
@@ -217,6 +217,13 @@ func manifestDigest(out []byte, err error) string {
 func digestReference(ref string) (digest string, ok bool) {
 	_, digest, ok = strings.Cut(ref, "@")
 	return digest, ok
+}
+
+// IsImmutableRegistryRef reports whether the registry ref names a sha256
+// digest rather than a moving tag or a local transport.
+func IsImmutableRegistryRef(ref string) bool {
+	digest, pinned := digestReference(ref)
+	return IsRegistryRef(ref) && pinned && sha256DigestRE.MatchString(digest)
 }
 
 func repositoryName(ref string) string {

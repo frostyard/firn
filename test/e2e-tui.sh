@@ -246,7 +246,7 @@ type_input 'Hostname' 'frn-tui-e2e'
 accept_field 'Locale'                  # empty: keep image default
 accept_field 'Timezone'                # empty: keep image default
 type_textarea 'Root SSH authorized key' "$root_pubkey"
-expect_screen 'Disk encryption'        # SB inactive in this VM: no MOK group
+expect_screen 'Disk encryption'        # SB inactive in this VM: no preceding MOK page
 choose 'none'
 # User form: create? (default Yes) → username, full name, password x2,
 # groups multi-select (sudo preselected), extra groups, user SSH key.

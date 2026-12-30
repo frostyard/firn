@@ -76,6 +76,11 @@ func preflightSteps(p *pipeline.Pipeline, r *recipe.Recipe) []pipeline.Step {
 					}
 					return err
 				}
+				if env.Recipe.Security.UnlockLayout != "" &&
+					(env.Recipe.Image.CosignPubKey == "" || !source.HasUnlockLayoutV1() ||
+						source.Ref != strings.TrimPrefix(env.Recipe.Image.Ref, "docker://")) {
+					return errors.New("cannot confirm the startup keyboard on the pinned image; choose the image and re-enter the disk passphrase in the installer before trying again")
+				}
 				if user := env.Recipe.System.User; user != nil {
 					if err := checkImageUsername(ctx, env.Runner, source.Ref, user.Name); err != nil {
 						return err

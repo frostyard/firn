@@ -142,7 +142,7 @@ func TestPreviousPage(t *testing.T) {
 	}{
 		{name: "welcome stays at welcome", current: pageWelcome, want: pageWelcome},
 		{name: "image returns to welcome", current: pageImage, want: pageWelcome},
-		{name: "ordinary page decrements", current: pageSecurity, want: pageSystem},
+		{name: "ordinary page decrements", current: pageSecurity, want: pageMOK},
 		{name: "review returns to flatpaks", current: pageReview, want: pageFlatpaks},
 	}
 
@@ -697,44 +697,17 @@ func TestWizardInteractiveBranchContracts(t *testing.T) {
 }
 
 func TestSecurityFormInitialSelectionsAndRebuild(t *testing.T) {
-	for _, tc := range []struct {
-		entry       CatalogEntry
-		alternative string
-	}{
-		{entry: bootcEntry(), alternative: "luks-passphrase"},
-	} {
-		w := &wizard{
-			opts: WizardOpts{Machine: recipe.Env{SecureBoot: true}},
-			c:    wizardChoices{entry: tc.entry},
-		}
-		w.securityForm()
-		if w.c.encryption != "none" {
-			t.Errorf("%s encryption initial selection = %q, want none", tc.entry.Family, w.c.encryption)
-		}
-		if w.c.mok != "enroll" {
-			t.Errorf("%s Secure Boot MOK initial selection = %q, want enroll", tc.entry.Family, w.c.mok)
-		}
-		w.c.encryption = tc.alternative
-		w.c.mok = "skip"
-		w.securityForm()
-		if w.c.encryption != tc.alternative || w.c.mok != "skip" {
-			t.Errorf("%s rebuilt security form changed answers: encryption=%q mok=%q", tc.entry.Family, w.c.encryption, w.c.mok)
-		}
-	}
-
-	// Preserve an explicit choice when rebuilding the form, and do not
-	// populate a MOK choice when Secure Boot is inactive.
 	w := &wizard{opts: WizardOpts{Machine: recipe.Env{SecureBoot: true}}, c: wizardChoices{entry: bootcEntry()}}
-	w.c.mok = "skip"
 	w.securityForm()
-	if w.c.mok != "skip" {
-		t.Fatalf("explicit MOK choice changed to %q", w.c.mok)
+	w.mokForm()
+	if w.c.encryption != "none" || w.c.mok != "enroll" {
+		t.Fatalf("initial encryption=%q mok=%q", w.c.encryption, w.c.mok)
 	}
-	w.opts.Machine.SecureBoot = false
-	w.c.mok = ""
+	w.c.encryption, w.c.mok = "luks-passphrase", "skip"
 	w.securityForm()
-	if w.c.mok != "" {
-		t.Fatalf("MOK defaulted without Secure Boot: %q", w.c.mok)
+	w.mokForm()
+	if w.c.encryption != "luks-passphrase" || w.c.mok != "skip" {
+		t.Fatalf("rebuilt forms changed answers: encryption=%q mok=%q", w.c.encryption, w.c.mok)
 	}
 }
 
@@ -1287,9 +1260,8 @@ func TestMOKFormRejectsNonASCIIPasswordOnField(t *testing.T) {
 		opts: WizardOpts{Machine: recipe.Env{SecureBoot: true}},
 		c:    wizardChoices{entry: bootcEntry(), encryption: "none"},
 	}
-	m := newPageModel(w, w.securityForm())
+	m := newPageModel(w, w.mokForm())
 	pumpKeys(t, m, seq(
-		one(keyEnter), // encryption none
 		one(keyEnter), // MOK enroll
 		typeKeys("pässwörd"), one(keyEnter),
 	)...)
@@ -1313,9 +1285,8 @@ func TestMOKFormPasswordMismatchAllowsBack(t *testing.T) {
 		opts: WizardOpts{Machine: recipe.Env{SecureBoot: true}},
 		c:    wizardChoices{entry: bootcEntry(), encryption: "none"},
 	}
-	m := newPageModel(w, w.securityForm())
+	m := newPageModel(w, w.mokForm())
 	pumpKeys(t, m, seq(
-		one(keyEnter), // encryption none
 		one(keyEnter), // MOK enroll
 		typeKeys("first-mok"), one(keyEnter),
 		typeKeys("other-mok"), one(keyEnter), // mismatch

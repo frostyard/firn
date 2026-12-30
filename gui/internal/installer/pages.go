@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/frostui"
 
+	"github.com/frostyard/firn/internal/bootcimg"
 	"github.com/frostyard/firn/internal/catalog"
 	"github.com/frostyard/firn/internal/consolewifi"
 	"github.com/frostyard/firn/internal/disk"
@@ -481,7 +482,7 @@ func (a *app) securityPage() {
 		if m.env.TPM {
 			hint = "TPM 2.0 detected. Encryption is on by default. Choose No encryption to turn it off."
 		}
-		cardHeader(iconLock, "Disk encryption", hint+" This step uses English (US), just like the disk unlock prompt at startup.")
+		cardHeader(iconLock, "Disk encryption", hint)
 		noTPM := "Needs a TPM 2.0 chip, and none was found."
 		enc := a.text(&a.c.encryption)
 		ui.RadioGroup(func() {
@@ -510,7 +511,10 @@ func (a *app) securityPage() {
 				fieldPassphrase, fieldPassphraseConfirm, "A lost passphrase cannot be recovered.")
 		})
 	})
+}
 
+func (a *app) mokPage() {
+	m := a.machine
 	frostui.Card().Children(func() {
 		cardHeader(iconShield, "Secure Boot", "")
 		if !m.env.SecureBoot {
@@ -557,7 +561,9 @@ func (a *app) secretPair(label string, secret, confirm *string, field, confirmFi
 				ui.TextInput(first).Password(hidden).Label(label)
 			})
 			us := field == fieldPassphrase || field == fieldMokPassword
-			if us {
+			if field == fieldPassphrase && a.c.unlockKeyboard.Layout != "" {
+				input.Description(bootcimg.UnlockKeyboardHelp(a.c.unlockKeyboard.Layout))
+			} else if us {
 				if a.kb.external {
 					input.Description("The startup prompt reads physical keys as English (US). Switch your computer to English (US) for this password, or use characters you know how to type on that layout.")
 				} else {
@@ -568,7 +574,7 @@ func (a *app) secretPair(label string, secret, confirm *string, field, confirmFi
 			a.field(confirmField, ui.Field("Confirm", func() {
 				ui.TextInput(second).Password(hidden).Label("Confirm " + strings.ToLower(label)).OnFocusLeave(announceOnLeave)
 			}).Description(func() string {
-				if us {
+				if us && (field != fieldPassphrase || a.c.unlockKeyboard.Layout == "") {
 					if a.kb.external {
 						return strings.TrimSpace("Confirm the same characters you can type on English (US) at startup. " + matchHint())
 					}
@@ -655,7 +661,7 @@ func (a *app) keyboardDescription() string {
 	if a.kb.external {
 		return name + ". Choose the sign-in layout and make it active on this desktop before typing the account password. Firn cannot switch this desktop for you."
 	}
-	return name + ". Continue to save it for your account password and sign-in. Disk unlock and MokManager use English (US)."
+	return name + ". Continue to save it for your account password and sign-in. The disk passphrase field names its own layout. MokManager uses English (US)."
 }
 
 // --- account ---
@@ -839,9 +845,13 @@ func (a *app) reviewSummary() {
 	grid(2).Style(s.Gap(frostui.SpaceM)).Children(func() {
 		a.summary(pageWelcome, []frostui.KeyValue{{Key: "Layout", Value: orDefault(a.c.keyboard)}})
 		e := a.c.entry
+		source := e.Ref
+		if needsPassphrase(a.c.encryption) && a.c.unlockKeyboard.Ref != "" {
+			source = a.c.unlockKeyboard.Ref
+		}
 		a.summary(pageImage, []frostui.KeyValue{
 			{Key: "Image", Value: displayName(e.Name)},
-			{Key: "Source", Value: e.Ref, Mono: true},
+			{Key: "Source", Value: source, Mono: true},
 			{Key: "Updates from", Value: a.updateRef(), Mono: a.updateRef() != sameAsSource},
 			{Key: "Bootloader", Value: a.bootloaderName()},
 		})
@@ -857,13 +867,14 @@ func (a *app) reviewSummary() {
 			fs += " with subvolumes"
 		}
 		a.summary(pageStorage, append(storage, frostui.KeyValue{Key: "Filesystem", Value: fs}))
-		sec := []frostui.KeyValue{{Key: "Encryption", Value: encryptionName(a.c.encryption)}}
+		a.summary(pageSecurity, []frostui.KeyValue{{Key: "Encryption", Value: encryptionName(a.c.encryption)}})
+		var sec []frostui.KeyValue
 		if a.machine.env.SecureBoot {
 			sec = append(sec, frostui.KeyValue{Key: "Secure Boot key", Value: map[string]string{"enroll": "Enroll at next boot", "skip": "Not enrolled"}[a.c.mok]})
 		} else {
 			sec = append(sec, frostui.KeyValue{Key: "Secure Boot", Value: "Off"})
 		}
-		a.summary(pageSecurity, sec)
+		a.summary(pageMOK, sec)
 		a.summary(pageRegion, []frostui.KeyValue{
 			{Key: "Hostname", Value: a.c.hostname},
 			{Key: "Language", Value: orDefault(a.c.locale)},
@@ -927,6 +938,9 @@ const sameAsSource = "Same as source"
 func (a *app) updateRef() string {
 	if a.c.advanced && strings.TrimSpace(a.c.targetRef) != "" {
 		return strings.TrimSpace(a.c.targetRef)
+	}
+	if needsPassphrase(a.c.encryption) && a.c.unlockKeyboard.Ref != "" {
+		return a.c.entry.Ref
 	}
 	return sameAsSource
 }

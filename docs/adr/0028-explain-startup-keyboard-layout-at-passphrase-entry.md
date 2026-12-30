@@ -22,5 +22,7 @@ The advice is visible before people commit to a passphrase. Even users of a US l
 
 ## References
 
+- Extended by [ADR-0029](0029-save-the-supported-startup-keyboard-hint.md) for verified images and applied layouts.
+
 - Shapes: [Firn architecture](../design/architecture.md#graphical-installer-gui).
 - Builds on: [ADR-0014](0014-port-secure-install-schema-1-for-bootc.md), [ADR-0021](0021-graphical-installer-separate-executable.md).

@@ -232,6 +232,13 @@ func validateSecurity(l *Loaded, env Env, add func(code, field, format string, a
 	if hasFile {
 		checkSecretFile(s.PassphraseFile, "security.passphrase_file", nil, add)
 	}
+	if l.IsSet("security", "unlock_layout") {
+		layout := bootcimg.StartupLayout(l.Recipe.Target.Bootloader, l.Recipe.System.Keyboard)
+		if !wantsPassphrase || layout == "" || s.UnlockLayout != layout || l.Recipe.Image.CosignPubKey == "" ||
+			!bootcimg.IsImmutableRegistryRef(l.Recipe.Image.Ref) {
+			add(CodeEnum, "security.unlock_layout", "requires a matching default us, de or fr keyboard, passphrase encryption, systemd-boot, and a signature-verified image digest")
+		}
+	}
 	// Secure Boot MOK enrollment is explicit (ADR-0014).
 	if env.SecureBoot {
 		switch s.Mok {

@@ -63,7 +63,7 @@ func ready(t *testing.T, a *app) {
 	t.Helper()
 	disks, err := a.be.Disks(context.Background())
 	a.setDisks(disks, err)
-	a.setPreview(a.be.InspectCore(context.Background(), a.c.entry.Ref))
+	a.setPreview(a.be.InspectCore(context.Background(), a.c.entry.Ref, a.c.entry.CosignPubKey))
 }
 
 // completeAnswers fills in everything the pages require.

@@ -68,6 +68,10 @@ func bootcSteps(r *recipe.Recipe) []pipeline.Step {
 		steps = append(steps, pipeline.Step{Name: "esp-stage", Weight: 2, Destructive: true,
 			Tools: []string{"sbverify", "openssl"}, Run: runESPStageBootc})
 	}
+	if r.Security.UnlockLayout != "" {
+		steps = append(steps, pipeline.Step{Name: "save-unlock-layout", Weight: 1,
+			Destructive: true, Run: runSaveUnlockLayout})
+	}
 	if r.Target.Bootloader != "grub2" {
 		// UKI-style BLS entries boot via gpt-auto discovery, which needs
 		// the DPS root type GUID (see runRetagRoot) — for encrypted roots

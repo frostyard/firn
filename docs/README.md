@@ -20,6 +20,8 @@ Docs are split by the question they answer:
 
 ### Decisions (ADRs)
 
+- [0029 — Save the supported startup keyboard hint (Proposed)](adr/0029-save-the-supported-startup-keyboard-hint.md)
+
 - [0028 — Explain the startup keyboard layout at passphrase entry (Proposed)](adr/0028-explain-startup-keyboard-layout-at-passphrase-entry.md)
 - [0001 — Record architecture decisions](adr/0001-record-architecture-decisions.md)
 - [0002 — Agent-portable instruction surface](adr/0002-agent-portable-instruction-surface.md)

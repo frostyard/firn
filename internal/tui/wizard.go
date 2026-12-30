@@ -21,6 +21,7 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/frostyard/firn/internal/bootcimg"
 	"github.com/frostyard/firn/internal/consolewifi"
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/platform"
@@ -133,13 +134,17 @@ const (
 	pageDisk
 	pageFilesystem
 	pageSystem
+	pageMOK
 	pageSecurity
 	pageUser
 	pageFlatpaks
 	pageReview
 )
 
-var errPageBack = errors.New("tui: previous page")
+var (
+	errPageBack = errors.New("tui: previous page")
+	errRetryMOK = errors.New("tui: re-enter the mok password after changing the keyboard")
+)
 
 // wizardChoices is everything the pages collect, kept apart from
 // recipe.Recipe so assembly (choices -> recipe + secret files) is a pure
@@ -161,10 +166,11 @@ type wizardChoices struct {
 	filesystem      string
 	btrfsSubvolumes bool
 
-	encryption  string
-	passphrase  string // secret; never enters the recipe inline
-	mok         string // "", "enroll", or "skip" (Secure Boot only)
-	mokPassword string // secret
+	encryption     string
+	passphrase     string // secret; never enters the recipe inline
+	unlockKeyboard bootcimg.UnlockKeyboard
+	mok            string // "", "enroll", or "skip" (Secure Boot only)
+	mokPassword    string // secret
 
 	hostname   string
 	locale     string
@@ -189,7 +195,7 @@ type wizardChoices struct {
 }
 
 // run drives the page flow: welcome, then a collection pass (image, advanced
-// image options, disk, filesystem, system, security, user, flatpaks), then
+// image options, disk, filesystem, system, MOK (if Secure Boot), security, user, flatpaks), then
 // the review / typed-confirmation / validation loop.
 func (w *wizard) run(ctx context.Context) (*WizardResult, error) {
 	if len(w.catalog) == 0 {
@@ -213,6 +219,10 @@ func (w *wizard) run(ctx context.Context) (*WizardResult, error) {
 			quit, err = w.page(ctx, w.filesystemForm())
 		case pageSystem:
 			quit, err = w.page(ctx, w.systemForm())
+		case pageMOK:
+			if w.opts.Machine.SecureBoot {
+				quit, err = w.mokPage(ctx)
+			}
 		case pageSecurity:
 			quit, err = w.securityPage(ctx)
 		case pageUser:
@@ -251,8 +261,15 @@ func (w *wizard) run(ctx context.Context) (*WizardResult, error) {
 		if quit {
 			return nil, nil
 		}
+		if errors.Is(err, errRetryMOK) {
+			current = pageMOK
+			continue
+		}
 		if errors.Is(err, errPageBack) {
 			current = previousPage(current)
+			if current == pageMOK && !w.opts.Machine.SecureBoot {
+				current = pageSystem
+			}
 			continue
 		}
 		if err != nil {
@@ -543,6 +560,7 @@ func assembleRecipe(c wizardChoices, secretsDir string) (*recipe.Recipe, error) 
 			return nil, err
 		}
 		r.Security.PassphraseFile = p
+		r.SetUnlockKeyboard(c.unlockKeyboard)
 	}
 	// MOK enrollment uses the one-time MokManager password (ADR-0014).
 	if c.mok != "" {

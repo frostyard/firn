@@ -10,7 +10,7 @@ Start with the failing step, stable code and message. A preflight failure occurs
 
 Older installer media could type the account password as English (US) even if you chose another layout for sign-in. At sign-in, enter the **characters a US keyboard would have produced** from the keys you pressed during installation. If the sign-in screen offers English (US), select it and press those same keys. Otherwise, use a US layout diagram to work out the characters and type them using the layout active at sign-in. This recovery was tested with German. Once signed in, change the account password using your chosen layout. This does not change the disk passphrase or the one-time MokManager password.
 
-If startup asks for the disk passphrase, keep using the [English (US) layout](../guides/disks-and-encryption.md). That prompt does not use the account layout.
+If startup asks for the disk passphrase, [use the layout named by that prompt](../guides/disks-and-encryption.md#supply-a-passphrase), not necessarily your account layout. Older installs and prompts that say “US (fallback)” use English (US). If the layout has changed, type the same passphrase characters with the active layout, or use your saved recovery key if you have one.
 
 ## Common preflight failures
 

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/frostyard/firn/internal/bootcimg"
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/progress"
 )
@@ -99,7 +100,7 @@ func snapshotPages(t *testing.T, dir string, dark bool) {
 		a, _ := newTestApp(t, Options{SecureBoot: "on"})
 		ready(t, a)
 		snap(a, "01-welcome")
-		for _, pg := range []page{pageImage, pageStorage, pageSecurity, pageRegion, pageAccount, pageApps} {
+		for _, pg := range []page{pageImage, pageStorage, pageSecurity, pageMOK, pageRegion, pageAccount, pageApps} {
 			a.goTo(pg)
 			snap(a, pageFile(pg))
 			snapshotSized(t, a, dir, pageFile(pg)+"-full", dark, 1120, 1300, nil)
@@ -117,6 +118,16 @@ func snapshotPages(t *testing.T, dir string, dark bool) {
 			security.goTo(pageSecurity)
 			snap(security, tc.name)
 		}
+
+		localized, _ := newTestApp(t, Options{TPM: "on"})
+		ready(t, localized)
+		localized.c.encryption, localized.c.keyboard = "luks-passphrase", "de"
+		localized.kb.active, localized.kb.chosen = "de", "de"
+		localized.c.unlockKeyboard = bootcimg.UnlockKeyboard{Ref: "fixture", Layout: "de"}
+		localized.goTo(pageSecurity)
+		localized.changed()
+		snap(localized, "04f-security-disk-passphrase-de")
+		snapshotSized(t, localized, dir, "04f-security-disk-passphrase-de-full", dark, 1120, 1300, nil)
 
 		a.c.encryption = "tpm2-luks-passphrase"
 		a.c.passphrase, a.c.passphraseConfirm = "hunter22", "hunter2"
@@ -228,7 +239,7 @@ func snapshotPages(t *testing.T, dir string, dark bool) {
 
 func pageFile(p page) string {
 	names := map[page]string{
-		pageImage: "02-image", pageStorage: "03-storage", pageSecurity: "04-security",
+		pageImage: "02-image", pageStorage: "03-storage", pageSecurity: "04-security", pageMOK: "04-mok",
 		pageRegion: "05-region", pageAccount: "06-account", pageApps: "07-apps",
 	}
 	return names[p]

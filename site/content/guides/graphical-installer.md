@@ -70,7 +70,7 @@ On **Welcome**, choose the **Keyboard layout** for the **Account** step and sign
 
 Automatic switching needs installer media that support it. On a separate live desktop, you can still choose the sign-in layout. Firn cannot switch the desktop for you: activate that layout on your computer before typing your account password, and use characters you can also enter at sign-in.
 
-On the Frostyard ISO, **Security** uses English (US) even if you go back from **Account**. The disk unlock prompt and MokManager at startup read physical keys as English (US). If you type these passwords on a separate desktop, switch the desktop to English (US) for those fields or use characters you know how to type on that layout.
+**Secure Boot** asks for the one-time MokManager password in English (US). On **Security**, follow the layout shown at the disk passphrase field. On supported systemd-boot images the managed live installer can use your default US, German or French layout there and at startup. Otherwise, including on older images or when you run the installer on a separate desktop, the field keeps its English (US) startup instructions. Switch a separate desktop to English (US) for those passwords or use characters you can type on that layout.
 
 On **Account**, Firn suggests a lowercase username from the first part of your full name that contains Latin letters, dropping accents where possible. If it cannot make a suggestion, the field stays empty. Edit or clear the suggestion to take over; later changes to your full name will not change your username.
 

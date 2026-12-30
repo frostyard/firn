@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/frostyard/firn/internal/recipe"
 )
 
 func TestKioskKeyboard(t *testing.T) {
@@ -42,7 +44,7 @@ func TestKioskKeyboard(t *testing.T) {
 			case "ready":
 				_, _ = io.WriteString(conn, "ok")
 			case "check":
-				if slices.Contains([]string{"de:nodeadkeys", "fr", "gb", "ru"}, spec) {
+				if slices.Contains([]string{"de", "de:nodeadkeys", "fr", "gb", "ru"}, spec) {
 					_, _ = io.WriteString(conn, "ok")
 				} else {
 					_, _ = io.WriteString(conn, "no")
@@ -142,10 +144,49 @@ func TestKioskKeyboard(t *testing.T) {
 	a.goTo(pageSecurity)
 	a.goTo(pageAccount)
 	a = start()
-	if a.page != pageSecurity || a.kb.active != "us" || a.c.keyboard != "us" || a.c.hostname != "saved-host" ||
+	if a.page != pageMOK || a.kb.active != "us" || a.c.keyboard != "us" || a.c.hostname != "saved-host" ||
 		a.c.passphrase != "" || a.c.passphraseConfirm != "" || !strings.Contains(a.kb.notice, keyboardLaunchFallback) {
 		t.Fatal("relaunch failure did not restore US and explain the change before taking passwords")
 	}
+
+	// A verified default must really be applied before the field is shown.
+	// The exact digest and choice survive the handoff, not the app preview.
+	a.c.keyboard = "de"
+	a.chooseKeyboard()
+	a.c.mokPassword, a.c.mokConfirm = "mok-us", "mok-us"
+	a.c.entry.CosignPubKey = "/test/cosign.pub"
+	ref := "ghcr.io/frostyard/snow@sha256:" + strings.Repeat("1", 64)
+	a.preview = corePreview{ref: a.c.entry.Ref, unlockRef: ref, unlockKey: a.c.entry.CosignPubKey}
+	a.goTo(pageSecurity)
+	if !a.leaving || a.page != pageMOK {
+		t.Fatal("the disk field opened before the verified map could be applied")
+	}
+	a = start()
+	if a.page != pageSecurity || a.kb.active != "de" || a.c.unlockKeyboard.Ref != ref {
+		t.Fatal("the verified map or image pin was lost on the compositor restart")
+	}
+	tt := ui.NewTester(a.view, 1120, 900)
+	t.Cleanup(tt.Close)
+	field, found := tt.AccessByRole(ui.RoleTextField, "Encryption passphrase")
+	if !found || !strings.Contains(strings.Join(field.DescribedBy, " "), "Startup keyboard: German (DE)") ||
+		strings.Contains(strings.Join(field.DescribedBy, " "), "English (US)") {
+		t.Fatal("passphrase field did not describe the applied startup layout")
+	}
+	a.c.passphrase, a.c.passphraseConfirm = "disk-de", "disk-de"
+	data, err := reviewBytes(a.c, true, a.session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := recipe.Parse(data)
+	if err != nil || loaded.Recipe.Image.Ref != ref || loaded.Recipe.Image.TargetRef != a.c.entry.Ref || loaded.Recipe.Security.UnlockLayout != "de" {
+		t.Fatalf("reviewed recipe lost the startup promise or update ref: %v", err)
+	}
+	a.back()
+	a = start()
+	if a.page != pageMOK || a.kb.active != "us" || a.c.passphrase != "disk-de" || a.c.mokPassword != "mok-us" {
+		t.Fatal("returning to MokManager entry did not restore US and keep the original answers")
+	}
+
 }
 
 func TestReviewEditsKeyboardOnWelcome(t *testing.T) {
@@ -224,7 +265,14 @@ func TestExternalDesktopKeepsSelectedKeyboard(t *testing.T) {
 	a.goTo(pageSecurity)
 	a.changed()
 	tt.Frame()
-	for _, label := range []string{"Encryption passphrase", "One-time MOK password"} {
+	for _, fieldCase := range []struct {
+		p     page
+		label string
+	}{{pageSecurity, "Encryption passphrase"}, {pageMOK, "One-time MOK password"}} {
+		a.goTo(fieldCase.p)
+		a.changed()
+		tt.Frame()
+		label := fieldCase.label
 		field, found := tt.AccessByRole(ui.RoleTextField, label)
 		if !found || !strings.Contains(strings.Join(field.DescribedBy, " "), "reads physical keys as English (US)") {
 			t.Errorf("%s did not explain English (US) at startup", label)

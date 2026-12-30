@@ -25,9 +25,9 @@ type backend interface {
 	// Disks lists whole-disk targets with the reason firn refuses each, if
 	// any.
 	Disks(ctx context.Context) ([]diskInfo, error)
-	// InspectCore reads the core Flatpak set ref publishes (ADR-0018), for
-	// display only: preflight reads the label again at install.
-	InspectCore(ctx context.Context, ref string) corePreview
+	// InspectCore previews the core Flatpak set and the verified startup
+	// keyboard capability. Preflight rechecks the actual install image.
+	InspectCore(ctx context.Context, ref, key string) corePreview
 	// Install runs the pipeline for a validated recipe, reporting every
 	// event to emit and ending with exactly one terminal event.
 	Install(ctx context.Context, l *recipe.Loaded, selected disk.Selection, plan *disk.ReleasePlan, emit progress.Emitter) error
@@ -76,10 +76,12 @@ const (
 
 // corePreview describes the core set of the image whose ref it records.
 type corePreview struct {
-	ref    string
-	state  corePreviewState
-	apps   []flatpak.CoreApp
-	detail string
+	ref       string
+	unlockRef string
+	unlockKey string
+	state     corePreviewState
+	apps      []flatpak.CoreApp
+	detail    string
 }
 
 // corePreviewTimeout bounds the image inspection, so an unreachable registry
@@ -112,9 +114,9 @@ func (b *realBackend) Disks(ctx context.Context) ([]diskInfo, error) {
 	return out, nil
 }
 
-// InspectCore uses the same local-first selection preflight uses, without
-// signature verification, exactly as the TUI's flatpaks page does.
-func (b *realBackend) InspectCore(ctx context.Context, ref string) corePreview {
+// InspectCore uses preflight's local-first selection. Only the startup
+// keyboard capability requires signature verification in this preview.
+func (b *realBackend) InspectCore(ctx context.Context, ref, key string) corePreview {
 	p := corePreview{ref: ref}
 	if ref == "" {
 		p.detail = "no image chosen"
@@ -130,6 +132,8 @@ func (b *realBackend) InspectCore(ctx context.Context, ref string) corePreview {
 		p.detail = firstLine(err.Error())
 		return p
 	}
+	p.unlockRef = bootcimg.VerifiedUnlockRef(ictx, b.runner, source, key)
+	p.unlockKey = key
 	value, present := source.Labels[flatpak.CoreLabel]
 	apps, err := flatpak.ParseCoreLabelApps(value, present)
 	switch {

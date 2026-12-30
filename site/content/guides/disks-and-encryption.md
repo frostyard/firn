@@ -70,7 +70,9 @@ TPM modes fail validation when no TPM is detected; there is no silent fallback. 
 
 ## Supply a passphrase
 
-Choose a passphrase you can type with the US keyboard layout used at startup. Starting with the next release after Firn 0.14.1, the graphical and terminal installers show this advice next to the disk passphrase field.
+Use the layout shown next to the disk passphrase field. On a new systemd-boot install, Firn can use default English (US), German or French when it applies that layout locally and verifies that the image supports it. The startup prompt names its layout. For older images, older installer media, variants, other layouts, separately controlled keyboards, and recipes without a saved startup layout, choose a passphrase you can type with English (US). Existing installs do not change layout when they update.
+
+Prefer characters you can type directly. The startup text console and the splash can handle dead keys differently; in particular the text console does not support the German combining macron below (Shift+AltGr+the ISO `<` key). Keep a passphrase you can also type on US if you might roll back to an older image, or keep the recovery key if your encryption mode provides one.
 
 Passphrase modes require exactly 1 of `passphrase` or `passphrase_file`. Prefer a 0600 regular file for a headless recipe:
 

@@ -22,7 +22,7 @@ func TestKeyboardWalksTheWizard(t *testing.T) {
 	if a.page != pageImage {
 		t.Fatalf("Enter on the welcome page: page %v, want image", a.page)
 	}
-	for _, want := range []page{pageStorage, pageRegion, pageSecurity, pageAccount} {
+	for _, want := range []page{pageStorage, pageRegion, pageMOK, pageSecurity, pageAccount} {
 		tt.Key(ui.Alt, ui.KeyRight)
 		if a.page != want {
 			t.Fatalf("Alt+Right: page %v, want %v", a.page, want)
@@ -49,16 +49,16 @@ func TestKeyboardWalksTheWizard(t *testing.T) {
 	if a.page != pageImage {
 		t.Fatalf("Alt+2: page %v, want image", a.page)
 	}
-	tt.Key(ui.Alt, ui.Key7)
+	tt.Key(ui.Alt, ui.Key8)
 	if a.page != pageImage {
-		t.Fatalf("Alt+7 jumped past the incomplete account page to %v", a.page)
+		t.Fatalf("Alt+8 jumped past the incomplete account page to %v", a.page)
 	}
 	a.c.fullname, a.c.username = "Ada Lovelace", "ada"
 	a.c.password, a.c.passwordConfirm = "pw", "pw"
 	tt.Frame()
-	tt.Key(ui.Alt, ui.Key6)
+	tt.Key(ui.Alt, ui.Key7)
 	if a.page != pageAccount {
-		t.Fatalf("Alt+6 after completing: page %v, want account", a.page)
+		t.Fatalf("Alt+7 after completing: page %v, want account", a.page)
 	}
 	tt.Key(ui.Alt, ui.KeyRight)
 	tt.Key(ui.Alt, ui.KeyRight)

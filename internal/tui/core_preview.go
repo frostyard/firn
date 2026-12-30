@@ -33,13 +33,14 @@ const (
 )
 
 // corePreview describes the core set of the image whose ref it records. It
-// is display-only: the recipe carries just core_flatpaks, and preflight
-// reads the label from the image it selects at install time.
+// also carries the verified image pin if this image supports startup keyboard
+// selection. Preflight rechecks both labels on the image it will install.
 type corePreview struct {
-	ref    string
-	state  corePreviewState
-	apps   []flatpak.CoreApp
-	detail string
+	ref       string
+	unlockRef string
+	state     corePreviewState
+	apps      []flatpak.CoreApp
+	detail    string
 }
 
 // refreshCorePreview inspects the chosen image when the preview describes a
@@ -56,7 +57,7 @@ func (w *wizard) refreshCorePreview(ctx context.Context) (quit bool, err error) 
 		w.preview = inspect(ctx)
 		return false, nil
 	}
-	preview, quit, err := w.showProgress(ctx, "Reading "+w.c.entry.Name+"'s core app list…", inspect)
+	preview, quit, err := w.showProgress(ctx, "Checking "+w.c.entry.Name+" image features…", inspect)
 	if quit || err != nil {
 		return quit, err
 	}
@@ -157,6 +158,7 @@ func inspectCorePreview(ctx context.Context, w *wizard, ref string) corePreview 
 		p.detail = firstLine(err.Error())
 		return p
 	}
+	p.unlockRef = bootcimg.VerifiedUnlockRef(ictx, w.opts.Runner, source, w.c.entry.CosignPubKey)
 	value, present := source.Labels[flatpak.CoreLabel]
 	apps, err := flatpak.ParseCoreLabelApps(value, present)
 	switch {
