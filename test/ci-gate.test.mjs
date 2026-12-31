@@ -202,23 +202,36 @@ test("a dry run of make ci reaches the root gate, the GUI gate and the syntax ch
   for (const file of harnesses) assert.match(planned, new RegExp(`bash -n ${file.replaceAll(".", "\\.")}`));
 });
 
-test("the workflow runs each prerequisite of make ci and no other shell check", () => {
-  // ci.yml may spread `make ci` over its jobs (core ADR-0073): every
-  // prerequisite of `ci:` is a `run:` command `make <target>`, and the `ci`
-  // recipe is empty, so nothing else has to appear.
-  const runs = [...workflow.matchAll(/^\s+run: (.+)$/gm)].map((match) => match[1].trim());
-  for (const target of ["ci-core", "gui-check", "e2e-harness-syntax"]) {
-    assert.ok(
-      runs.some((run) => new RegExp(`^make ${target}(\\s|$)`).test(run)),
-      `ci.yml has no \`run: make ${target}\` step`,
-    );
+// Read the block form used by ci.yml, not arbitrary YAML. Only look at `run`
+// and `if` on the step itself, not nested fields or a multiline shell script.
+function workflowSteps(jobID) {
+  const job = workflow.split(/^ {2}(?=[\w-]+:)/m).find((block) => block.startsWith(`${jobID}:`));
+  const steps = job?.split(/^ {4}steps:[ \t]*$/m)[1] ?? "";
+  return steps.split(/^ {6}- /m).slice(1).map((step) => {
+    const fields = [...step.matchAll(/^(?: {8})?(run|if):[ \t]*(.+)$/gm)];
+    return Object.fromEntries(fields.map(([, key, value]) => [key, value.trim()]));
+  });
+}
+
+test("the workflow runs each prerequisite of make ci in its own job", () => {
+  // Each prerequisite of `ci:` runs in its expected job (core ADR-0073).
+  const targets = { gate: "ci-core", gui: "gui-check", "e2e-harness-syntax": "e2e-harness-syntax" };
+  for (const [job, target] of Object.entries(targets)) {
+    const command = new RegExp(`^make ${target}(\\s|$)`);
+    const targetSteps = workflowSteps(job).filter((step) => command.test(step.run ?? ""));
+    assert.ok(targetSteps.length > 0, `ci.yml job ${job} has no \`run: make ${target}\` step`);
+    const enabled = targetSteps.filter((step) => !/^false(?:[ \t]+#.*)?$/.test(step.if ?? ""));
+    assert.ok(enabled.length > 0, `ci.yml job ${job} disables \`make ${target}\` with \`if: false\``);
+    // The root gate still gets the pull request's base commit for the
+    // corrections records check.
+    if (job === "gate") {
+      assert.ok(enabled.some((step) => step.run === 'make ci-core BASE="$BASE"'), "Repository gate lost BASE");
+    }
   }
+  const runs = [...workflow.matchAll(/^\s+run: (.+)$/gm)].map((match) => match[1].trim());
   // The syntax job calls the shared target: no step parses a harness itself.
   for (const run of runs) assert.doesNotMatch(run, /bash -n/, `ci.yml still parses a harness inline: ${run}`);
   assert.equal(runs.includes("bash -n test/e2e-bootc-secure.sh test/e2e-bootc.sh test/e2e-tui.sh"), false);
-  // The root gate still gets the pull request's base commit for the
-  // corrections records check.
-  assert.ok(runs.some((run) => run === 'make ci-core BASE="$BASE"'), "Repository gate lost BASE");
 });
 
 test("the workflow name, triggers, job IDs and check names are preserved", () => {

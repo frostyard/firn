@@ -1,7 +1,7 @@
-# CI entry (frostyard/core ADR-0071 row B12): the job `gate` runs `make ci`,
-# the credential-free gate; the other jobs run beside it. The workflow name
-# stays "Tests": snapshot.yml triggers on workflow_run of that name, and the
-# ruleset requires the job names below.
+# CI entry (frostyard/core ADR-0071 row B12): the job `gate` runs `make ci-core`.
+# The `gui` and `e2e-harness-syntax` jobs run the other two targets of `make ci`
+# separately. The workflow name stays "Tests": snapshot.yml triggers on
+# workflow_run of that name, and the ruleset requires the job names below.
 name: Tests
 
 on:
