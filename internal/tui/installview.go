@@ -135,9 +135,6 @@ type installModel struct {
 	started      time.Time
 	elapsed      time.Duration
 	tail         []tailLine
-	// Deprecations must survive the rolling activity tail so they remain
-	// visible on the held completion/failure screen.
-	deprecations []tailLine
 	// Keep the reboot requirement even if the warning rolls out of the tail.
 	storeUnmountFailed bool
 	cleanupFailed      bool
@@ -299,11 +296,7 @@ func (m installModel) handleEvent(e progress.Event) (tea.Model, tea.Cmd) {
 		m.tail = pushTail(m.tail, tailLine{text: e.Message})
 
 	case progress.Warning:
-		line := tailLine{warning: true, code: e.Code, text: e.Message}
-		m.tail = pushTail(m.tail, line)
-		if e.Code == progress.CodeRecipeV1Deprecated {
-			m.deprecations = append(m.deprecations, line)
-		}
+		m.tail = pushTail(m.tail, tailLine{warning: true, code: e.Code, text: e.Message})
 		if e.Code == progress.CodeStoreUnmountFailed {
 			m.storeUnmountFailed = true
 		}
@@ -495,7 +488,7 @@ func (m installModel) finalView() string {
 		}
 		b.WriteString(ansi.Wrap(m.result.ErrorMessage, textWidth, "/:.-"))
 		b.WriteString("\n")
-		if warnings := m.finalWarnings(); len(warnings) > 0 {
+		if warnings := warningTail(m.tail); len(warnings) > 0 {
 			b.WriteString("\n")
 			b.WriteString(warnStyle.Render("recent warnings"))
 			b.WriteString("\n")
@@ -507,7 +500,7 @@ func (m installModel) finalView() string {
 	} else if m.result.Done {
 		b.WriteString(okStyle.Render("install complete"))
 		b.WriteString("\n")
-		for _, warning := range m.finalWarnings() {
+		for _, warning := range warningTail(m.tail) {
 			b.WriteString(warnStyle.Render(ansi.Wrap(formatWarning(warning.code, warning.text), textWidth, "/:.-")))
 			b.WriteString("\n")
 		}
@@ -575,19 +568,6 @@ func warningTail(tail []tailLine) []tailLine {
 		if line.warning {
 			warnings = append(warnings, line)
 		}
-	}
-	return warnings
-}
-
-// finalWarnings combines retained deprecations with recent warnings without
-// printing a deprecation twice when it is still in the rolling tail.
-func (m installModel) finalWarnings() []tailLine {
-	warnings := append([]tailLine(nil), m.deprecations...)
-	for _, line := range warningTail(m.tail) {
-		if line.code == progress.CodeRecipeV1Deprecated {
-			continue
-		}
-		warnings = append(warnings, line)
 	}
 	return warnings
 }

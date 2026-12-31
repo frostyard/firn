@@ -158,7 +158,6 @@ const (
 	CodeStoreUnmountFailed  = "store_umount_failed"
 	CodeStoreCleanupFailed  = "store_cleanup_failed"
 	CodeStreamTruncated     = "stream_truncated"
-	CodeRecipeV1Deprecated  = "recipe_v1_deprecated"
 
 	// CodeInstallInProgress is raised when another firn process holds the
 	// machine-wide install lock: no step ran and no disk was touched

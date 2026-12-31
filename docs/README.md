@@ -55,7 +55,7 @@ Docs are split by the question they answer:
 
 ### Specs
 
-- [Firn recipe schema (version 2; temporary bootc-v1 compatibility)](specs/recipe-schema.md)
+- [Firn recipe schema (version 2)](specs/recipe-schema.md)
 - [Firn progress protocol (version 1)](specs/progress-protocol.md)
 - [Core Flatpaks image label (version 1)](specs/core-flatpaks-label.md)
 

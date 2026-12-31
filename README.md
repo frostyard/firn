@@ -29,8 +29,7 @@ the code it draws from ([`NOTICE`](NOTICE),
   ([schema](docs/specs/recipe-schema.md),
   [ADR-0005](docs/adr/0005-toml-recipe-model.md)). Validation is fail-closed:
   unknown fields, unknown enum values and wrong-family fields are errors.
-  Version 2 is current; bootc version 1 is accepted with a deprecation warning
-  until 2026-12-30 and rejected from that date.
+  Firn accepts only version 2 recipes.
 - **Security options.** LUKS root with a passphrase or TPM2 auto-unlock, and
   UEFI Secure Boot with MOK enrollment via secure-install schema-1
   ([ADR-0014](docs/adr/0014-port-secure-install-schema-1-for-bootc.md)).

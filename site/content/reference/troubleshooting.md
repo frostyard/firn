@@ -46,7 +46,6 @@ If startup asks for the disk passphrase, keep using the [English (US) layout](..
 | `disk_choice_changed` | The wizard could not verify the chosen disk in preflight or before a partitioning or root partition type write. The attempt stopped; earlier writes remain. Choose the correct disk and confirm it again. |
 | `step_failed` at `retag-root` with a disk verification message | Firn could not verify that the target still matched the disk opened before unmounting. Headless only. Before retrying, check that the intended disk is present and that the running Linux kernel supports `BLKGETDISKSEQ`. The root partition type was not updated by this step; earlier writes remain. |
 | `install_in_progress` | Another real install holds the machine lock. No step ran in this attempt. Let the other install finish or cancel it through its own frontend. |
-| `recipe_v1_deprecated` | Migrate an accepted bootc-v1 recipe before the cutoff in the [recipe reference](recipe.md#bootc-v1-compatibility). |
 | `cleanup_failed` | Resource cleanup failed; the run is unsuccessful. Inspect the diagnostic before trying again. |
 | `store_cleanup_failed` | Firn could not remove the redirected container store's scratch directory after unmounting it. Inspect the diagnostic and remaining resources. |
 | `store_umount_failed` | Firn could not unmount the redirected container store and stops before finalization. Restart the live installer before retrying. See [Busy container store](#busy-container-store). |

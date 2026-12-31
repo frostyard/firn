@@ -22,27 +22,6 @@ import (
 // pipeline to exercise the real command and progress emission without disks.
 var assembleInstall = steps.Assemble
 
-// deprecationEmitter keeps Start first in the progress protocol and sends
-// each compatibility warning before the first step event.
-type deprecationEmitter struct {
-	progress.Emitter
-	issues []recipe.Issue
-}
-
-func (e deprecationEmitter) Emit(event progress.Event) error {
-	if err := e.Emitter.Emit(event); err != nil {
-		return err
-	}
-	if _, ok := event.(progress.Start); ok {
-		for _, issue := range e.issues {
-			if err := e.Emitter.Emit(progress.Warning{Code: progress.CodeRecipeV1Deprecated, Message: issue.Message}); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 func newInstallCmd() *cobra.Command {
 	var (
 		probes       probeFlags
@@ -72,7 +51,7 @@ func newInstallCmd() *cobra.Command {
 			}
 
 			env := &pipeline.Env{
-				Machine:       recipe.Env{ZoneinfoDir: "/usr/share/zoneinfo", Now: clock},
+				Machine:       recipe.Env{ZoneinfoDir: "/usr/share/zoneinfo"},
 				Runner:        runner.New(),
 				Version:       Version,
 				AllowRelease:  releaseDisk,
@@ -112,8 +91,6 @@ func newInstallCmd() *cobra.Command {
 					return nil
 				})
 			}
-			env.Emitter = deprecationEmitter{Emitter: env.Emitter, issues: recipe.Deprecations(l, env.Machine)}
-
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 

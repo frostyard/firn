@@ -33,8 +33,7 @@ authorization.
 ## Overview
 
 Firn is a single Go binary that installs bootc OCI images from a version-2
-TOML recipe (accepting bootc-v1 with a warning until 2026-12-30, then
-rejecting it), either headless (`firn install recipe.toml`) or through a
+TOML recipe, either headless (`firn install recipe.toml`) or through a
 built-in TUI wizard that generates the same recipe and runs the same
 pipeline in-process. A separate graphical installer, `firn-gui`, does the
 same for the installer ISO's graphical boot entry and live desktop sessions
@@ -221,7 +220,7 @@ the same checks before and during release. A dry run can preview the plan
 but never releases anything. Recipes do not carry this authorization.
 See [ADR-0024](../adr/0024-release-in-use-storage-after-typed-confirmation.md),
 [`disk_release_blocked`](../specs/progress-protocol.md#stable-codes) and
-[roadmap Phase 12](../plans/roadmap.md#phase-12-release-in-use-storage).
+[roadmap Phase 12](../plans/roadmap.md#phase-12--release-in-use-storage).
 
 ### The bootc path
 

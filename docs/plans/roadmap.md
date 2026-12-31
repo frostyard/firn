@@ -258,25 +258,21 @@ The implementation ports fisherman's `internal/secure` behavior into
 
 **Implementation in progress.** [ADR-0015 (Accepted)](../adr/0015-bootc-only-installer-scope.md)
 describes scope; [ADR-0016 (Accepted)](../adr/0016-bootc-only-recipe-contract.md)
-sets the implemented version-2 contract and bootc-v1 migration window. The
-[architecture](../design/architecture.md#current-bootc-only-recipe-boundary),
-[recipe schema v2](../specs/recipe-schema.md#bootc-version-1-compatibility) and
-[progress protocol](../specs/progress-protocol.md#stable-codes) reflect the
-bootc-only code. Release v0.6.0 shipped the v2 contract on 2026-10-01, and
-Brian set the bootc-v1 end date to 2026-12-30, 00:00 UTC (the release plus
-90 days) on 2026-10-23. Issue #116 (#118) compiles that expiry into the
-validator: on and after it, validation rejects bootc v1 with
-`expired-version` before assembly. The ADR stays as accepted; this roadmap
-and the [recipe schema](../specs/recipe-schema.md#bootc-version-1-compatibility)
-are the rollout record. The expiry takes
-effect only in a release that contains it, so a Firn release before
-2026-12-30 must ship the expiry. Older releases keep accepting bootc v1.
-Phase 7's
-published-ISO, real-hardware **both-family** Done-when remains incomplete;
+records the version-2 contract and the original bootc-v1 migration window.
+The [architecture](../design/architecture.md#current-bootc-only-recipe-boundary),
+[recipe schema v2](../specs/recipe-schema.md#version-1-rejection) and
+[progress protocol](../specs/progress-protocol.md#retired-codes) reflect the
+current code. Release v0.6.0 shipped the v2 contract on 2026-10-01. The
+bootc-v1 window ended on 2026-12-30 at 00:00 UTC (the release plus 90 days);
+[#118](https://github.com/frostyard/firn/pull/118) implemented the cutoff for
+[#116](https://github.com/frostyard/firn/issues/116). Firn now rejects bootc
+v1 before assembly with `expired-version`, regardless of the machine clock.
+Older releases retain their original behavior. The accepted ADR is unchanged.
+Phase 7's published-ISO, real-hardware **both-family** Done-when remains incomplete;
 this phase does not rewrite its historical A/B evidence or mark it done.
 
 1. **Firn implementation (in progress):** the recipe validator accepts v2
-   bootc, warns for v1 bootc, rejects A/B-v1 before assembly and fails closed
+   bootc, rejects both bootc-v1 and A/B-v1 before assembly, and fails closed
    on unknown versions. `steps.Assemble` has only the bootc backbone;
    A/B-only dependencies are removed while MOK/TPM helpers remain in
    `internal/enroll`. The wizard emits v2 and the bootc-only built-ins are
@@ -284,10 +280,10 @@ this phase does not rewrite its historical A/B evidence or mark it done.
    unsupported overrides wholesale and fall back to bootc-only built-ins.
    The 2026-10-23 inventory found no stored bootc-v1 recipes in snosi
    (catalog and ISO payload), lab or testsuite; the wizard emits v2, and
-   Firn's own fixtures and E2E harnesses now use v2. Remaining rollout work
-   includes shipping the compiled expiry in a release before 2026-12-30,
-   and coordination with snosi on its shipped catalog and ISO/tool payload.
-   Snowfield's scope needs confirmation. Sundog is offered on the ISO through snosi's shipped
+   Firn's own install fixtures and E2E harnesses use v2. Remaining rollout
+   work includes coordination with snosi on its shipped catalog and ISO/tool
+   payload. Snowfield's scope needs confirmation. Sundog is offered on the ISO
+   through snosi's shipped
    `/etc/firn/catalog.json`, which carries its ref and cosign key; it is not
    in `builtinCatalog()`, which applies only without that file. Keep Firn's media boundary from
    [ADR-0010](../adr/0010-single-installer-iso-in-snosi.md) and UEFI floor
@@ -302,7 +298,7 @@ this phase does not rewrite its historical A/B evidence or mark it done.
    | Snow | Secure Boot on + TPM present + `tpm2-luks-passphrase`; Secure Boot off + TPM absent + `none` | Published image ref and cosign key; published snosi ISO build; device identity; install-to-login and hostname/user/config checks. |
    | Floe | Secure Boot off + TPM absent + `luks-passphrase` | Same provenance, device, login and configuration checks; verify boot-time passphrase unlock. |
    | Sundog | Image, key and catalog entry ship in snosi's catalog; if secure-capable, Secure Boot on + TPM present + `tpm2-luks` | Same provenance, device, login and configuration checks; if not secure-capable, explicitly reallocate the Secure Boot cell to a supported image. |
-   | Snowfield | Decide whether in the post-cutoff catalog/support scope before qualification | If included, assign a supported distinct hardware cell and record the same provenance, ISO, login and configuration evidence; otherwise record exclusion and rationale. |
+   | Snowfield | Decide whether in the bootc-only catalog and support scope before qualification | If included, assign a supported distinct hardware cell and record the same provenance, ISO, login and configuration evidence; otherwise record exclusion and rationale. |
 
    For each qualified cell, capture the exact published image digest/ref,
    verified cosign trust key, published snosi ISO identity, machine/firmware

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Compatibility retirement documentation",
+  "correction": "When retiring temporary compatibility, search the full tracked tree for stale descriptions, including indirect references in the user site.",
+  "evidence": "Blocking review of 5da7eb2d found that site/content/concepts/how-it-works.md still pointed users to a compatibility window after the recipe reference had switched to unconditional rejection.",
+  "promoted_to": "AGENTS.md"
+}

@@ -136,7 +136,7 @@ func runTUIAttempt(parent context.Context, o tuiOptions, rt tuiRuntime, stops <-
 	}()
 
 	env := &pipeline.Env{
-		Machine:       recipe.Env{ZoneinfoDir: "/usr/share/zoneinfo", Now: clock},
+		Machine:       recipe.Env{ZoneinfoDir: "/usr/share/zoneinfo"},
 		Runner:        runner.New(),
 		Version:       Version,
 		RegistryProbe: bootcimg.HTTPRegistryProbe,
@@ -241,7 +241,7 @@ func runTUIAttempt(parent context.Context, o tuiOptions, rt tuiRuntime, stops <-
 // consumer.
 func runTUIInstall(ctx context.Context, env *pipeline.Env, l *recipe.Loaded, stops <-chan os.Signal) (tui.InstallResult, error) {
 	p := steps.Assemble(l)
-	return runTUIInstallWithView(ctx, env, l, p, installView(p, stops))
+	return runTUIInstallWithView(ctx, env, p, installView(p, stops))
 }
 
 func installView(p *pipeline.Pipeline, stops <-chan os.Signal) func(context.Context, <-chan progress.Event, context.CancelFunc, func()) (tui.InstallResult, error) {
@@ -258,7 +258,7 @@ func installView(p *pipeline.Pipeline, stops <-chan os.Signal) func(context.Cont
 }
 
 // runTUIInstallWithView lets tests exercise the bridge without a TTY or disks.
-func runTUIInstallWithView(ctx context.Context, env *pipeline.Env, l *recipe.Loaded, p *pipeline.Pipeline,
+func runTUIInstallWithView(ctx context.Context, env *pipeline.Env, p *pipeline.Pipeline,
 	runView func(context.Context, <-chan progress.Event, context.CancelFunc, func()) (tui.InstallResult, error),
 ) (tui.InstallResult, error) {
 	// The in-process channel is the interactive flow's only progress consumer
@@ -269,10 +269,7 @@ func runTUIInstallWithView(ctx context.Context, env *pipeline.Env, l *recipe.Loa
 	ictx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 	ack := make(chan struct{})
-	env.Emitter = deprecationEmitter{
-		Emitter: progress.WaitForKeyAcknowledgement(ictx, ch, ack),
-		issues:  recipe.Deprecations(l, env.Machine),
-	}
+	env.Emitter = progress.WaitForKeyAcknowledgement(ictx, ch, ack)
 
 	pipeDone := make(chan error, 1)
 	go func() {

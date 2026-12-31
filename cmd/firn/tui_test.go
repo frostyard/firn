@@ -48,38 +48,8 @@ hostname = "frost01"
 	return reviewed, l
 }
 
-func TestTUIDeprecationEventsFollowStartBeforeStep(t *testing.T) {
-	beforeV1End(t)
-	loaded, err := recipe.Parse([]byte(`version = 1
-[image]
-family = "bootc"
-ref = "ghcr.io/frostyard/floe:latest"
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var events []progress.Event
-	e := deprecationEmitter{Emitter: progress.EmitterFunc(func(event progress.Event) error {
-		events = append(events, event)
-		return nil
-	}), issues: recipe.Deprecations(loaded, recipe.Env{Now: clock})}
-	for _, event := range []progress.Event{progress.Start{}, progress.StepStart{}} {
-		if err := e.Emit(event); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if len(events) != 3 || events[0].Kind() != "start" || events[2].Kind() != "step_start" {
-		t.Fatalf("TUI event order: %+v", events)
-	}
-	w, ok := events[1].(progress.Warning)
-	if !ok || w.Code != progress.CodeRecipeV1Deprecated || w.Message != recipe.Deprecations(loaded, recipe.Env{Now: clock})[0].Message {
-		t.Fatalf("TUI deprecation event: %+v", events[1])
-	}
-}
-
 func TestRunTUIInstallWiresRecoveryKeyWait(t *testing.T) {
 	const key = "cbdefghijklnrtuvvutrnlkjihgfedbc"
-	_, loaded := commandTUIRecipe(t)
 	for _, action := range []string{"acknowledge", "cancel", "exit view"} {
 		t.Run(action, func(t *testing.T) {
 			lock := filepath.Join(t.TempDir(), "install.lock")
@@ -130,7 +100,7 @@ func TestRunTUIInstallWiresRecoveryKeyWait(t *testing.T) {
 					return tui.InstallResult{}, nil
 				}
 
-				res, err := runTUIInstallWithView(t.Context(), env, loaded, p, view)
+				res, err := runTUIInstallWithView(t.Context(), env, p, view)
 				if !sawKey || advanced != (action == "acknowledge") {
 					t.Fatalf("key shown = %t, pipeline advanced = %t after %s", sawKey, advanced, action)
 				}

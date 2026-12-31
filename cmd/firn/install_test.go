@@ -3,12 +3,11 @@ package firn
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/frostyard/clix"
 	"github.com/frostyard/firn/internal/pipeline"
@@ -16,10 +15,10 @@ import (
 	"github.com/frostyard/firn/internal/recipe"
 )
 
-func commandRecipeFile(t *testing.T, family string) string {
+func commandRecipeFile(t *testing.T, version int, family string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "recipe.toml")
-	data := "version = 1\n[image]\nfamily = \"" + family + "\"\n"
+	data := fmt.Sprintf("version = %d\n[image]\nfamily = %q\n", version, family)
 	if family == "bootc" {
 		data += "ref = \"ghcr.io/frostyard/floe:latest\"\n"
 	} else {
@@ -44,58 +43,7 @@ func runFirnTest(t *testing.T, args ...string) error {
 	return (&clix.App{Version: "test"}).Run(root)
 }
 
-// beforeV1End pins clock before the bootc-v1 end date so v1 tests never
-// depend on the real clock.
-func beforeV1End(t *testing.T) {
-	t.Helper()
-	old := clock
-	clock = func() time.Time { return time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC) }
-	t.Cleanup(func() { clock = old })
-}
-
-func TestInstallV1WarnsBeforeFirstStep(t *testing.T) {
-	beforeV1End(t)
-	old := assembleInstall
-	t.Cleanup(func() { assembleInstall = old })
-	assembleInstall = func(l *recipe.Loaded) *pipeline.Pipeline {
-		return &pipeline.Pipeline{Steps: []pipeline.Step{{Name: "fake", Preflight: true, Run: func(_ context.Context, _ *pipeline.Env) error { return nil }}}}
-	}
-	output := filepath.Join(t.TempDir(), "events.jsonl")
-	f, err := os.Create(output)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stdout := os.Stdout
-	os.Stdout = f
-	t.Cleanup(func() { os.Stdout = stdout })
-	if err := runFirnTest(t, "install", "--secure-boot=off", "--tpm=off", "--uefi=on", "--dry-run", "--json-progress", commandRecipeFile(t, "bootc")); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(output)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var events []map[string]any
-	for _, line := range bytes.Split(bytes.TrimSpace(data), []byte("\n")) {
-		var event map[string]any
-		if err := json.Unmarshal(line, &event); err != nil {
-			t.Fatal(err)
-		}
-		events = append(events, event)
-	}
-	if len(events) < 3 || events[1]["event"] != "warning" || events[1]["code"] != progress.CodeRecipeV1Deprecated || events[2]["event"] != "step_start" {
-		t.Fatalf("event order: %+v", events)
-	}
-	if events[1]["message"] != recipe.Deprecations(mustLoadRecipe(t, commandRecipeFile(t, "bootc")), recipe.Env{Now: clock})[0].Message {
-		t.Fatalf("wrong deprecation message: %+v", events[1])
-	}
-}
-
 func TestInstallWiresRegistryProbe(t *testing.T) {
-	beforeV1End(t) // commandRecipeFile writes a bootc-v1 recipe
 	old := assembleInstall
 	t.Cleanup(func() { assembleInstall = old })
 	var wired bool
@@ -105,7 +53,7 @@ func TestInstallWiresRegistryProbe(t *testing.T) {
 			return nil
 		}}}}
 	}
-	if err := runFirnTest(t, "install", "--secure-boot=off", "--tpm=off", "--uefi=on", "--dry-run", commandRecipeFile(t, "bootc")); err != nil {
+	if err := runFirnTest(t, "install", "--secure-boot=off", "--tpm=off", "--uefi=on", "--dry-run", commandRecipeFile(t, 2, "bootc")); err != nil {
 		t.Fatal(err)
 	}
 	if !wired {
@@ -114,8 +62,7 @@ func TestInstallWiresRegistryProbe(t *testing.T) {
 }
 
 func TestInstallTypedConfirmation(t *testing.T) {
-	beforeV1End(t)
-	path := commandRecipeFile(t, "bootc")
+	path := commandRecipeFile(t, 2, "bootc")
 	for _, tc := range []struct {
 		name       string
 		flags      []string
@@ -160,15 +107,6 @@ func TestInstallTypedConfirmation(t *testing.T) {
 	}
 }
 
-func mustLoadRecipe(t *testing.T, path string) *recipe.Loaded {
-	t.Helper()
-	l, err := recipe.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return l
-}
-
 func TestInstallABRejectsBeforeAssemble(t *testing.T) {
 	old := assembleInstall
 	t.Cleanup(func() { assembleInstall = old })
@@ -180,7 +118,7 @@ func TestInstallABRejectsBeforeAssemble(t *testing.T) {
 	stderr := os.Stderr
 	os.Stderr = f
 	t.Cleanup(func() { os.Stderr = stderr })
-	if err := runFirnTest(t, "install", "--secure-boot=off", "--tpm=off", "--uefi=on", "--dry-run", commandRecipeFile(t, "ab")); err == nil || !strings.Contains(err.Error(), "recipe is invalid") {
+	if err := runFirnTest(t, "install", "--secure-boot=off", "--tpm=off", "--uefi=on", "--dry-run", commandRecipeFile(t, 1, "ab")); err == nil || !strings.Contains(err.Error(), "recipe is invalid") {
 		t.Fatalf("A/B install error: %v", err)
 	}
 	if err := f.Close(); err != nil {
@@ -203,58 +141,57 @@ func TestInstallPubringUnknown(t *testing.T) {
 	}
 }
 
-func TestInstallRejectsExpiredV1BeforeAssemble(t *testing.T) {
-	oldClock := clock
-	clock = func() time.Time { return time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC) }
-	t.Cleanup(func() { clock = oldClock })
+func TestCommandsRejectBootcV1(t *testing.T) {
 	old := assembleInstall
 	t.Cleanup(func() { assembleInstall = old })
-	assembleInstall = func(*recipe.Loaded) *pipeline.Pipeline { t.Fatal("assembled an expired v1 recipe"); return nil }
-	f, err := os.CreateTemp(t.TempDir(), "stderr")
-	if err != nil {
-		t.Fatal(err)
+	assembleInstall = func(*recipe.Loaded) *pipeline.Pipeline {
+		t.Fatal("assembled a version-1 bootc recipe")
+		return nil
 	}
-	oldStderr := os.Stderr
-	os.Stderr = f
-	t.Cleanup(func() { os.Stderr = oldStderr })
-	if err := runFirnTest(t, "install", "--secure-boot=off", "--tpm=off", "--uefi=on", "--dry-run", commandRecipeFile(t, "bootc")); err == nil || !strings.Contains(err.Error(), "recipe is invalid") {
-		t.Fatalf("expired v1 install error: %v", err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(f.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), "expired-version") || !strings.Contains(string(data), "bootc recipe version 1 is no longer accepted on and after 2026-12-30") {
-		t.Fatalf("missing expired-version diagnostic: %s", data)
-	}
-}
+	path := commandRecipeFile(t, 1, "bootc")
+	for _, tc := range []struct {
+		name  string
+		flags []string
+	}{
+		{name: "validate"},
+		{name: "install", flags: []string{"--uefi=on", "--dry-run", "--json-progress"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := os.CreateTemp(t.TempDir(), "stdout")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer out.Close()
+			diagnostic, err := os.CreateTemp(t.TempDir(), "stderr")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer diagnostic.Close()
+			stdout, stderr := os.Stdout, os.Stderr
+			os.Stdout, os.Stderr = out, diagnostic
+			defer func() { os.Stdout, os.Stderr = stdout, stderr }()
 
-func TestValidateV1DeprecationExitsZero(t *testing.T) {
-	beforeV1End(t)
-	f, err := os.CreateTemp(t.TempDir(), "stderr")
-	if err != nil {
-		t.Fatal(err)
-	}
-	old := os.Stderr
-	os.Stderr = f
-	t.Cleanup(func() { os.Stderr = old })
-	cmd := newValidateCmd()
-	cmd.SetArgs([]string{"--secure-boot=off", "--tpm=off", commandRecipeFile(t, "bootc")})
-	if err := cmd.Execute(); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(f.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), "bootc recipe version 1 is deprecated") {
-		t.Fatalf("stderr: %s", data)
+			args := append([]string{tc.name, "--secure-boot=off", "--tpm=off"}, tc.flags...)
+			if err := runFirnTest(t, append(args, path)...); err == nil || err.Error() != "recipe is invalid (1 issue(s))" {
+				t.Fatalf("version-1 recipe error: %v", err)
+			}
+			data, err := os.ReadFile(diagnostic.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			const want = "version: Replace version = 1 with version = 2 after checking the recipe against the bootc schema. (expired-version)\n" +
+				"recipe is invalid (1 issue(s))\n"
+			if string(data) != want {
+				t.Fatalf("stderr = %q, want %q", data, want)
+			}
+			data, err = os.ReadFile(out.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(data) != 0 {
+				t.Fatalf("rejected recipe wrote to stdout: %q", data)
+			}
+		})
 	}
 }
 
@@ -372,8 +309,7 @@ func TestReleaseDiskFlagRequiresRecipeAndKeepsDefaultStrict(t *testing.T) {
 	if err := runFirnTest(t, "install", "--release-disk"); err == nil || !strings.Contains(err.Error(), "requires a recipe path") {
 		t.Fatalf("release disk without a recipe = %v", err)
 	}
-	beforeV1End(t)
-	path := commandRecipeFile(t, "bootc")
+	path := commandRecipeFile(t, 2, "bootc")
 	old := assembleInstall
 	t.Cleanup(func() { assembleInstall = old })
 	var observed []bool
