@@ -63,7 +63,7 @@ func (b *demoBackend) Disks(ctx context.Context) ([]diskInfo, error) {
 	}, nil
 }
 
-func (b *demoBackend) InspectCore(ctx context.Context, ref string) corePreview {
+func (b *demoBackend) InspectCore(ctx context.Context, ref, _ string) corePreview {
 	p := corePreview{ref: ref}
 	if err := b.sleep(ctx, 1200); err != nil {
 		p.detail = err.Error()

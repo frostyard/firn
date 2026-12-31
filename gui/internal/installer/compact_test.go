@@ -45,7 +45,7 @@ func TestSmallDisplayKeyboardScroll(t *testing.T) {
 		{"Welcome", pageWelcome, phaseIdle, "Confirm the disk by name; the installer does the rest.", "Get started"},
 		{"System", pageImage, phaseIdle, "systemd-boot (default)", "Continue"},
 		{"Storage", pageStorage, phaseIdle, "Everything on this disk will be erased", "Continue"},
-		{"Security", pageSecurity, phaseIdle, "One-time MOK password", "Continue"},
+		{"Security", pageSecurity, phaseIdle, "TPM with a passphrase fallback", "Continue"},
 		{"Region", pageRegion, phaseIdle, "Paste one or more OpenSSH public keys, one per line, to allow root to sign in over SSH.", "Continue"},
 		{"Account", pageAccount, phaseIdle, "Paste one or more OpenSSH public keys, one per line.", "Continue"},
 		{"Apps", pageApps, phaseIdle, "org.example.DemoApp29", "Continue"},

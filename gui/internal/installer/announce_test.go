@@ -33,12 +33,12 @@ func TestAnnouncePageChanges(t *testing.T) {
 		} else {
 			tt.Key(ui.Alt, ui.KeyRight)
 		}
-		wantAnnouncements(t, tt, fmt.Sprintf("Step %d of 7: %s", p, pageMeta[p].title))
+		wantAnnouncements(t, tt, fmt.Sprintf("Step %d of 8: %s", p, pageMeta[p].title))
 		a.changed() // same page, new revision
 		wantAnnouncements(t, tt)
 	}
 	tt.Key(ui.Alt, ui.Key4)
-	wantAnnouncements(t, tt, "Step 3 of 7: Name and region")
+	wantAnnouncements(t, tt, "Step 3 of 8: Name and region")
 	tt.Key(ui.Alt, ui.Key1)
 	wantAnnouncements(t, tt, "Welcome")
 }
@@ -52,7 +52,7 @@ func TestAnnounceKeyboardNotice(t *testing.T) {
 	wantAnnouncements(t, tt)
 	a.page, a.kb.notice = pageSecurity, keyboardMissingKeys+" "+keyboardCleared
 	a.changed()
-	wantAnnouncements(t, tt, "Step 4 of 7: Protect your data", a.kb.notice)
+	wantAnnouncements(t, tt, "Step 5 of 8: Protect your data", a.kb.notice)
 	a.changed() // redraw with the same message
 	wantAnnouncements(t, tt)
 }
@@ -165,7 +165,7 @@ func TestAnnounceFailedAndStoppedInstallOnRetry(t *testing.T) {
 		a.changed()
 		wantAnnouncements(t, tt)
 		a.act(a.retry)()
-		wantAnnouncements(t, tt, "Step 7 of 7: Ready to install")
+		wantAnnouncements(t, tt, "Step 8 of 8: Ready to install")
 		start()
 	}
 	a.cancelInstall = func() {}
@@ -245,14 +245,14 @@ func TestSpeechBootAnnouncesPasswordConfirmation(t *testing.T) {
 		label, match, mismatch string
 	}{
 		{pageSecurity, "Encryption passphrase", "Passphrases match.", "Passphrases do not match."},
-		{pageSecurity, "One-time MOK password", "Passwords match.", "Passwords do not match."},
+		{pageMOK, "One-time MOK password", "Passwords match.", "Passwords do not match."},
 		{pageAccount, "Password", "Passwords match.", "Passwords do not match."},
 	} {
 		t.Run(pair.label, func(t *testing.T) {
 			if a.page != pair.page {
 				a.goTo(pair.page)
 				a.changed()
-				wantAnnouncements(t, tt, "Step 5 of 7: Create your account")
+				wantAnnouncements(t, tt, fmt.Sprintf("Step %d of 8: %s", pair.page, pageMeta[pair.page].title))
 			}
 			confirmLabel := "Confirm " + strings.ToLower(pair.label)
 			for _, label := range []string{"Show passwords", "Hide passwords"} {

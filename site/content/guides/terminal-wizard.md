@@ -40,9 +40,9 @@ You can paste root SSH public keys. Each non-empty line must be an OpenSSH publi
 
 ## Set security
 
-Choose encryption explicitly. The initial selection is `none`. Passphrase modes ask for the passphrase twice. The startup prompt reads physical keys as English (US), even if you chose another sign-in layout. The local installer console uses English (US) for this field. On serial or SSH, activate English (US) yourself for the disk passphrase, or choose characters you know how to type on that layout at startup. TPM2 modes are unavailable when no TPM is detected.
+When Secure Boot is active, first choose MOK enrollment or skip. Enrollment starts selected and asks for a one-time MokManager password twice. MokManager always reads physical keys as English (US). Skip stages no shim chain and no enrollment request. It is for operators who manage the boot trust themselves, not a way to make an untrusted boot chain work. Read [Secure Boot](secure-boot.md) before choosing.
 
-When Secure Boot is active, choose MOK enrollment or skip. Enrollment starts selected and asks for a one-time MokManager password twice. MokManager also reads physical keys as English (US); use the same guidance as for the disk passphrase. Skip stages no shim chain and no enrollment request. It is for operators who manage the boot trust themselves, not a way to make an untrusted boot chain work. Read [Secure Boot](secure-boot.md) before choosing.
+Choose encryption explicitly. The initial selection is `none`. Passphrase modes ask for the passphrase twice. On a local VT, Firn can use a matching default US, German or French keyboard if the verified systemd-boot image supports it. Otherwise it uses English (US) for disk passphrase entry. Use the layout shown with the field. On serial or SSH, activate English (US) yourself for boot-time passwords, or choose characters you know how to type on that layout. TPM2 modes are unavailable when no TPM is detected. See [disks and encryption](disks-and-encryption.md#supply-a-passphrase) for older installs and rollback.
 
 ## Configure the account
 

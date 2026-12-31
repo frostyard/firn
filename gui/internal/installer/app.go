@@ -58,6 +58,7 @@ const (
 	pageImage
 	pageStorage
 	pageRegion
+	pageMOK
 	pageSecurity
 	pageAccount
 	pageApps
@@ -73,6 +74,7 @@ var pageMeta = [pageCount]struct {
 	pageWelcome:  {"Welcome", "Welcome", "", iconHome},
 	pageImage:    {"System", "Choose your system", "Pick the snosi image to install. Each is a signed bootc image that updates itself atomically.", iconMonitor},
 	pageStorage:  {"Storage", "Where should it go?", "Choose the disk to install to and how to format it.", iconDrive},
+	pageMOK:      {"Secure Boot", "Trust the boot key", "Choose how to trust the key that starts this system.", iconShield},
 	pageSecurity: {"Security", "Protect your data", "Encrypt the disk so its contents stay private if the computer is lost or stolen.", iconLock},
 	pageRegion:   {"Region", "Name and region", "Name this computer and set its language and time zone.", iconGlobe},
 	pageAccount:  {"Account", "Create your account", "This is the account you will sign in with.", iconUser},
@@ -609,13 +611,13 @@ func (a *app) refusedDisks() map[string]string {
 // refreshPreview inspects the chosen image's core Flatpak set when the
 // preview describes another image and no inspection of it is running.
 func (a *app) refreshPreview() {
-	ref := a.c.entry.Ref
+	ref, key := a.c.entry.Ref, a.c.entry.CosignPubKey
 	if a.preview.ref == ref || a.previewLoading == ref {
 		return
 	}
 	a.previewLoading = ref
 	go func() {
-		p := a.be.InspectCore(a.ctx, ref)
+		p := a.be.InspectCore(a.ctx, ref, key)
 		a.post(func() { a.setPreview(p) })
 	}()
 }
@@ -718,6 +720,9 @@ func (a *app) canReach(p page) bool {
 }
 
 func (a *app) goTo(p page) {
+	if p == pageSecurity && a.page != pageSecurity {
+		a.prepareUnlockKeyboard()
+	}
 	if a.switchKeyboard(p) {
 		return
 	}
@@ -1044,6 +1049,7 @@ func (a *app) changed() {
 		// firn's key enrollment stages a signed systemd-boot chain.
 		a.c.bootloader = "systemd"
 	}
+	a.c.checkUnlockKeyboard()
 	if a.c.disk != "" {
 		a.diskNotice = "" // the user chose again
 	}
@@ -1209,6 +1215,8 @@ func (a *app) pageBody(p page) {
 		a.imagePage()
 	case pageStorage:
 		a.storagePage()
+	case pageMOK:
+		a.mokPage()
 	case pageSecurity:
 		a.securityPage()
 	case pageRegion:
@@ -1434,7 +1442,7 @@ func (a *app) shortcuts() {
 	key(ui.Ctrl, ui.KeyEnter, onPages(a.next))
 	key(ui.Alt, ui.KeyLeft, onPages(a.back))
 	key(0, ui.KeyBack, onPages(a.back))
-	digits := []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8}
+	digits := []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8, ui.Key9}
 	for i, k := range digits {
 		key(ui.Alt, k, onPages(func() { a.jump(page(i)) }))
 	}
@@ -1494,7 +1502,7 @@ var shortcutList = []frostui.ShortcutEntry{
 	{Group: "Steps", Title: "Continue to the next step", Keys: []string{"Alt", "→"}},
 	{Group: "Steps", Title: "Continue, or install from the review", Keys: []string{"Ctrl", "Enter"}},
 	{Group: "Steps", Title: "Go back a step", Keys: []string{"Alt", "←"}},
-	{Group: "Steps", Title: "Jump to a step you have reached", Keys: []string{"Alt", "1…8"}},
+	{Group: "Steps", Title: "Jump to a step you have reached", Keys: []string{"Alt", fmt.Sprintf("1…%d", pageReview+1)}},
 	{Group: "On a page", Title: "Move to the next control (Shift+Tab: previous)", Keys: []string{"Tab"}},
 	{Group: "On a page", Title: "Choose among cards and options", Keys: []string{"↑", "↓"}},
 	{Group: "On a page", Title: "Select a card, toggle a switch or check box", Keys: []string{"Space"}},

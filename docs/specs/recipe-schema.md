@@ -62,8 +62,18 @@ frontends serialize an explicit mode; there is no recipe default.
 | --- | --- | --- | --- |
 | `encryption` | string | yes | `"none"`, `"luks-passphrase"`, `"tpm2-luks"`, `"tpm2-luks-passphrase"`. |
 | `passphrase` / `passphrase_file` | string / path | conditional | Exactly one MUST be set when `encryption` includes `passphrase`; MUST NOT be set otherwise. A file must contain a nonempty passphrase after removing trailing CR and LF characters (rule 2). |
+| `unlock_layout` | string | no | `us`, `de` or `fr`, exactly equal to `system.keyboard`. Requires a passphrase mode, systemd-boot, an immutable registry `image.ref`, and `image.cosign_pub_key`. Omit for US fallback. |
 | `mok` | string | yes when Secure Boot is active | `"enroll"` or `"skip"`. With `"enroll"`, `mok_password_file` MUST be set. Used for the secure-install schema-1 path ([ADR-0014](../adr/0014-port-secure-install-schema-1-for-bootc.md)). |
 | `mok_password_file` | string (path) | conditional | Existing regular file that is not world-readable (rule 2); content is the one-time MokManager password (at most 256 printable ASCII characters after removing trailing CR and LF characters, rule 2). |
+
+The local wizards write `unlock_layout` only after verifying the exact image's
+`io.snosi.bootc.unlock-layout=1` OCI config label and applying the matching
+keyboard. Preflight fails before any disk write if it cannot verify the
+image and label again. The layout and pinned source stay in the recipe so a
+headless retry cannot change the layout or pick up a moving tag. Keep the
+original tag in `image.target_ref` for updates. See
+[ADR-0029](../adr/0029-save-the-supported-startup-keyboard-hint.md) and
+[startup keyboard](../design/architecture.md#startup-keyboard).
 
 ### `[system]`
 
@@ -116,15 +126,16 @@ uses the selected layout for account input, or falls back to `us` for both
 account input and sign-in if it cannot apply the selection. On serial, SSH,
 or a separate live desktop, the wizard writes the chosen layout without
 changing the client keyboard; the user activates it before typing the account
-password. Disk unlock and MokManager at startup read physical keys as English
-(US) independently of this field.
+password. MokManager still uses English (US), and so does disk unlock unless
+a supported startup layout was saved at installation.
 An omitted `keyboard` in a headless recipe still leaves the image default.
 
 The wizard exposes the common schema plus an opt-in **Advanced image options**
 page for `target_ref` and `bootloader`. The wizard offers GRUB 2 only when Secure Boot is
 inactive because Firn's MOK enrollment path stages a signed systemd-boot
 chain. Image identity (`ref`) and
-`cosign_pub_key` come from the selected catalog entry; operators customize
+`cosign_pub_key` come from the selected catalog entry. For a startup keyboard
+promise the wizard records the verified digest instead of the tag. Operators customize
 that tuple together through `/etc/firn/catalog.json` rather than entering an
 untrusted reference independently of its trust policy.
 

@@ -10,6 +10,8 @@ import (
 	"regexp"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/frostyard/firn/internal/bootcimg"
 )
 
 // SchemaVersion is the recipe schema version this package implements.
@@ -58,9 +60,23 @@ type Security struct {
 	Encryption     string `toml:"encryption,omitempty"`
 	Passphrase     string `toml:"passphrase,omitempty"`
 	PassphraseFile string `toml:"passphrase_file,omitempty"`
+	UnlockLayout   string `toml:"unlock_layout,omitempty"`
 
 	Mok             string `toml:"mok,omitempty"`
 	MokPasswordFile string `toml:"mok_password_file,omitempty"`
+}
+
+// SetUnlockKeyboard preserves the promise made at passphrase entry, even on
+// a retry from the saved recipe. Updates keep tracking the original ref unless
+// the operator explicitly chose another one.
+func (r *Recipe) SetUnlockKeyboard(k bootcimg.UnlockKeyboard) {
+	if k.Layout == "" {
+		return
+	}
+	if r.Image.TargetRef == "" {
+		r.Image.TargetRef = r.Image.Ref
+	}
+	r.Image.Ref, r.Security.UnlockLayout = k.Ref, k.Layout
 }
 
 // System is the post-install configuration surface (ADR-0004).

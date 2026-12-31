@@ -344,6 +344,26 @@ proves what was deployed, never who built it
 A source that reports no valid digest keeps the tag, and that residual
 tag-movement race stays.
 
+### Startup keyboard
+
+[ADR-0029](../adr/0029-save-the-supported-startup-keyboard-hint.md) extends
+[the original US guidance](../adr/0028-explain-startup-keyboard-layout-at-passphrase-entry.md).
+A local wizard can replace the US warning only after verifying an immutable
+source whose config advertises `io.snosi.bootc.unlock-layout=1` and applying
+its matching default `us`, `de` or `fr` map for disk passphrase entry. MOK
+entry remains US and is separate; the local TUI restores the full US map
+when leaving localized passphrase entry. Client-controlled sessions, other
+layouts (including variants), GRUB, and unsupported images keep US guidance.
+
+The [recipe](../specs/recipe-schema.md#security) records the matching layout
+and image digest, with the original update reference preserved. Preflight
+rechecks both the signature and the config label before any disk writes.
+After deployment Firn verifies the target ESP is mounted and writes only
+`EFI/frostyard/unlock-layout` with the layout ID and one LF. Without an
+explicit promise Firn writes nothing, even if the selected image supports
+this feature. The UKI implements hint reading and fallback; Firn neither
+edits it nor changes enrollment or updating.
+
 <a id="graphical-installer-gui"></a>
 ### Graphical installer (gui/)
 
@@ -427,8 +447,8 @@ pipeline in-process.
   offered only with Secure Boot inactive) → Storage (disk cards with
   availability and refusal reasons from `disk.PlanRelease`, filesystem, btrfs
   subvolumes) → Region (hostname, locale, timezone searchable by city name,
-  root SSH keys) → Security (encryption modes, TPM modes disabled
-  without a TPM; MOK enroll/skip only under Secure Boot) → Account (user, groups from
+  root SSH keys) → Secure Boot (MOK enroll/skip when active) → Security
+  (encryption modes, TPM modes disabled without a TPM) → Account (user, groups from
   `catalog.Groups` preselected by the entry's `default_groups`, user SSH
   keys) → Apps (core Flatpaks preview, extra Flatpak IDs) → Review (including
   an edit link from Keyboard layout back to Welcome) → Install. Initial selections match the TUI except for encryption: the GUI
@@ -437,9 +457,8 @@ pipeline in-process.
   shows the default and keeps **No encryption** visible; navigating the
   wizard does not reset the choice. The recipe still records an explicit
   mode ([ADR-0025](../adr/0025-default-graphical-encryption-to-tpm2.md)).
-  Both wizards describe the US startup layout at the disk passphrase field,
-  without consulting the passphrase or the installed layout
-  ([ADR-0028](../adr/0028-explain-startup-keyboard-layout-at-passphrase-entry.md)).
+  [Startup keyboard guidance](#startup-keyboard) describes the layout at
+  the disk passphrase field without consulting the passphrase itself.
   The GUI prefills locale and time zone from the session (`$LC_ALL`/`$LANG`,
   `/etc/localtime`) and hostname from the image name. The live kiosk starts on
   English (US). It checks that the XKB map compiles and can type the characters
@@ -449,8 +468,9 @@ pipeline in-process.
   Serial, SSH and separate live desktops keep control of their own keyboard;
   the wizard records the chosen sign-in layout and explains that the user must
   activate it on the client for account entry.
-  Going back to Security uses US without clearing passwords; committing a
-  different layout clears them and explains why.
+  MOK entry always uses US. Committing a different keyboard clears passwords
+  and explains why. A kiosk switch preserves the startup promise with the
+  other answers in the in-memory handoff.
 - **Network on Welcome.** In kiosk mode, if every catalog entry is under
   `ghcr.io/frostyard/` and uses the built-in signing-key path, the GUI probes
   the shared registry before scanning disks. A failed transport
@@ -555,7 +575,7 @@ pipeline in-process.
   real step assembly) and runs unprivileged without touching a disk.
 - **Keyboard.** Every action has a shortcut, bound in `app.shortcuts`:
   Alt+←/→ (and mouse back/forward) move between steps, Ctrl+Enter
-  continues or opens the install confirmation, Alt+1…8 jumps to a reached
+  continues or opens the install confirmation, Alt+1…9 jumps to a reached
   step whose predecessors are complete, Ctrl+R/F5 rescans disks, F1 or
   Ctrl+/ lists the shortcuts, Ctrl+Shift+L switches appearance, Ctrl+Q
   quits (asking first mid-wizard, refused mid-install). In kiosk mode

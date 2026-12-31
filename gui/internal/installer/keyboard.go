@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/frostyard/firn/internal/bootcimg"
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/recipe"
 )
@@ -123,7 +124,12 @@ func (a *app) startKeyboard(o Options) error {
 			}
 			a.c.keyboard, a.kb.chosen = keyboardUS, keyboardUS
 			// Collect cleared disk/MOK passwords again before Account.
-			a.page, a.focusWanted = pageSecurity, "security.encryption"
+			a.page = a.firstBootPasswordPage()
+			if a.page == pageMOK {
+				a.focusWanted = "security.mok"
+			} else {
+				a.focusWanted = "security.encryption"
+			}
 		}
 		return nil
 	}
@@ -147,6 +153,7 @@ func (a *app) clearPasswords() bool {
 	hadSecrets := c.passphrase != "" || c.passphraseConfirm != "" || c.mokPassword != "" ||
 		c.mokConfirm != "" || c.password != "" || c.passwordConfirm != ""
 	c.passphrase, c.passphraseConfirm = "", ""
+	c.unlockKeyboard = bootcimg.UnlockKeyboard{}
 	c.mokPassword, c.mokConfirm = "", ""
 	c.password, c.passwordConfirm = "", ""
 	a.hideSecrets()
@@ -212,9 +219,50 @@ func (a *app) accountKeyboardHelp() string {
 	return "Use the same keys here and at sign-in. Keyboard: " + name + "."
 }
 
-// Disk and MOK entry remain US at both ends. Account, Apps and Review
-// share the installed layout until returning to an earlier page.
+func (c *choices) startupLayout() string {
+	bootloader := ""
+	if c.advanced {
+		bootloader = c.bootloader
+	}
+	return bootcimg.StartupLayout(bootloader, c.keyboard)
+}
+
+func (c *choices) setUnlockKeyboard(k bootcimg.UnlockKeyboard) {
+	if k != c.unlockKeyboard {
+		c.passphrase, c.passphraseConfirm = "", ""
+		c.unlockKeyboard = k
+	}
+}
+
+func (c *choices) checkUnlockKeyboard() {
+	if c.unlockKeyboard.Layout != "" && c.unlockKeyboard.Layout != c.startupLayout() {
+		c.setUnlockKeyboard(bootcimg.UnlockKeyboard{})
+	}
+}
+
+func (a *app) prepareUnlockKeyboard() {
+	// Freeze the promise before asking Cage to switch, not when an async
+	// preview arrives. An existing promise (also across a Cage restart)
+	// is bound to its digest, not the current registry tag.
+	a.c.checkUnlockKeyboard()
+	if a.c.unlockKeyboard.Ref != "" || !a.kb.managed() || a.c.keyboard != a.kb.chosen ||
+		a.c.entry.CosignPubKey == "" || a.preview.ref != a.c.entry.Ref || a.preview.unlockKey != a.c.entry.CosignPubKey || a.preview.unlockRef == "" {
+		return
+	}
+	if layout := a.c.startupLayout(); layout != "" {
+		if a.c.passphrase != "" || a.c.passphraseConfirm != "" {
+			a.kb.notice = strings.TrimSpace(a.kb.notice + " " + keyboardCleared)
+		}
+		a.c.setUnlockKeyboard(bootcimg.UnlockKeyboard{Ref: a.preview.unlockRef, Layout: layout})
+	}
+}
+
+// MokManager stays US. Disk passphrase entry can use a verified startup
+// layout; Account, Apps and Review use the selected sign-in layout.
 func (a *app) layoutFor(p page) string {
+	if p == pageSecurity && a.c.unlockKeyboard.Layout != "" {
+		return a.c.unlockKeyboard.Layout
+	}
 	if p >= pageAccount {
 		return a.kb.chosen
 	}
@@ -242,8 +290,8 @@ func (a *app) switchKeyboard(p page) bool {
 		return true
 	}
 	if a.kb.active != keyboardUS {
-		// Never enter the disk/MOK step with a non-US map.
-		a.kb.notice = "Could not switch to English (US). The layout has not changed. Restart the installer if this continues."
+		// Do not show password fields if the active map could not be switched.
+		a.kb.notice = "Could not switch the keyboard layout. The layout has not changed. Restart the installer if this continues."
 		return true
 	}
 	a.kb.notice = keyboardFallback
@@ -252,8 +300,15 @@ func (a *app) switchKeyboard(p page) bool {
 	}
 	a.c.keyboard, a.kb.chosen = keyboardUS, keyboardUS
 	// Now safe to advance with US, after returning to any cleared fields.
-	a.goTo(pageSecurity)
+	a.goTo(a.firstBootPasswordPage())
 	return true
+}
+
+func (a *app) firstBootPasswordPage() page {
+	if a.machine.env.SecureBoot && a.c.mok == "enroll" {
+		return pageMOK
+	}
+	return pageSecurity
 }
 
 // Keep the list in one place so encode/decode have the same shape. Notably
@@ -264,7 +319,7 @@ func (a *app) keyboardFields(destination *page) []any {
 	return []any{destination, &a.furthest, &a.diskChoice, &a.disksScanned,
 		&a.diskTouched, &a.themeMode, &a.advancedSSH, &a.userSSH, &a.kb.chosen, &a.kb.notice,
 		&c.entry, &c.advanced, &c.targetRef, &c.bootloader, &c.disk, &c.filesystem, &c.btrfsSubvolumes,
-		&c.encryption, &c.passphrase, &c.passphraseConfirm, &c.mok, &c.mokPassword, &c.mokConfirm,
+		&c.encryption, &c.unlockKeyboard, &c.passphrase, &c.passphraseConfirm, &c.mok, &c.mokPassword, &c.mokConfirm,
 		&c.hostname, &c.hostnameAuto, &c.locale, &c.timezone, &c.keyboard, &c.rootSSHKey,
 		&c.createUser, &c.fullname, &c.username, &c.usernameEdited, &c.password, &c.passwordConfirm,
 		&c.groups, &c.extraGroups, &c.userSSHKey, &c.coreFlatpaks, &c.coreRef, &c.flatpaksRaw}
@@ -284,6 +339,8 @@ func (a *app) decodeKeyboardState(state []byte) bool {
 	a.furthest = max(a.page, a.furthest)
 	a.rescanned = a.disksScanned
 	switch a.page {
+	case pageMOK:
+		a.focusWanted = "security.mok"
 	case pageSecurity:
 		a.focusWanted = "security.encryption"
 	case pageWelcome:

@@ -12,6 +12,7 @@ import (
 
 	"github.com/charmbracelet/huh"
 
+	"github.com/frostyard/firn/internal/bootcimg"
 	"github.com/frostyard/firn/internal/catalog"
 	"github.com/frostyard/firn/internal/disk"
 	"github.com/frostyard/firn/internal/recipe"
@@ -91,6 +92,9 @@ func (w *wizard) setEntry(entry CatalogEntry) {
 	// The core preview is keyed on the ref, so its toggle default is too.
 	if entry.Ref != w.c.entry.Ref {
 		w.c.coreFlatpaksInitialized = false
+	}
+	if entry.CosignPubKey != w.c.entry.CosignPubKey {
+		w.preview = corePreview{}
 	}
 	w.c.entry = entry
 }
@@ -242,8 +246,7 @@ func (w *wizard) filesystemForm() *huh.Form {
 	)
 }
 
-// securityForm covers encryption (always explicit, ADR-0004) and, for
-// under Secure Boot, the MOK enrollment choice (ADR-0014).
+// securityForm covers encryption (always explicit, ADR-0004).
 func (w *wizard) securityForm() *huh.Form {
 	tpm := w.opts.Machine.TPM
 	noTPMNote := ""
@@ -266,6 +269,10 @@ func (w *wizard) securityForm() *huh.Form {
 	if w.c.encryption == "" {
 		w.c.encryption = "none"
 	}
+	passphraseHelp := w.startupKeyboardHelp("Type it as English (US) here and at startup, even if you chose another layout for sign-in.")
+	if w.c.unlockKeyboard.Layout != "" {
+		passphraseHelp = bootcimg.UnlockKeyboardHelp(w.c.unlockKeyboard.Layout)
+	}
 	var passConfirm string
 	groups = append(groups,
 		huh.NewGroup(
@@ -278,7 +285,7 @@ func (w *wizard) securityForm() *huh.Form {
 		huh.NewGroup(
 			huh.NewInput().
 				Title("Encryption passphrase").
-				Description(w.startupKeyboardHelp("Type it as English (US) here and at startup, even if you chose another layout for sign-in.")).
+				Description(passphraseHelp).
 				EchoMode(huh.EchoModePassword).
 				Value(&w.c.passphrase).
 				Validate(w.skipWhenBacking(requireNonEmpty("a passphrase"))),
@@ -295,15 +302,11 @@ func (w *wizard) securityForm() *huh.Form {
 				})),
 		).WithHideFunc(func() bool { return !needsPassphrase(w.c.encryption) }),
 	)
-	groups = w.appendMOKGroups(groups)
 	return huh.NewForm(groups...)
 }
 
-// appendMOKGroups adds the Secure Boot choice (ADR-0014).
-func (w *wizard) appendMOKGroups(groups []*huh.Group) []*huh.Group {
-	if !w.opts.Machine.SecureBoot {
-		return groups
-	}
+// mokForm is only shown with Secure Boot active and the US map (ADR-0014).
+func (w *wizard) mokForm() *huh.Form {
 	// huh visually focuses the first option when the bound value is empty,
 	// but does not write it unless the cursor moves. Initialize the visible
 	// choice explicitly so accepting it cannot leave security.mok empty.
@@ -311,7 +314,7 @@ func (w *wizard) appendMOKGroups(groups []*huh.Group) []*huh.Group {
 		w.c.mok = "enroll"
 	}
 	var mokConfirm string
-	return append(groups,
+	return huh.NewForm(
 		huh.NewGroup(
 			huh.NewSelect[string]().
 				Title("Secure Boot key (MOK) enrollment").

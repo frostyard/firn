@@ -40,8 +40,11 @@ ZFS is unsupported. See [disk layouts](../guides/disks-and-encryption.md).
 | --- | --- |
 | `encryption` | Required: `"none"`, `"luks-passphrase"`, `"tpm2-luks"` or `"tpm2-luks-passphrase"`. |
 | `passphrase` / `passphrase_file` | Exactly 1 when the mode includes `passphrase`; neither for other modes. Prefer a private file. |
+| `unlock_layout` | Optional: `"us"`, `"de"` or `"fr"`, exactly matching `system.keyboard`. Requires passphrase encryption, systemd-boot, an immutable registry digest in `image.ref`, and `image.cosign_pub_key`. Omit for US fallback. |
 | `mok` | Required when Secure Boot is active: `"enroll"` or `"skip"`. Must not be set when Secure Boot is inactive. |
 | `mok_password_file` | Required for `mok = "enroll"`; contains the one-time MokManager password (printable ASCII only, at most 256 characters). Must not be set with `mok = "skip"` or when Secure Boot is inactive. |
+
+The wizard sets `unlock_layout` only when it applies the matching default keyboard locally and verifies the pinned image's startup keyboard support. It keeps the update reference in `image.target_ref`. When this field is set, preflight must verify the digest and its `io.snosi.bootc.unlock-layout=1` label before any disk writes.
 
 TPM modes require a detected TPM. Enrollment needs a person to complete MokManager at first boot. See [encryption](../guides/disks-and-encryption.md) and [Secure Boot](../guides/secure-boot.md).
 

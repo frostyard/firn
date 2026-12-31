@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/frostyard/firn/internal/bootcimg"
 	"github.com/frostyard/firn/internal/catalog"
 	"github.com/frostyard/firn/internal/recipe"
 )
@@ -22,7 +23,8 @@ import (
 // assembly (choices -> recipe + secret files) is a pure function tests drive
 // directly.
 type choices struct {
-	entry catalog.Entry
+	entry          catalog.Entry
+	unlockKeyboard bootcimg.UnlockKeyboard
 
 	// Advanced image options. When advanced is false these are ignored, so
 	// closing the section restores catalog/default behavior without losing
@@ -109,6 +111,9 @@ func defaultChoices(entry catalog.Entry, s sessionDefaults, tpm2 bool) choices {
 // initial selection (applied when its preview arrives).
 func (c *choices) setEntry(entry catalog.Entry) {
 	changed := entry.Name != c.entry.Name || entry.Ref != c.entry.Ref
+	if c.entry.Ref != entry.Ref || c.entry.CosignPubKey != entry.CosignPubKey {
+		c.setUnlockKeyboard(bootcimg.UnlockKeyboard{})
+	}
 	c.entry = entry
 	if !changed {
 		return
@@ -189,6 +194,7 @@ func assemble(c choices, secureBoot bool, write secretWriter) (*recipe.Recipe, e
 			return nil, err
 		}
 		r.Security.PassphraseFile = p
+		r.SetUnlockKeyboard(c.unlockKeyboard)
 	}
 	// MOK enrollment uses the one-time MokManager password (ADR-0014); the
 	// fields exist only while Secure Boot is active.

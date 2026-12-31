@@ -13,6 +13,7 @@ import (
 
 	"github.com/charmbracelet/huh"
 
+	"github.com/frostyard/firn/internal/bootcimg"
 	"github.com/frostyard/firn/internal/consolewifi"
 	"github.com/frostyard/firn/internal/recipe"
 )
@@ -105,6 +106,7 @@ func (w *wizard) setKeyboard(spec string) {
 	}
 	w.c.keyboard = spec
 	w.c.passphrase, w.c.mokPassword, w.c.password = "", "", ""
+	w.c.unlockKeyboard = bootcimg.UnlockKeyboard{}
 }
 
 func (w *wizard) enableConsoleWiFi(available func() bool) {
@@ -139,7 +141,58 @@ func busyKeyboardForm() *huh.Form {
 		Next(true).NextLabel("Retry")))
 }
 
-func (w *wizard) securityPage(ctx context.Context) (bool, error) {
+func (w *wizard) setUnlockKeyboard(k bootcimg.UnlockKeyboard) {
+	if k != w.c.unlockKeyboard && w.c.passphrase != "" {
+		w.c.passphrase = ""
+		w.keyboardNotice = strings.TrimSpace(w.keyboardNotice + " " + consoleCleared)
+	}
+	w.c.unlockKeyboard = k
+}
+
+func (w *wizard) securityPage(ctx context.Context) (quit bool, err error) {
+	var keyboard bootcimg.UnlockKeyboard
+	bootloader := ""
+	if w.c.advancedImage {
+		bootloader = w.c.bootloader
+	}
+	if layout := bootcimg.StartupLayout(bootloader, w.c.keyboard); layout != "" &&
+		w.keyboard.apply != nil && w.c.entry.CosignPubKey != "" {
+		if quit, err := w.refreshCorePreview(ctx); quit || err != nil {
+			return quit, err
+		}
+		if w.preview.ref == w.c.entry.Ref && w.preview.unlockRef != "" {
+			keyboard = bootcimg.UnlockKeyboard{Ref: w.preview.unlockRef, Layout: layout}
+		}
+	}
+	unlock, quit, err := w.lockPasswordKeyboard(ctx)
+	if quit || err != nil {
+		return quit, err
+	}
+	defer unlock()
+	if w.keyboard.apply != nil {
+		if keyboard.Layout != "" && keyboard.Layout != "us" {
+			if err := w.keyboard.apply(ctx, keyboard.Layout); err != nil {
+				keyboard = bootcimg.UnlockKeyboard{}
+				w.keyboardNotice = "Could not switch the console for the disk passphrase. Use English (US)."
+			} else {
+				defer func() {
+					if restoreErr := w.keyboard.apply(context.WithoutCancel(ctx), "us"); restoreErr != nil {
+						quit, err = false, errors.New("could not restore the console to English (US); restart the installer")
+					}
+				}()
+			}
+		}
+		if keyboard.Layout == "" || keyboard.Layout == "us" {
+			if err := w.keyboard.apply(context.WithoutCancel(ctx), "us"); err != nil {
+				return false, errors.New("could not switch this console to English (US); no disk passphrase was requested")
+			}
+		}
+	}
+	w.setUnlockKeyboard(keyboard)
+	return w.page(ctx, w.securityForm())
+}
+
+func (w *wizard) mokPage(ctx context.Context) (bool, error) {
 	unlock, quit, err := w.lockPasswordKeyboard(ctx)
 	if quit || err != nil {
 		return quit, err
@@ -147,10 +200,10 @@ func (w *wizard) securityPage(ctx context.Context) (bool, error) {
 	defer unlock()
 	if w.keyboard.apply != nil {
 		if err := w.keyboard.apply(ctx, "us"); err != nil {
-			return false, errors.New("could not switch this console to English (US); no disk or MOK password was requested")
+			return false, errors.New("could not switch this console to English (US); no MOK password was requested")
 		}
 	}
-	return w.page(ctx, w.securityForm())
+	return w.page(ctx, w.mokForm())
 }
 
 func (w *wizard) userPage(ctx context.Context) (quit bool, err error) {
@@ -174,8 +227,10 @@ func (w *wizard) userPage(ctx context.Context) (quit bool, err error) {
 			}
 			w.keyboardNotice = consoleFallback
 			w.setKeyboard("us")
-			// Revisit Security before Account so the cleared passwords are
-			// collected again, even if going forward was the original intent.
+			// Collect any cleared MOK and disk passwords before Account.
+			if w.opts.Machine.SecureBoot {
+				return false, errRetryMOK
+			}
 			return false, errPageBack
 		}
 		defer func() {
@@ -205,7 +260,7 @@ func (w *wizard) keyboardField() huh.Field {
 		options = append(options, huh.NewOption(layout.Name, layout.Spec))
 	}
 	return huh.NewSelect[string]().Title("Keyboard layout").
-		Description("Used for your account password and sign-in. Disk unlock and MokManager use English (US). " + w.keyboardNotice).
+		Description("Used for your account password and sign-in. The disk passphrase field names its own layout. MokManager uses English (US). " + w.keyboardNotice).
 		Options(options...).Value(&w.keyboardChoice)
 }
 

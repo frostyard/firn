@@ -361,7 +361,8 @@ func TestConsoleCannotReachPasswordsWithoutWorkingMap(t *testing.T) {
 		maps []string
 		want string
 	}{
-		{"Security", (*wizard).securityPage, []string{"us"}, "no disk or MOK password was requested"},
+		{"Security", (*wizard).securityPage, []string{"us"}, "no disk passphrase was requested"},
+		{"MOK", (*wizard).mokPage, []string{"us"}, "no MOK password was requested"},
 		{"Account", (*wizard).userPage, []string{"de", "us"}, "no account password was requested"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -32,6 +32,8 @@ firn-gui --demo --appearance dark
 
 ## Walk through the pages
 
+The separate **Secure Boot** page and **Alt+9** shortcut for **Review** come after Firn v0.15.2. In v0.15.2, MOK enrollment is on **Security**, and **Alt+8** jumps to **Review**.
+
 On a small screen, scroll the page to see more. The navigation buttons stay visible at the bottom, and the keyboard button in the sidebar opens a scrollable list of shortcuts.
 
 | Page | What to check |
@@ -40,7 +42,8 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 | System | The image; optional advanced update reference and bootloader. GRUB 2 is offered only with Secure Boot inactive. |
 | Storage | The disk's path, size, transport, labels, serial and WWN; refusal reasons; filesystem and optional btrfs subvolumes. |
 | Region | Hostname, locale, timezone and optional root SSH public keys. |
-| Security | Encryption is on by default if a TPM 2.0 is detected. Select **No encryption** to turn it off. Type the disk passphrase and MOK password using English (US). |
+| Secure Boot | When Secure Boot is on, choose whether to enroll the boot key. If enrolling, type the one-time MokManager password using English (US). |
+| Security | Encryption is on by default if a TPM 2.0 is detected. Select **No encryption** to turn it off. For a disk passphrase, use the layout shown at the passphrase field. |
 | Account | User, password, groups and optional user SSH public keys. |
 | Apps | The image's core Flatpaks preview and extra app IDs. |
 | Review | The exact TOML recipe, disk identity and validation issues. |
@@ -70,7 +73,7 @@ On **Welcome**, choose the **Keyboard layout** for the **Account** step and sign
 
 Automatic switching needs installer media that support it. On a separate live desktop, you can still choose the sign-in layout. Firn cannot switch the desktop for you: activate that layout on your computer before typing your account password, and use characters you can also enter at sign-in.
 
-On the Frostyard ISO, **Security** uses English (US) even if you go back from **Account**. The disk unlock prompt and MokManager at startup read physical keys as English (US). If you type these passwords on a separate desktop, switch the desktop to English (US) for those fields or use characters you know how to type on that layout.
+**Secure Boot** asks for the one-time MokManager password in English (US). On **Security**, follow the layout shown at the disk passphrase field. On supported systemd-boot images the managed live installer can use your default US, German or French layout there and at startup. Otherwise, including on older images or when you run the installer on a separate desktop, the field keeps its English (US) startup instructions. Switch a separate desktop to English (US) for those passwords or use characters you can type on that layout.
 
 On **Account**, Firn suggests a lowercase username from the first part of your full name that contains Latin letters, dropping accents where possible. If it cannot make a suggestion, the field stays empty. Edit or clear the suggestion to take over; later changes to your full name will not change your username.
 
@@ -119,7 +122,7 @@ With `FIRN_SCREEN_READER` set, **Use the console installer** always asks first a
 | --- | --- |
 | Alt+Right / Alt+Left | Continue / go back; mouse forward/back also work. |
 | Ctrl+Enter | Continue, or open installation confirmation from Review. |
-| Alt+1 through Alt+8 | Jump to a reached step whose predecessors are complete. |
+| Alt+1 through Alt+9 | Jump to a reached step whose predecessors are complete. |
 | Tab / Shift+Tab | Next / previous control. |
 | Arrow keys | Choose between cards and options. |
 | Space | Select a card or toggle a switch or check box. |
