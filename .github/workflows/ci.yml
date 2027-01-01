@@ -43,7 +43,7 @@ jobs:
       # go line); Node runs the template gate, which needs Node 22 or
       # later.
       - name: Install pinned tools
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           install: true
           install_args: golangci-lint node
@@ -97,7 +97,7 @@ jobs:
       # runs, from mise.toml and mise.lock (core ADR-0043). Node runs the
       # third-party notices check of gui/THIRD_PARTY_NOTICES (ADR-0023).
       - name: Install pinned tools
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           install: true
           install_args: golangci-lint node
@@ -142,7 +142,7 @@ jobs:
       # go backend builds it with mise's own Go (go.mod's version, from
       # mise.lock), so `go` is installed with it.
       - name: Install pinned govulncheck
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           install: true
           install_args: go go:golang.org/x/vuln/cmd/govulncheck
@@ -190,7 +190,7 @@ jobs:
       # green with no coverage statuses to report, so the action fails the job
       # (fail_ci_if_error) and the step carries no continue-on-error.
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           use_oidc: true
           files: ./coverage.out
