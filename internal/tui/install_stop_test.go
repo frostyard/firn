@@ -49,12 +49,32 @@ func TestExternalStopAtKeyCanBeDeclinedThenConfirmed(t *testing.T) {
 
 func TestSystemStopDismissesCompletedOutcomeWithoutCanceling(t *testing.T) {
 	m := newInstallModel(nil, func() { t.Error("canceled an already completed pipeline") })
+	items := make([]progress.SummaryItem, 30) // more than the 24-row screen can show
+	for i := range items {
+		items[i] = progress.SummaryItem{Code: progress.CodeGroupMissing, Detail: "optional group was not in the image"}
+	}
+	m, _ = apply(t, m, progress.Summary{Items: items})
 	m, cmd := apply(t, m, progress.Done{OK: true})
 	requireNoQuit(t, cmd)
+	const scrollHint = "to scroll warnings and details"
+	if view := m.View(); !strings.Contains(view, scrollHint) {
+		t.Fatalf("test requires details that overflow the screen:\n%s", view)
+	}
+
 	next, cmd := m.Update(stopInstallMsg{})
 	requireQuit(t, cmd)
-	if got := next.(installModel); !got.result.Done || got.result.StoppedEarly {
+	got := next.(installModel)
+	if !got.result.Done || got.result.StoppedEarly {
 		t.Fatalf("stop changed the completed result: %+v", got.result)
+	}
+	view := got.View()
+	if !strings.Contains(view, "Closing the installer.") {
+		t.Errorf("success after system stop lacks the closing notice:\n%s", view)
+	}
+	for _, hint := range []string{"Press Enter to exit the installer", scrollHint} {
+		if strings.Contains(view, hint) {
+			t.Errorf("success after system stop still offers %q:\n%s", hint, view)
+		}
 	}
 }
 

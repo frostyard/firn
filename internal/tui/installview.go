@@ -569,10 +569,13 @@ func (m installModel) successParts(width int) (details []string, footer string, 
 			next += fmt.Sprintf("\n%d. %s", i+1, step)
 		}
 	}
-	prompt := dimStyle.Render(ansi.Wrap("Press Enter to exit the installer (this does not restart the computer).", width, ""))
-	footer = "\n" + ansi.Wrap(next, width, "") + "\n\n" + prompt + "\n"
+	prompt := "Press Enter to exit the installer (this does not restart the computer)."
+	if m.exitAfterStop {
+		prompt = "Closing the installer."
+	}
+	footer = "\n" + ansi.Wrap(next, width, "") + "\n\n" + dimStyle.Render(ansi.Wrap(prompt, width, "")) + "\n"
 	rows = max(1, m.height-2-strings.Count(footer, "\n")) // heading and the final empty line
-	if len(details) > rows {
+	if !m.exitAfterStop && len(details) > rows {
 		hint := ansi.Wrap("Up/Down or PgUp/PgDn to scroll warnings and details.", width, "") + "\n"
 		footer = dimStyle.Render(hint) + footer
 		rows = max(1, rows-strings.Count(hint, "\n"))
