@@ -103,7 +103,7 @@ func TestWizardReturnsDiskIdentityAfterExplicitReselection(t *testing.T) {
 			}
 		case "welcome again":
 			pumpKeys(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
-			if !strings.Contains(m.View(), "snosi installer") || w.c.hostname != "frost01" || w.c.diskSelection != replacement.Selection() {
+			if !strings.Contains(m.View(), "Install an operating system") || w.c.hostname != "frost01" || w.c.diskSelection != replacement.Selection() {
 				t.Fatal("Edit keyboard did not return to Welcome with the other answers")
 			}
 		case "confirm":

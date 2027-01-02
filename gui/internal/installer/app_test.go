@@ -76,6 +76,26 @@ func TestKeyboardWalksTheWizard(t *testing.T) {
 	}
 }
 
+func TestSidebarUsesInstallerUntilSystemChoice(t *testing.T) {
+	a, _ := newTestApp(t, Options{})
+	ready(t, a)
+	tt := ui.NewTester(a.view, 1120, 760)
+	t.Cleanup(tt.Close)
+	check := func(wantPage page, branded bool) {
+		t.Helper()
+		if a.page != wantPage || !tt.HasExactText("Installer") || tt.HasExactText("snosi") != branded {
+			t.Fatalf("expected page %v with snosi brand %t, got page %v: %q", wantPage, branded, a.page, tt.Texts())
+		}
+	}
+	check(pageWelcome, false)
+	tt.Key(0, ui.KeyEnter)
+	check(pageImage, false)
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	check(pageStorage, true)
+	tt.Key(ui.Alt, ui.Key1)
+	check(pageWelcome, true)
+}
+
 func TestHelpAndAppearanceShortcuts(t *testing.T) {
 	a, _ := newTestApp(t, Options{Appearance: "light"})
 	tt := ui.NewTester(a.view, 1120, 760)

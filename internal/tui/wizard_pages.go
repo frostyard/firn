@@ -43,7 +43,7 @@ func (w *wizard) welcomeForm() *huh.Form {
 	}
 	b.WriteString("\nPress Enter to choose a keyboard layout. Ctrl+C quits the wizard.")
 	return huh.NewForm(
-		huh.NewGroup(huh.NewNote().Title("snosi installer").Description(b.String()).Next(true).NextLabel("Begin")),
+		huh.NewGroup(huh.NewNote().Title("Install an operating system").Description(b.String()).Next(true).NextLabel("Begin")),
 		huh.NewGroup(w.keyboardField()),
 	)
 }
@@ -574,7 +574,6 @@ func (w *wizard) confirmForm() *huh.Form {
 		huh.NewInput().
 			Title("Point of no return").
 			Description(description + "\nType the disk path exactly to continue.").
-			Placeholder(w.c.disk).
 			Value(&typed).
 			Validate(validateTypedDisk(w.c.disk)),
 	))

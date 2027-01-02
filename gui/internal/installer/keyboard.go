@@ -311,9 +311,10 @@ func (a *app) firstBootPasswordPage() page {
 	return pageSecurity
 }
 
-// Keep the list in one place so encode/decode have the same shape. Notably
-// no preview, completed disk confirmation, or install state is restored.
-// The new process scans the disks before trusting the saved disk identity.
+// Keep the list in one place so encode/decode have the same shape. Preserve
+// whether to ask for a fresh confirmation, not the dialog or typed path.
+// No preview or install state is restored. The new process scans the disks
+// before trusting the saved disk identity.
 func (a *app) keyboardFields(destination *page) []any {
 	c := &a.c
 	return []any{destination, &a.furthest, &a.diskChoice, &a.disksScanned,
@@ -322,7 +323,8 @@ func (a *app) keyboardFields(destination *page) []any {
 		&c.encryption, &c.unlockKeyboard, &c.passphrase, &c.passphraseConfirm, &c.mok, &c.mokPassword, &c.mokConfirm,
 		&c.hostname, &c.hostnameAuto, &c.locale, &c.timezone, &c.keyboard, &c.rootSSHKey,
 		&c.createUser, &c.fullname, &c.username, &c.usernameEdited, &c.password, &c.passwordConfirm,
-		&c.groups, &c.extraGroups, &c.userSSHKey, &c.coreFlatpaks, &c.coreRef, &c.flatpaksRaw}
+		&c.groups, &c.extraGroups, &c.userSSHKey, &c.coreFlatpaks, &c.coreRef, &c.flatpaksRaw,
+		&a.confirmStarted, &a.confirmInvalidated}
 }
 
 func (a *app) decodeKeyboardState(state []byte) bool {
@@ -337,7 +339,6 @@ func (a *app) decodeKeyboardState(state []byte) bool {
 		}
 	}
 	a.furthest = max(a.page, a.furthest)
-	a.rescanned = a.disksScanned
 	switch a.page {
 	case pageMOK:
 		a.focusWanted = "security.mok"

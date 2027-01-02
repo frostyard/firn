@@ -16,7 +16,7 @@ import (
 // The rule for the confirmation and disk scans is simple and strict: no
 // confirmation and no install while a scan runs, and any finished rescan
 // closes the confirmation and clears the typed path, changed disk or not.
-// The review then says why, so the user checks the disk and confirms again.
+// If a confirmation had started, Review asks the user to check the disk and confirm again.
 
 const (
 	scanRunningLine = "Install waits for the disk scan to finish."
@@ -62,6 +62,36 @@ func waitForScan(t *testing.T, a *app, q *testQueue, tt *ui.Tester) {
 		t.Fatal("the scan did not finish")
 	}
 	tt.Frame()
+}
+
+func TestReviewAfterRescanBeforeConfirmation(t *testing.T) {
+	a, q, tt := reviewReady(t)
+	tt.Key(ui.Alt, ui.Key3)
+	tt.Key(ui.Ctrl, ui.KeyR)
+	if !a.disksLoading {
+		t.Fatal("rescan did not start on Storage")
+	}
+	waitForScan(t, a, q, tt)
+	tt.Key(ui.Alt, ui.Key9)
+	if a.page != pageReview || tt.HasText(rescannedLine) {
+		t.Fatalf("first Review after rescan asked to confirm again: %q", tt.Texts())
+	}
+}
+
+func TestReviewAfterRescanOfPreviouslyCheckedDisk(t *testing.T) {
+	a, q, tt := reviewReady(t)
+	typeConfirmation(t, a, tt)
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Alt, ui.Key3)
+	tt.Key(ui.Ctrl, ui.KeyR)
+	if !a.disksLoading {
+		t.Fatal("rescan did not start on Storage")
+	}
+	waitForScan(t, a, q, tt)
+	tt.Key(ui.Alt, ui.Key9)
+	assertClosedByRescan(t, a, tt)
 }
 
 // Reviewer's first case: rescan, go to the review and confirm before the

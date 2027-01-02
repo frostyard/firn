@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "graphical disk confirmation across keyboard restarts",
+  "correction": "Carry both the prior confirmation attempt and its invalidation across the keyboard handoff. Do not carry the dialog or typed path, and do not warn on Review if there was no attempt.",
+  "evidence": "Review of 2711c8b found that confirming, cancelling, rescanning on Storage and returning to Review lost the warning with a German kiosk layout. The regression test drives that path through the US and German handoffs and also checks a first visit to Review.",
+  "promoted_to": "gui/internal/installer/keyboard_test.go"
+}

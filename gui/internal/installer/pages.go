@@ -49,6 +49,8 @@ func grid(n int) ui.Element {
 
 // --- welcome ---
 
+const welcomeTitle = "Install an operating system"
+
 func (a *app) welcomePage() {
 	ui.Shortcut(0, ui.KeyEnter, a.act(func() {
 		if a.page == pageWelcome {
@@ -56,7 +58,7 @@ func (a *app) welcomePage() {
 		}
 	}))
 	ui.Column().Style(wizardLayout(s.Padding(48, 56, 40), s.Padding(28, frostui.SpaceL, 32)), s.Gap(frostui.SpaceXL), s.MaxWidth(860), s.Align(s.Stretch)).Children(func() {
-		frostui.Hero(frostui.HeroIcon{Logo: logo}, "Install snosi on this computer",
+		frostui.Hero(frostui.HeroIcon{Logo: logo}, welcomeTitle,
 			"Answer a few questions, review every choice, and only then does anything touch your disk. Defaults are filled in for you; change whatever you like.")
 
 		if a.kb.canChoose() || a.kb.demo {
@@ -836,7 +838,7 @@ func (a *app) reviewSummary() {
 		callout(frostui.Warning, "", scanRunning)
 	case a.diskNotice != "":
 		callout(frostui.Warning, "Your disk choice was cleared", a.diskNotice)
-	case a.rescanned:
+	case a.confirmInvalidated:
 		callout(frostui.Warning, "", "The disks were rescanned. Check the disk, then confirm again.")
 	}
 	if d, ok := a.chosenDisk(); ok {
