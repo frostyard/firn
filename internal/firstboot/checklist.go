@@ -17,7 +17,7 @@ func (o Options) Steps() []string {
 	var steps []string
 	if o.EnrollMOK {
 		steps = append(steps,
-			"If the blue screen counts down, press a key. Choose Enroll MOK, not Continue boot.",
+			"If the blue MokManager screen counts down, press a key. For the expected enrollment, choose Enroll MOK right away if offered, not Continue boot.",
 			"To finish enrolling, choose Continue, then Yes. Type the one-time password with English (US) keys, then choose Reboot.",
 		)
 	}

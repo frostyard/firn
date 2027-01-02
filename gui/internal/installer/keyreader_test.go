@@ -245,7 +245,7 @@ func TestRecoveryKeyDialogFits(t *testing.T) {
 // The finish screen's instructions for the first start are spoken too.
 func TestAnnounceFirstStartInstructions(t *testing.T) {
 	const (
-		menu   = "If the blue screen counts down, press a key. Choose Enroll MOK, not Continue boot."
+		menu   = "If the blue MokManager screen counts down, press a key. For the expected enrollment, choose Enroll MOK right away if offered, not Continue boot."
 		enroll = "To finish enrolling, choose Continue, then Yes. Type the one-time password with English (US) keys, then choose Reboot."
 		german = "At the disk unlock prompt, type your disk passphrase with German (DE) keys."
 		us     = "At the disk unlock prompt, type your disk passphrase with US keys."
