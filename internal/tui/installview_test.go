@@ -487,12 +487,12 @@ func TestFinalBootInstructions(t *testing.T) {
 			lines := strings.Split(strings.TrimSuffix(ansi.Strip(m.View()), "\n"), "\n")
 			visible := strings.Join(strings.Fields(strings.Join(lines[max(0, len(lines)-m.height):], " ")), " ")
 			nextBoot := "Restart the computer and boot from the installed disk."
-			enroll := "1. If the blue MokManager screen counts down, press a key."
+			enroll := "1. If the blue screen counts down, press a key. Choose Enroll MOK, not Continue boot."
 			if strings.Contains(visible, nextBoot) != m.result.Done {
 				t.Errorf("unexpected restart guidance: %s", visible)
 			}
 			if m.result.Done && tc.mok {
-				for _, want := range []string{enroll, "choose Enroll MOK right away if offered, not Continue boot", "2. To finish enrolling, choose Continue, then Yes", "English (US) keys, then choose Reboot", "For a request you did not expect, choose Continue boot."} {
+				for _, want := range []string{enroll, "2. To finish enrolling, choose Continue, then Yes", "English (US) keys, then choose Reboot", "For a request you did not expect, choose Continue boot."} {
 					if !strings.Contains(visible, want) {
 						t.Errorf("visible screen lacks %q: %s", want, visible)
 					}
