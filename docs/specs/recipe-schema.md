@@ -130,9 +130,8 @@ password. MokManager still uses English (US), and so does disk unlock unless
 a supported startup layout was saved at installation.
 An omitted `keyboard` in a headless recipe still leaves the image default.
 
-The wizard exposes the common schema plus an opt-in **Advanced image options**
-page for `target_ref` and `bootloader`. The wizard offers GRUB 2 only when Secure Boot is
-inactive because Firn's MOK enrollment path stages a signed systemd-boot
+Both wizards expose `target_ref` and `bootloader` under **Advanced options**.
+They offer GRUB 2 only when Secure Boot is inactive because Firn's MOK enrollment path stages a signed systemd-boot
 chain. Image identity (`ref`) and
 `cosign_pub_key` come from the selected catalog entry. For a startup keyboard
 promise the wizard records the verified digest instead of the tag. Operators customize

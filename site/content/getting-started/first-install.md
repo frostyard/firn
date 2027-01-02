@@ -20,7 +20,7 @@ Boot the console entry for the terminal wizard or the graphical entry for `firn-
 
 Follow the [terminal walkthrough](../guides/terminal-wizard.md) or the [graphical walkthrough](../guides/graphical-installer.md). Both collect:
 
-1. The bootc image and optional advanced image settings.
+1. The system to install, plus optional settings for its update source and bootloader.
 2. The target disk and root filesystem.
 3. Hostname, optional region settings and SSH public keys.
 4. MOK enrollment choices when Secure Boot is active.

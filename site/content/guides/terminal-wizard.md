@@ -20,9 +20,13 @@ An invalid value blocks forward progress, but does not prevent backwards navigat
 
 ## Choose the image
 
-The welcome page shows UEFI, Secure Boot and TPM capabilities, plus catalog notices. Choose a bootc image on the next page. The built-in catalog offers snow, snowfield and floe; the installer medium can supply a replacement catalog at `/etc/firn/catalog.json`.
+The welcome page shows UEFI, Secure Boot and TPM capabilities, plus catalog notices. The built-in catalog offers Snow, Snowfield and Floe; the installer medium can supply a replacement catalog at `/etc/firn/catalog.json`.
 
-Advanced image options initially stay off. Enable them to change the post-install update reference (`target_ref`) or the bootloader. systemd-boot is the default; GRUB 2 is offered only when Secure Boot is inactive. Image identity and its cosign key come together from the catalog, not from a separate free-text image field.
+In Firn v0.16.0, choose the bootc image on **Image**, then answer **Yes** to **Advanced image options?** if you want to change the update source (`target_ref`) or bootloader.
+
+After Firn v0.16.0, **Choose your system** replaces **Image**. It points to Snow as the desktop for most computers and explains that Frostyard systems get updates automatically. Answer **Yes** to **Advanced options?** to see the selected install reference or change the update source or bootloader.
+
+systemd-boot is the default; GRUB 2 is offered only when Secure Boot is inactive. Image identity and its cosign key come together from the catalog, not from a separate free-text image field.
 
 ## Select storage
 

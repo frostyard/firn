@@ -49,6 +49,11 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 | Review | The exact TOML recipe, disk identity and validation issues. |
 | Install | Progress, warnings, saving and checking the recovery key, and outcome. |
 
+After Firn v0.16.0, **System** points to Snow as the desktop for most computers
+and explains that Frostyard systems get updates automatically. In those versions,
+open **Advanced options** to see the install references. In v0.16.0, the references
+are on the system cards.
+
 On the graphical snosi ISO, the Welcome page checks the connection before
 letting you choose a system. The installer needs internet access to download
 the system. While no connection is detected, Firn checks again automatically. If no connection is detected, plug in an Ethernet cable or connect
