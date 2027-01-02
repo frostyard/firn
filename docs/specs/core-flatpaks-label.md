@@ -3,8 +3,8 @@
 This contract governs the `org.frostyard.core-flatpaks` OCI image label: the
 core Flatpak set an image publishes for firn to install when a recipe sets
 `core_flatpaks = true`. Snosi produces it from `flatpaks/` in every image
-build; firn's `preflight-image` step consumes it (`internal/flatpak`
-`ParseCoreLabel`, `internal/steps/preflight.go`). It replaces first-setup's
+build; firn's [`preflight-image` step](../../internal/steps/preflight.go)
+reads the IDs and display names. The label replaces first-setup's
 `core.json` and the installer ISO's `/usr/share/firn/core-flatpaks.json` as
 the source of the core set ([ADR-0018](../adr/0018-image-published-core-flatpaks-label.md)).
 

@@ -38,6 +38,10 @@ flatpaks = ["org.mozilla.firefox"]
 
 Extra apps in the terminal wizard accept comma, space or newline-separated application IDs. Use app IDs, not display names.
 
+## Read app download progress
+
+When apps need to be downloaded, both installers show the current app and its place in the download list. In Firn v0.16.0, the progress view uses IDs and reports **App downloads tried**. Later versions show the name when the installer knows it from the selected core set, and the ID otherwise. **Processed X of Y apps** counts finished attempts, including failures, not successful installs. This count covers downloads, not apps copied from the installation media.
+
 ## Understand failures and omissions
 
 With `core_flatpaks = true`, malformed labels fail preflight with `core_flatpaks_label_invalid`, and unreadable metadata fails with `core_flatpaks_label_unreadable`. No destructive step has run at that point. An image with no core set instead produces `no_core_set` and continues.

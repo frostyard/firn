@@ -73,6 +73,9 @@ type Opts struct {
 	// Apps is the recipe's explicit list of flatpak app IDs to
 	// provision, e.g. "org.mozilla.firefox".
 	Apps []string
+	// AppNames maps IDs to display names from validated image metadata.
+	// It only affects activity messages.
+	AppNames map[string]string
 	// Activity reports the current work. completed and total count app
 	// download attempts (not successful installs); zero total means no
 	// meaningful count yet, e.g. checking or copying the medium's apps.
@@ -215,6 +218,8 @@ func Provision(ctx context.Context, r *runner.Runner, o Opts) (unreachable []str
 		display := app
 		if len(app) > 255 || !appIDRE.MatchString(app) {
 			display = "the requested app"
+		} else if name := o.AppNames[app]; name != "" {
+			display = name
 		}
 		activity("Getting "+display+ordinal+".", i, len(needDownload))
 		// FLATPAK_SYSTEM_DIR points flatpak's system installation at

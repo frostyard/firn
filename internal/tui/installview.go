@@ -404,7 +404,7 @@ func (m installModel) runningView() string {
 		b.WriteString(ansi.Wrap(wait, textWidth, ""))
 		b.WriteString("\n")
 		if m.activity.Total > 0 {
-			fmt.Fprintf(&b, "App downloads tried: %d of %d\n", m.activity.Completed, m.activity.Total)
+			fmt.Fprintf(&b, "Processed %d of %d apps\n", m.activity.Completed, m.activity.Total)
 			b.WriteString(m.bar.ViewAs(float64(m.activity.Completed) / float64(m.activity.Total)))
 			b.WriteString("\n")
 		}

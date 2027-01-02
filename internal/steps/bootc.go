@@ -714,9 +714,15 @@ func findBootcUKI(root string) (uki string, allEFI []string) {
 func runFlatpaks(ctx context.Context, env *pipeline.Env) error {
 	// Explicit apps first, then the core set preflight-image read from the
 	// image's label (ADR-0018); each ID once, at its first occurrence.
+	requested := append([]string(nil), env.Recipe.System.Flatpaks...)
+	names := make(map[string]string, len(env.CoreFlatpaks))
+	for _, app := range env.CoreFlatpaks {
+		requested = append(requested, app.ID)
+		names[app.ID] = app.Name
+	}
 	var apps []string
 	seen := make(map[string]bool)
-	for _, app := range append(append([]string{}, env.Recipe.System.Flatpaks...), env.CoreFlatpaks...) {
+	for _, app := range requested {
 		if !seen[app] {
 			seen[app] = true
 			apps = append(apps, app)
@@ -726,7 +732,7 @@ func runFlatpaks(ctx context.Context, env *pipeline.Env) error {
 		return nil
 	}
 	unreachable, err := flatpak.Provision(ctx, env.Runner, flatpak.Opts{
-		TargetDir: targetDir(env), Apps: apps,
+		TargetDir: targetDir(env), Apps: apps, AppNames: names,
 		Activity: func(message string, completed, total int) {
 			_ = env.Emit(progress.StepActivity{Index: env.CurrentStep, Message: message, Completed: completed, Total: total})
 		},

@@ -200,9 +200,9 @@ func TestLongStepActivityShowsRealProgress(t *testing.T) {
 	}
 	assert("Installing the system image", "Writing the system to the disk.", "This can take several minutes.", "16s elapsed in this step.")
 	m, _ = apply(t, m, progress.StepStart{Index: 2, Name: "flatpaks"})
-	m, _ = apply(t, m, progress.StepActivity{Index: 2, Message: "Getting org.kde.okular (app 3 of 22).", Completed: 2, Total: 22})
+	m, _ = apply(t, m, progress.StepActivity{Index: 2, Message: "Getting Okular (app 3 of 22).", Completed: 2, Total: 22})
 	m, _ = apply(t, m, progress.StepActivity{Index: 1, Message: "old activity"})
-	assert("Installing apps", "Getting org.kde.okular (app 3 of 22).", "App downloads tried: 2 of 22")
+	assert("Installing apps", "Getting Okular (app 3 of 22).", "Processed 2 of 22 apps")
 }
 
 func TestWeightsToPercent(t *testing.T) {

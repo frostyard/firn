@@ -14,6 +14,7 @@ import (
 
 	"github.com/frostyard/firn/internal/bootcimg"
 	"github.com/frostyard/firn/internal/disk"
+	"github.com/frostyard/firn/internal/flatpak"
 	"github.com/frostyard/firn/internal/progress"
 	"github.com/frostyard/firn/internal/recipe"
 	"github.com/frostyard/firn/internal/runner"
@@ -90,7 +91,7 @@ type Env struct {
 	// CoreFlatpaks is the core Flatpak set preflight-image read from the
 	// selected image's label when the recipe sets core_flatpaks (ADR-0018);
 	// empty when the image publishes none.
-	CoreFlatpaks []string
+	CoreFlatpaks []flatpak.CoreApp
 	// SecureImageRoot is an extracted tree of the secure image's
 	// usr/lib/{snosi,shim} subtrees (secureboot.ExtractSecureImageRoot),
 	// populated by bootc-install for a secure bootc install and consumed by

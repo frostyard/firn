@@ -60,13 +60,13 @@ func TestSnapshotsLongStepActivity(t *testing.T) {
 		}
 
 		a.inst.apply(progress.StepStart{Index: 2, Name: "flatpaks"})
-		const appText = "Getting org.kde.okular (app 3 of 22)."
+		const appText = "Getting Okular (app 3 of 22)."
 		a.inst.apply(progress.StepActivity{Index: 2, Message: appText, Completed: 2, Total: 22})
 		a.inst.apply(progress.StepActivity{Index: 1, Message: image}) // stale
 		tt = snapshotSized(t, a, dir, "09g-app-activity-800x600", dark, 800, 600, nil)
 		t.Cleanup(tt.Close)
 		insideWindow(t, tt, appText)
-		insideWindow(t, tt, "App downloads tried: 2 of 22")
+		insideWindow(t, tt, "Processed 2 of 22 apps")
 		if tt.HasText("83%") || tt.HasText(image) {
 			t.Fatal("the app activity must not show a whole-install percentage or stale image activity")
 		}

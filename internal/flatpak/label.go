@@ -45,27 +45,11 @@ type CoreApp struct {
 	Name string
 }
 
-// ParseCoreLabel returns the app IDs of an image's core Flatpak set from the
-// value of its CoreLabel. present reports whether the label key exists.
-//
-// An absent label, or a valid label with an empty flatpaks array, is no
-// core set: (nil, nil). Anything else that does not match the spec is an
-// error wrapping ErrMalformedCoreLabel. Duplicate IDs are dropped, keeping
-// the first occurrence.
-func ParseCoreLabel(value string, present bool) ([]string, error) {
-	apps, err := ParseCoreLabelApps(value, present)
-	if err != nil {
-		return nil, err
-	}
-	var ids []string
-	for _, app := range apps {
-		ids = append(ids, app.ID)
-	}
-	return ids, nil
-}
-
-// ParseCoreLabelApps is ParseCoreLabel keeping each app's display name, for
-// the wizard's preview.
+// ParseCoreLabelApps returns the app IDs and display names from an image's
+// CoreLabel. present reports whether the label key exists.
+// An absent label or a valid empty set returns (nil, nil). An invalid label
+// returns an error wrapping ErrMalformedCoreLabel. For duplicate IDs, the
+// first occurrence is kept.
 func ParseCoreLabelApps(value string, present bool) ([]CoreApp, error) {
 	if !present {
 		return nil, nil

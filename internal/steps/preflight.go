@@ -196,12 +196,12 @@ func readCoreFlatpaks(env *pipeline.Env, source bootcimg.Source) error {
 				env.Recipe.Image.Ref, flatpak.CoreLabel))
 	}
 	value, present := source.Labels[flatpak.CoreLabel]
-	ids, err := flatpak.ParseCoreLabel(value, present)
+	apps, err := flatpak.ParseCoreLabelApps(value, present)
 	if err != nil {
 		return pipeline.WithErrorCode(progress.CodeCoreLabelInvalid,
 			fmt.Errorf("core_flatpaks: image %s: %w", env.Recipe.Image.Ref, err))
 	}
-	if len(ids) == 0 {
+	if len(apps) == 0 {
 		msg := fmt.Sprintf("core_flatpaks: image %s publishes no core Flatpak set", env.Recipe.Image.Ref)
 		if err := env.Emit(progress.Warning{Code: progress.CodeNoCoreSet, Message: msg}); err != nil {
 			return err
@@ -209,6 +209,6 @@ func readCoreFlatpaks(env *pipeline.Env, source bootcimg.Source) error {
 		env.AddSummary(progress.CodeNoCoreSet, msg)
 		return nil
 	}
-	env.CoreFlatpaks = ids
-	return env.Emit(progress.Info{Message: fmt.Sprintf("core_flatpaks: image publishes %d core Flatpaks", len(ids))})
+	env.CoreFlatpaks = apps
+	return env.Emit(progress.Info{Message: fmt.Sprintf("core_flatpaks: image publishes %d core Flatpaks", len(apps))})
 }

@@ -312,6 +312,22 @@ func TestAppsPageWaitsForThePreview(t *testing.T) {
 	}
 }
 
+func TestExtraAppsFieldStartsVisiblyEmpty(t *testing.T) {
+	a, _ := newTestApp(t, Options{})
+	ready(t, a)
+	a.goTo(pageApps)
+	tt := ui.NewTester(a.view, 1120, 760)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	field, ok := tt.AccessByRole(ui.RoleTextField, "Application IDs")
+	if !ok || field.Value != "" || field.Placeholder != "" {
+		t.Fatalf("Application IDs should be visible with no value or placeholder: %+v", field)
+	}
+	if !tt.HasText("Examples: org.mozilla.firefox") {
+		t.Fatal("a labelled example should be visible outside the field")
+	}
+}
+
 func TestInstallReducer(t *testing.T) {
 	s := newInstallState()
 	s.phase = phaseRunning
