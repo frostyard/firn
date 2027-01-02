@@ -106,9 +106,22 @@ func TestSmallDisplayKeyboardScroll(t *testing.T) {
 				t.Errorf("End did not bring %q into view: %v (viewport %v)", tc.bottom, row, viewport)
 			}
 			if tc.page == pageInstall {
-				activity := insideViewport(t, tt, "Demo activity 11", width, height)
-				if activity.Y < viewport.Y || activity.Y+activity.H > viewport.Y+viewport.H {
-					t.Errorf("end of the activity log is not in view: %v (viewport %v)", activity, viewport)
+				const lastLog = "Demo activity 11"
+				// The fixed checklist can make the viewport too short to
+				// show the ends of both columns at once. Reach the log by
+				// scrolling back up from the end of the steps if needed.
+				var activity ui.Rect
+				var found bool
+				for range 30 {
+					activity, found = tt.Find(lastLog)
+					if found && activity.Y >= viewport.Y && activity.Y+activity.H <= viewport.Y+viewport.H {
+						break
+					}
+					tt.Key(0, ui.KeyUp)
+					tt.Advance(time.Second)
+				}
+				if !found || activity.Y < viewport.Y || activity.Y+activity.H > viewport.Y+viewport.H {
+					t.Errorf("could not scroll to the end of the activity log: %v (viewport %v)", activity, viewport)
 				}
 			}
 			if after := insideViewport(t, tt, tc.action, width, height); after != footerButton {

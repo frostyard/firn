@@ -48,11 +48,11 @@ Read the final summary before leaving the installer. Warnings can report apps th
 
 If a recovery key appears during installation, store it securely outside the target. The [graphical installer](../guides/graphical-installer.md#confirm-and-finish) asks you to save and check a copy; the terminal installer waits for Enter. Both wait before formatting the encrypted partition and keep the key out of ordinary logs. To unlock the disk at boot, [enter the saved key without spaces](../guides/disks-and-encryption.md#enter-the-key-at-boot).
 
-After a successful install, boot from the target disk. With passphrase-only LUKS, enter your encryption passphrase when asked at boot.
+After a successful install, boot from the target disk. If you selected MOK enrollment, watch for the blue MokManager screen. Press a key if it counts down. For the enrollment you expect, choose **Enroll MOK** if offered, not **Continue boot**. Select **Continue** and **Yes**, type the one-time password with English (US) keys, then select **Reboot**. See [Secure Boot](../guides/secure-boot.md#complete-the-next-boot) for details.
 
-If MOK enrollment was staged, a blue menu can appear first. Answer it right away: select **Enroll MOK**, then **Continue** and **Yes**, type the one-time password you entered, then reboot. Approve only a request you expect; if the menu shows anything else, choose **Continue boot**. If the menu is left alone, the machine may restart (a test VM did after about 5 minutes). The enrollment request is then lost, and startup stops at "Security Violation".
+If the disk unlock prompt asks for your encryption passphrase, enter it there, after enrollment if enrollment was needed.
 
-You can still enroll the key without a new install, because firn also puts the public key on the EFI partition:
+If startup stops at "Security Violation" because you missed the enrollment, you can recover without a new install:
 
 1. Select **OK**, and press a key if a countdown appears.
 2. Select **Enroll key from disk**, then `EFI-SYSTEM`, then `snosi-secure-boot-key.cer`.

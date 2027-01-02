@@ -19,6 +19,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/frostyard/firn/internal/firstboot"
 	"github.com/frostyard/firn/internal/luks"
 	"github.com/frostyard/firn/internal/progress"
 )
@@ -42,10 +43,11 @@ type InstallResult struct {
 // The view can ask about a pending key and wait for pipeline cleanup.
 // preflight is the number of leading read-only checks in the pipeline;
 // after it, work (starting with any storage release) may touch the disk.
-func RunInstall(ctx context.Context, events <-chan progress.Event, cancel context.CancelFunc, acknowledge func(), stops <-chan os.Signal, preflight int) (InstallResult, error) {
+func RunInstall(ctx context.Context, events <-chan progress.Event, cancel context.CancelFunc, acknowledge func(), stops <-chan os.Signal, preflight int, boot firstboot.Options) (InstallResult, error) {
 	m := newInstallModel(events, cancel)
 	m.acknowledge = acknowledge
 	m.preflight = preflight
+	m.boot = boot
 	p := tea.NewProgram(m, tea.WithoutSignalHandler())
 	viewDone := make(chan struct{})
 	defer close(viewDone)
@@ -138,7 +140,7 @@ type installModel struct {
 	// Keep the reboot requirement even if the warning rolls out of the tail.
 	storeUnmountFailed bool
 	cleanupFailed      bool
-	mokStageRan        bool // offer guidance only if the enrollment step ran
+	boot               firstboot.Options
 
 	recoveryKey   string // held only in the view, never in InstallResult
 	confirmStop   bool   // a key is visible; require an explicit stop decision
@@ -272,7 +274,7 @@ func (m installModel) handleEvent(e progress.Event) (tea.Model, tea.Cmd) {
 		m.currentIndex = e.Index
 		m.currentName = e.Name
 		if e.Name == "mok-stage" {
-			m.mokStageRan = true
+			m.boot.EnrollMOK = true
 		}
 		m.stepFraction = 0
 		m.stepStarted = time.Since(m.started).Truncate(time.Second)
@@ -532,10 +534,14 @@ func (m installModel) finalView() string {
 		// Put the next-boot instructions with the footer so they remain
 		// on screen even when a long summary scrolls out of view.
 		next := "Restart the computer and boot from the installed disk."
-		if m.mokStageRan {
-			// mokutil can succeed with no new request (e.g. key already
-			// enrolled). Do not promise a menu or approve unexpected keys.
-			next += "\nIf the blue MokManager menu appears, answer it right away. For the enrollment you expect, choose Enroll MOK, then Continue and Yes. Enter the one-time MokManager password, then choose Reboot. Otherwise, choose Continue boot."
+		if steps := m.boot.Steps(); len(steps) > 0 {
+			next += "\n\nFirst restart:"
+			for i, step := range steps {
+				next += fmt.Sprintf("\n%d. %s", i+1, step)
+			}
+		}
+		for _, note := range m.boot.Recovery() {
+			next += "\n\n" + note
 		}
 		footer = ansi.Wrap(next, textWidth, "") + "\n\n" + footer
 	}

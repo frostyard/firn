@@ -457,16 +457,21 @@ func TestDoneShowsSummary(t *testing.T) {
 
 func TestFinalBootInstructions(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		mok      bool
-		terminal progress.Event
+		name                     string
+		mok                      bool
+		terminal                 progress.Event
+		encryption, layout, disk string
 	}{
-		{"enrollment", true, progress.Done{OK: true}},
-		{"no enrollment", false, progress.Done{OK: true}},
-		{"failed enrollment", true, progress.Error{Step: "mok-stage", Code: progress.CodeStepFailed}},
+		{"enrollment with german passphrase", true, progress.Done{OK: true}, "luks-passphrase", "de", "3. At the disk unlock prompt, type your disk passphrase with German (DE) keys."},
+		{"enrollment only", true, progress.Done{OK: true}, "none", "", ""},
+		{"tpm without enrollment", false, progress.Done{OK: true}, "tpm2-luks", "", "1. The TPM normally unlocks the disk automatically."},
+		{"passphrase without enrollment", false, progress.Done{OK: true}, "luks-passphrase", "", "1. At the disk unlock prompt, type your disk passphrase with US keys."},
+		{"neither", false, progress.Done{OK: true}, "none", "", ""},
+		{"failed enrollment", true, progress.Error{Step: "mok-stage", Code: progress.CodeStepFailed}, "luks-passphrase", "de", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := startedModel(t) // 80×24
+			m.boot.Encryption, m.boot.UnlockLayout = tc.encryption, tc.layout
 			if tc.mok {
 				m, _ = apply(t, m, progress.StepStart{Index: 2, Name: "mok-stage"})
 			}
@@ -481,18 +486,24 @@ func TestFinalBootInstructions(t *testing.T) {
 			lines := strings.Split(strings.TrimSuffix(ansi.Strip(m.View()), "\n"), "\n")
 			visible := strings.Join(strings.Fields(strings.Join(lines[max(0, len(lines)-m.height):], " ")), " ")
 			nextBoot := "Restart the computer and boot from the installed disk."
-			enroll := "If the blue MokManager menu appears, answer it right away."
+			enroll := "1. If the blue MokManager screen counts down, press a key."
 			if strings.Contains(visible, nextBoot) != m.result.Done {
 				t.Errorf("unexpected restart guidance: %s", visible)
 			}
 			if m.result.Done && tc.mok {
-				for _, want := range []string{enroll, "choose Enroll MOK, then Continue and Yes", "one-time MokManager password", "choose Reboot", "choose Continue boot"} {
+				for _, want := range []string{enroll, "choose Enroll MOK right away if offered, not Continue boot", "2. To finish enrolling, choose Continue, then Yes", "English (US) keys, then choose Reboot", "snosi-secure-boot-key.cer", "fingerprint in View key 0"} {
 					if !strings.Contains(visible, want) {
 						t.Errorf("visible screen lacks %q: %s", want, visible)
 					}
 				}
 			} else if strings.Contains(visible, enroll) {
 				t.Errorf("unexpected MokManager guidance: %s", visible)
+			}
+			if tc.disk != "" && !strings.Contains(visible, tc.disk) {
+				t.Errorf("visible screen lacks %q: %s", tc.disk, visible)
+			}
+			if tc.disk == "" && (strings.Contains(visible, "disk passphrase") || strings.Contains(visible, "TPM")) {
+				t.Errorf("unexpected disk unlock guidance: %s", visible)
 			}
 			if m.result.Done {
 				if !strings.Contains(visible, "Press Enter to exit the installer (this does not restart the computer).") {

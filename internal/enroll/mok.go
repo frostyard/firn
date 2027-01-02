@@ -62,8 +62,8 @@ func StageMOK(ctx context.Context, r *runner.Runner, certPath, passwordFile stri
 		return fmt.Errorf("enroll: mokutil --import: %w", err)
 	}
 	// mokutil also succeeds without staging a request, for example when the
-	// key is already enrolled. MokManager then does not open at the next boot,
-	// and the setting below would stay for a later, unrelated request.
+	// key is already enrolled. Set the timeout only if an enrollment is
+	// pending, so it is not left behind for an unrelated request.
 	pending, err := r.Run(ctx, "mokutil", "--list-new")
 	if err != nil {
 		return fmt.Errorf("enroll: mokutil --list-new: %w", err)
