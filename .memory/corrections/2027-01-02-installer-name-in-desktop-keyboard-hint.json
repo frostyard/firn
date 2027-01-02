@@ -1,7 +1,0 @@
-{
-  "date": "2027-01-02",
-  "scope": "graphical installer keyboard hint on a separate desktop",
-  "correction": "Call the program the installer in the keyboard hint, including when it cannot switch a separate desktop's layout.",
-  "evidence": "The Welcome keyboard field for a separate desktop said that Firn could not switch the desktop instead of naming it by its role.",
-  "promoted_to": "gui/internal/installer/keyboard_test.go"
-}

@@ -441,8 +441,8 @@ pipeline in-process.
   controls bind their own signals to the state (`app.text`, `app.flag`),
   so a text input is never remade while the user types.
 
-- **Pages.** Welcome (keyboard picker when available, network check in the
-  snosi kiosk, machine capabilities, catalog notices) → System
+- **Pages.** Welcome (keyboard picker, network check in the snosi kiosk,
+  machine capabilities, catalog notices) → System
   (catalog entry; **Advanced options** shows catalog references and exposes
   `target_ref` and bootloader, with GRUB 2 offered only with Secure Boot
   inactive) → Storage (disk cards with availability and refusal reasons from `disk.PlanRelease`, filesystem, btrfs

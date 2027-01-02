@@ -41,7 +41,7 @@ func (w *wizard) welcomeForm() *huh.Form {
 			fmt.Fprintf(&b, "- %s\n", notice)
 		}
 	}
-	b.WriteString("\nPress Enter to continue. Ctrl+C quits the installer.")
+	b.WriteString("\nPress Enter to choose a keyboard layout. Ctrl+C quits the wizard.")
 	return huh.NewForm(
 		huh.NewGroup(huh.NewNote().Title("snosi installer").Description(b.String()).Next(true).NextLabel("Begin")),
 		huh.NewGroup(w.keyboardField()),

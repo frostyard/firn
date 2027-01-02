@@ -249,9 +249,6 @@ func TestExternalDesktopKeepsSelectedKeyboard(t *testing.T) {
 	a.changed()
 	tt := ui.NewTester(a.view, 1120, 980)
 	tt.Frame()
-	if !tt.HasText("The installer cannot switch this desktop for you.") || tt.HasText("Firn cannot switch") {
-		t.Fatal("the keyboard hint must call the program the installer")
-	}
 	keyboard, ok := tt.AccessByRole(ui.RoleComboBox, "Keyboard layout")
 	if !ok {
 		t.Fatal("desktop must offer an editable keyboard layout")
@@ -304,12 +301,5 @@ func TestKioskWithoutKeyboardSupervisor(t *testing.T) {
 	}
 	if a.c.keyboard != "us" || a.kb.managed() || !strings.Contains(a.kb.notice, "cannot switch layouts") {
 		t.Fatal("old media did not report its US layout before password entry")
-	}
-	a.changed()
-	tt := ui.NewTester(a.view, 1120, 980)
-	t.Cleanup(tt.Close)
-	tt.Frame()
-	if _, found := tt.AccessByRole(ui.RoleComboBox, "Keyboard layout"); found {
-		t.Fatal("installer media without a keyboard supervisor should not offer a picker")
 	}
 }

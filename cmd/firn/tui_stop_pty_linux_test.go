@@ -18,7 +18,7 @@ const probeStopHint = "Installer stopped. From a shell, run firn to start it aga
 
 func TestTUIStopOnSerialPTY(t *testing.T) {
 	for _, tc := range []struct{ phase, ready string }{
-		{"wizard", "snosi installer"},
+		{"wizard", "choose a keyboard layout"},
 		{"setup-error", "unsupported machine"},
 	} {
 		t.Run(tc.phase+" SIGTERM", func(t *testing.T) {
