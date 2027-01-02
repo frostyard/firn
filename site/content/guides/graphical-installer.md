@@ -32,7 +32,7 @@ firn-gui --demo --appearance dark
 
 ## Walk through the pages
 
-The separate **Secure Boot** page and **Alt+9** shortcut for **Review** come after Firn v0.15.2. In v0.15.2, MOK enrollment is on **Security**, and **Alt+8** jumps to **Review**.
+This walkthrough shows Firn v0.16.0. After **Welcome**, the installer numbers eight steps from **System** (1 of 8) to **Review** (8 of 8). **Install** shows progress after you confirm. Once you've reached **Review**, **Alt+9** takes you back to it.
 
 On a small screen, scroll the page to see more. The navigation buttons stay visible at the bottom, and the keyboard button in the sidebar opens a scrollable list of shortcuts.
 
@@ -42,40 +42,45 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 | System | The image; optional advanced update reference and bootloader. GRUB 2 is offered only with Secure Boot inactive. |
 | Storage | The disk's path, size, transport, labels, serial and WWN; refusal reasons; filesystem and optional btrfs subvolumes. |
 | Region | Hostname, locale, timezone and optional root SSH public keys. |
-| Secure Boot | When Secure Boot is on, choose whether to enroll the boot key. If enrolling, type the one-time MokManager password using English (US). |
+| Secure Boot | When Secure Boot is on, choose **Enroll snosi's key** or **Skip enrollment**. If enrolling, type the one-time MokManager password using English (US). When Secure Boot is off, there is no key to enroll. |
 | Security | Encryption is on by default if a TPM 2.0 is detected. Select **No encryption** to turn it off. For a disk passphrase, use the layout shown at the passphrase field. |
 | Account | User, password, groups and optional user SSH public keys. You can keep the preselected groups. In versions after v0.16.0, open **Advanced permissions** to change them. |
 | Apps | The image's core Flatpaks preview and extra app IDs. |
 | Review | The exact TOML recipe, disk identity and validation issues. |
 | Install | Progress, warnings, saving and checking the recovery key, and outcome. |
 
+After Firn v0.16.0, **System** points to Snow as the desktop for most computers
+and explains that Frostyard systems get updates automatically. In those versions,
+open **Advanced options** to see the install references. In v0.16.0, the references
+are on the system cards.
+
 On the graphical snosi ISO, the Welcome page checks the connection before
 letting you choose a system. The installer needs internet access to download
-the system. While no connection is detected, Firn checks again automatically. If no connection is detected, plug in an Ethernet cable or connect
-to Wi-Fi:
+the system. If no connection is detected, the installer checks again automatically.
+Plug in an Ethernet cable or connect to Wi-Fi:
 
 1. Choose your keyboard layout on **Welcome**. If the Wi-Fi console cannot use it, choose English (US) and retry, or plug in Ethernet. When **Welcome** shows a `firn-wifi` command, press **Ctrl+Alt+F2** to open a text console and log in as `root`.
 2. Run the command shown on **Welcome**, including the layout after it. Select your network and enter its password if asked. If the installer cannot load the map, retry or plug in Ethernet.
-3. Quit the Wi-Fi tool and run `chvt 1` to return to Firn. Wait for the next check or choose **Check again**.
+3. Quit the Wi-Fi tool and run `chvt 1` to return to the installer. Wait for the next check or choose **Check again**.
 
-The keyboard picker moves from **Region** to **Welcome** after Firn 0.15.0. If your media show `nmtui` instead of `firn-wifi`, follow the on-screen instructions and use English (US) on the text console.
+If **Welcome** shows `nmtui` instead of `firn-wifi`, follow the on-screen instructions and use English (US) on the text console.
 
 The text console does not speak. If you need speech, use Ethernet or ask for
 help connecting to Wi-Fi.
 
-If Firn could not reach the download server but detected a network, check that
-your connection has internet access. You can still continue; the installer
+If the installer detects a network but cannot reach the download server, check
+that your connection has internet access. You can still continue; the installer
 checks the selected image again before writing to disk.
 
 Locale and time zone can start with valid values from the running session. Leave either empty to keep the image default. The hostname can start from the image name.
 
-On **Welcome**, choose the **Keyboard layout** for the **Account** step and sign-in. The window may close briefly while the installer switches layouts. Your other choices stay in place. Use the same keys to enter the account password and to sign in after installation. If the layout cannot be applied or cannot type the letters, numbers and symbols needed for fields such as the username and disk path, Firn tells you and uses English (US) for both. Changing the layout clears any passwords and confirmations you already entered. Enter them again when prompted.
+On **Welcome**, choose the **Keyboard layout** for the **Account** step and sign-in. The window may close briefly while the installer switches layouts. Your other choices stay in place. Use the same keys to enter the account password and to sign in after installation. If the layout cannot be applied or cannot type the letters, numbers and symbols needed for fields such as the username and disk path, the installer tells you and uses English (US) for both. Changing the layout clears any passwords and confirmations you already entered. Enter them again when prompted.
 
-Automatic switching needs installer media that support it. On a separate live desktop, you can still choose the sign-in layout. Firn cannot switch the desktop for you: activate that layout on your computer before typing your account password, and use characters you can also enter at sign-in.
+Automatic switching needs installer media that support it. On a separate live desktop, you can still choose the sign-in layout. The installer cannot switch the desktop for you: activate that layout on your computer before typing your account password, and use characters you can also enter at sign-in.
 
-**Secure Boot** asks for the one-time MokManager password in English (US). On **Security**, follow the layout shown at the disk passphrase field. On supported systemd-boot images the managed live installer can use your default US, German or French layout there and at startup. Otherwise, including on older images or when you run the installer on a separate desktop, the field keeps its English (US) startup instructions. Switch a separate desktop to English (US) for those passwords or use characters you can type on that layout.
+If you choose to enroll the key on **Secure Boot**, use English (US) for the one-time MokManager password. On **Security**, follow the layout shown at the disk passphrase field. On supported systemd-boot images the managed live installer can use your default US, German or French layout there and at startup. Otherwise, including on older images or when you run the installer on a separate desktop, the field keeps its English (US) startup instructions. Switch a separate desktop to English (US) for those passwords or use characters you can type on that layout.
 
-On **Account**, Firn suggests a lowercase username from the first part of your full name that contains Latin letters, dropping accents where possible. If it cannot make a suggestion, the field stays empty. Edit or clear the suggestion to take over; later changes to your full name will not change your username.
+On **Account**, the installer suggests a lowercase username from the first part of your full name that contains Latin letters, dropping accents where possible. If it cannot make a suggestion, the field stays empty. Edit or clear the suggestion to take over; later changes to your full name will not change your username.
 
 In **Time zone**, start typing a city name, then select a matching zone. For example, `New York` finds `America/New_York`. You can also type the full IANA time zone ID.
 
@@ -93,7 +98,7 @@ Without a detected TPM 2.0, **No encryption** is selected. Choose **Passphrase**
 
 ## Screen reader
 
-A launcher that offers a speech boot entry must disable Orca's typing echo so it does not speak typed characters aloud. firn does not change Orca settings.
+A launcher that offers a speech boot entry must disable Orca's typing echo so it does not speak typed characters aloud. The installer does not change Orca settings.
 
 The launcher must also set `FIRN_SCREEN_READER=1` when it starts `firn-gui`. Any nonempty value hides **Show passwords** and keeps the encryption passphrase, one-time MOK password, and account password masked so Orca cannot read them aloud. The variable is read at startup and is not forwarded through `pkexec`.
 
@@ -163,7 +168,7 @@ During an install, and while a recovery key waits to be checked, none of these e
 firn-gui --tpm off
 ```
 
-These flags change firn's probes, not the hardware or firmware. The TPM result controls the initial encryption choice and whether the TPM modes are available. `--uefi on` does not add BIOS support, and `--secure-boot off` does not disable firmware Secure Boot.
+These flags change what the installer detects, not the hardware or firmware. The TPM result controls the initial encryption choice and whether the TPM modes are available. `--uefi on` does not add BIOS support, and `--secure-boot off` does not disable firmware Secure Boot.
 
 The GUI accepts flags only. A recipe path or any other positional argument is an error. Use [headless installation](headless-install.md) for an existing recipe.
 
@@ -178,6 +183,7 @@ With **Automatic unlock with the TPM**, the install pauses before formatting the
 - **Save to USB**: Insert a separate, unmounted FAT32 or exFAT USB drive. Use **Scan again** if it is not listed yet. Select the drive to create `firn-recovery-key.txt` at the top level of the volume. The installer does not replace an existing file, and it does not offer the target disk or the live filesystem. When it reports **USB copy checked**, it has read back the exact key and unmounted the drive. Remove the drive and select **Continue installation**. The file is plain text; anyone who can read it has the key.
 
     If the installer can tell that the drive is write-protected or full, it says so. If saving fails after it started writing, the drive may already hold the key even though the copy was not verified. Keep the drive safe or delete `firn-recovery-key.txt`, and make another copy you can check.
+
 - **Show QR code**: Scan it with a private offline scanner and keep the result where you can retrieve it offline. The QR code contains the key itself, not a link. It cannot be scanned at boot. Select **Check my copy** when you have saved it.
 - **Write it down**: Copy all four groups of eight letters in order, then select **Check my copy**.
 

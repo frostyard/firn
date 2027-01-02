@@ -73,8 +73,8 @@ func (w *wizard) imagePage(ctx context.Context) (quit bool, err error) {
 	}
 	form := huh.NewForm(huh.NewGroup(
 		huh.NewSelect[int]().
-			Title("Image").
-			Description("What to install.").
+			Title("Choose your system").
+			Description(catalog.SystemChoiceHint).
 			Options(opts...).
 			Value(&idx),
 	))
@@ -107,8 +107,8 @@ func (w *wizard) advancedImageForm() *huh.Form {
 	hidden := func() bool { return !w.c.advancedImage }
 	groups := []*huh.Group{huh.NewGroup(
 		huh.NewConfirm().
-			Title("Advanced image options?").
-			Description("Override update tracking or bootloader. Initially No.").
+			Title("Advanced options?").
+			Description("See the install reference or change update and boot settings.").
 			Value(&w.c.advancedImage),
 	)}
 	if w.c.bootloader == "" {
@@ -125,8 +125,8 @@ func (w *wizard) advancedImageForm() *huh.Form {
 	}
 	groups = append(groups, huh.NewGroup(
 		huh.NewInput().
-			Title("Post-install upgrade reference (optional)").
-			Description("Leave empty to track the selected install reference.").
+			Title("Update reference (optional)").
+			Description("Install reference: "+w.c.entry.Ref+"\nLeave empty to get updates from the same source.").
 			Placeholder(w.c.entry.Ref).
 			Value(&w.c.targetRef).
 			Validate(w.skipWhenBacking(validateTargetRefInput)),

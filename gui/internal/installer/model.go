@@ -26,7 +26,7 @@ type choices struct {
 	entry          catalog.Entry
 	unlockKeyboard bootcimg.UnlockKeyboard
 
-	// Advanced image options. When advanced is false these are ignored, so
+	// Advanced options. When advanced is false these are ignored, so
 	// closing the section restores catalog/default behavior without losing
 	// the answers.
 	advanced   bool
