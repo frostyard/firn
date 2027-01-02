@@ -263,6 +263,9 @@ anchors valid) and add the back-links on the targets. Use relative paths.
 - When removing a compatibility window or cutoff, search the whole tracked
   tree for the old terms, including summaries and link text in `site/content/`.
   Keep accurate history, accepted ADRs, and existing link anchors.
+- When retiring or replacing an implementation helper, search the tracked
+  docs for the old symbol. Link to the implementing source file rather than
+  naming a helper that is not part of the documented contract.
 - New doc ⇒ add a line to the index in [docs/README.md](docs/README.md).
 - New significant decision ⇒ new ADR *first*, then update the affected design
   docs/specs in the same change.

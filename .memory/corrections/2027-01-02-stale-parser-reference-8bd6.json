@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "implementation references in specifications",
+  "correction": "When replacing a helper, search the tracked docs for its old symbol. Link to the implementation file instead of naming a helper that is not part of the contract.",
+  "evidence": "Blocking review of 1d0e139 found that the core Flatpaks label spec still named the IDs-only parser after preflight moved to the parser that retains display names.",
+  "promoted_to": "AGENTS.md"
+}

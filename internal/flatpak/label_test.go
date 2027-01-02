@@ -7,36 +7,36 @@ import (
 	"testing"
 )
 
-// TestParseCoreLabel pins every row of the ADR-0018 / core-flatpaks-label
+// TestParseCoreLabelApps pins every row of the ADR-0018 / core-flatpaks-label
 // spec table. The rejection cases mirror snosi's producer test
 // (test/core-flatpaks-test.sh) so producer and consumer agree on them.
-func TestParseCoreLabel(t *testing.T) {
+func TestParseCoreLabelApps(t *testing.T) {
 	const app = `{"id":"org.example.App","name":"App"}`
 	for _, tc := range []struct {
 		name    string
 		value   string
 		present bool
-		want    []string // nil with wantErr false means no core set
+		want    []CoreApp // nil with wantErr false means no core set
 		wantErr bool
 	}{
 		{name: "key absent", present: false},
 		{name: "valid set", present: true,
 			value: `{"version":1,"flatpaks":[{"id":"org.mozilla.firefox","name":"Firefox"},` + app + `]}`,
-			want:  []string{"org.mozilla.firefox", "org.example.App"}},
+			want:  []CoreApp{{ID: "org.mozilla.firefox", Name: "Firefox"}, {ID: "org.example.App", Name: "App"}}},
 		{name: "re-encoded with whitespace", present: true,
 			value: "{\n  \"version\": 1,\n  \"flatpaks\": [" + app + "]\n}\n",
-			want:  []string{"org.example.App"}},
+			want:  []CoreApp{{ID: "org.example.App", Name: "App"}}},
 		{name: "empty flatpaks array is no core set", present: true,
 			value: `{"version":1,"flatpaks":[]}`},
 		{name: "duplicates keep the first occurrence", present: true,
 			value: `{"version":1,"flatpaks":[{"id":"org.b.B","name":"B"},` + app + `,{"id":"org.b.B","name":"B again"}]}`,
-			want:  []string{"org.b.B", "org.example.App"}},
+			want:  []CoreApp{{ID: "org.b.B", Name: "B"}, {ID: "org.example.App", Name: "App"}}},
 		{name: "name with spaces and non-ASCII letters", present: true,
 			value: `{"version":1,"flatpaks":[{"id":"org.example.App","name":"Visionneuse d’images"}]}`,
-			want:  []string{"org.example.App"}},
+			want:  []CoreApp{{ID: "org.example.App", Name: "Visionneuse d’images"}}},
 		{name: "dash in the last element", present: true,
 			value: `{"version":1,"flatpaks":[{"id":"org.example.my-app","name":"App"}]}`,
-			want:  []string{"org.example.my-app"}},
+			want:  []CoreApp{{ID: "org.example.my-app", Name: "App"}}},
 
 		{name: "empty string", present: true, value: "", wantErr: true},
 		{name: "null", present: true, value: "null", wantErr: true},
@@ -75,21 +75,21 @@ func TestParseCoreLabel(t *testing.T) {
 		{name: "name empty", present: true, value: `{"version":1,"flatpaks":[{"id":"org.example.App","name":" "}]}`, wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := ParseCoreLabel(tc.value, tc.present)
+			got, err := ParseCoreLabelApps(tc.value, tc.present)
 			if tc.wantErr {
 				if !errors.Is(err, ErrMalformedCoreLabel) {
-					t.Fatalf("ParseCoreLabel(%q) error = %v, want ErrMalformedCoreLabel", tc.value, err)
+					t.Fatalf("ParseCoreLabelApps(%q) error = %v, want ErrMalformedCoreLabel", tc.value, err)
 				}
 				if got != nil {
-					t.Fatalf("ParseCoreLabel(%q) returned %v alongside an error", tc.value, got)
+					t.Fatalf("ParseCoreLabelApps(%q) returned %v alongside an error", tc.value, got)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("ParseCoreLabel(%q) error = %v", tc.value, err)
+				t.Fatalf("ParseCoreLabelApps(%q) error = %v", tc.value, err)
 			}
 			if !slices.Equal(got, tc.want) {
-				t.Fatalf("ParseCoreLabel(%q) = %v, want %v", tc.value, got, tc.want)
+				t.Fatalf("ParseCoreLabelApps(%q) = %v, want %v", tc.value, got, tc.want)
 			}
 		})
 	}
@@ -97,16 +97,16 @@ func TestParseCoreLabel(t *testing.T) {
 
 // The error names the actual problem, so the wizard note and the preflight
 // error tell the user what is wrong with the label.
-func TestParseCoreLabelMessages(t *testing.T) {
+func TestParseCoreLabelAppsMessages(t *testing.T) {
 	for value, want := range map[string]string{
 		`{"version":1}`:                           "flatpaks is missing or null",
 		`{"flatpaks":[]}`:                         "version is missing or null",
 		`{"version":1,"FLATPAKS":[]}`:             `unknown field "FLATPAKS"`,
 		`{"version":1,"flatpaks":[],"Version":1}`: `unknown field "Version"`,
 	} {
-		_, err := ParseCoreLabel(value, true)
+		_, err := ParseCoreLabelApps(value, true)
 		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("ParseCoreLabel(%s) error = %v, want it to mention %q", value, err, want)
+			t.Errorf("ParseCoreLabelApps(%s) error = %v, want it to mention %q", value, err, want)
 		}
 	}
 }
