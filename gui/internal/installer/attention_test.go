@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -81,7 +82,7 @@ func TestRefusedNextSaysWhy(t *testing.T) {
 			focus: "Password", say: "Password: Enter a password.", invalid: true},
 		{name: "wrong password confirmation", page: pageAccount, set: func(a *app) { a.c.password, a.c.passwordConfirm = secret, wrong },
 			focus: "Confirm password", say: "Confirm password: Passwords do not match.", invalid: true},
-		{name: "wrong groups", page: pageAccount, set: func(a *app) { a.c.extraGroups = "Bad!" },
+		{name: "wrong group in a closed section", page: pageAccount, set: func(a *app) { a.c.extraGroups = "Bad!" },
 			focus: "Additional groups", say: "Additional groups: ", invalid: true},
 		{name: "wrong user key in a closed section", page: pageAccount, set: func(a *app) { a.c.userSSHKey = "nonsense" },
 			focus: "Authorized SSH keys", say: "Authorized SSH keys: ", invalid: true},
@@ -146,6 +147,45 @@ func TestRefusedNextSaysWhy(t *testing.T) {
 			a.changed()
 			wantAnnouncements(t, tt) // a redraw is not an attempt
 		})
+	}
+}
+
+func TestClickedContinueReopensAdvancedPermissions(t *testing.T) {
+	a, _ := newTestApp(t, Options{})
+	ready(t, a)
+	completeAnswers(a)
+	a.page = pageAccount
+	a.changed()
+	tt := ui.NewTester(a.view, 1120, 970)
+	t.Cleanup(tt.Close)
+
+	const section, field = "Advanced permissions", "Additional groups"
+	click := func(name string) {
+		t.Helper()
+		if err := tt.Click(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	closed := func() {
+		t.Helper()
+		if _, ok := tt.AccessByRole(ui.RoleTextField, field); ok {
+			t.Fatalf("%s is available with %s closed", field, section)
+		}
+	}
+	closed()
+	click(section)
+	tt.Advance(time.Second)
+	click(field)
+	tt.Type("Bad!")
+	click(section)
+	closed()
+	tt.Resize(800, 600)
+	click("Continue")
+	if n, ok := tt.AccessByRole(ui.RoleTextField, field); !ok || !n.Focused || n.Offscreen || !n.Invalid || n.Value != "Bad!" {
+		t.Fatalf("%s after refusal: want visible, focused, invalid and holding Bad!; got %+v", field, n)
+	}
+	if n, ok := tt.AccessNamed(`Invalid group name "Bad!".`); !ok || n.Offscreen {
+		t.Fatalf("the error message is not visible: %+v", n)
 	}
 }
 

@@ -44,7 +44,7 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 | Region | Hostname, locale, timezone and optional root SSH public keys. |
 | Secure Boot | When Secure Boot is on, choose whether to enroll the boot key. If enrolling, type the one-time MokManager password using English (US). |
 | Security | Encryption is on by default if a TPM 2.0 is detected. Select **No encryption** to turn it off. For a disk passphrase, use the layout shown at the passphrase field. |
-| Account | User, password, groups and optional user SSH public keys. |
+| Account | User, password, groups and optional user SSH public keys. You can keep the preselected groups. In versions after v0.16.0, open **Advanced permissions** to change them. |
 | Apps | The image's core Flatpaks preview and extra app IDs. |
 | Review | The exact TOML recipe, disk identity and validation issues. |
 | Install | Progress, warnings, saving and checking the recovery key, and outcome. |

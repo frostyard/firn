@@ -44,7 +44,7 @@ var formFields = []struct{ id, name string }{
 	{"system.user.name", "Username"},
 	{fieldPassword, "Password"},
 	{fieldPasswordConfirm, "Confirm password"},
-	{"system.user.groups", "Additional groups"},
+	{fieldUserGroups, "Additional groups"},
 	{fieldUserSSHKey, "Authorized SSH keys"},
 
 	{"system.flatpaks", "Application IDs"},
@@ -53,9 +53,10 @@ var formFields = []struct{ id, name string }{
 	{fieldCorePreview, "Core apps"},
 }
 
-// The SSH key fields sit in sections that can be closed over a wrong key.
+// These fields sit in sections that can be closed over an invalid entry.
 const (
 	fieldRootSSHKey = "system.root_ssh_authorized_key"
+	fieldUserGroups = "system.user.groups"
 	fieldUserSSHKey = "system.user.ssh_authorized_key"
 )
 
@@ -120,6 +121,13 @@ func (a *app) refuseField(id, text string) {
 	switch id {
 	case fieldRootSSHKey:
 		a.advancedSSH = true
+	case fieldUserGroups:
+		// Scroll to the error in the expanded layout, not mid-animation.
+		ui.Current().DisableAnimations()
+		if !a.permissionsOpen {
+			delete(a.controls, id) // the old input may still be folding away
+			a.permissionsOpen = true
+		}
 	case fieldUserSSHKey:
 		a.userSSH = true
 	}
@@ -128,6 +136,9 @@ func (a *app) refuseField(id, text string) {
 		a.refusing = true
 		el.Focus()
 		a.refusing = false
+		if id == fieldUserGroups {
+			a.groupsField.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
 		return
 	}
 	a.focusWanted = id // its page or section is about to be made
@@ -165,5 +176,11 @@ func (a *app) control(el ui.Element, ids ...string) {
 // field shows id's error under f and has refuse focus its control.
 func (a *app) field(id string, f *ui.FieldElement) {
 	f.Error(a.errOf(id))
+	if id == fieldUserGroups {
+		a.groupsField = f.Element
+		if a.focusWanted == id {
+			f.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+	}
 	a.control(f.Control(), id)
 }

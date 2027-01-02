@@ -253,6 +253,9 @@ func TestExternalDesktopKeepsSelectedKeyboard(t *testing.T) {
 	if !ok {
 		t.Fatal("desktop must offer an editable keyboard layout")
 	}
+	if !strings.Contains(strings.Join(keyboard.DescribedBy, " "), "The installer cannot switch this desktop for you.") {
+		t.Errorf("desktop layout hint = %q, want to explain the installer cannot switch it", keyboard.DescribedBy)
+	}
 	tt.ClickAt(keyboard.Bounds.Center())
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("de:nodeadkeys")
