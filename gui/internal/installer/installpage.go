@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/frostyard/frostui"
 
+	"github.com/frostyard/firn/internal/firstboot"
 	"github.com/frostyard/firn/internal/progress"
 )
 
@@ -43,6 +44,12 @@ func (a *app) installHeadline() (string, string) {
 // installPage shows the install as it runs and how it ended. Its parts
 // follow the app's state, and the elapsed time the ticker too.
 func (a *app) installPage() {
+	c := ui.Current()
+	ui.Show(a.shows(func() bool {
+		return a.inst.phase == phaseDone && !pinRestartChecklist(c) && len(a.firstBootOptions().Steps()) > 0
+	}), func() {
+		frostui.Card().Children(a.firstRestartChecklist)
+	})
 	a.follow(func() {
 		switch a.inst.phase {
 		case phaseDone:
@@ -54,6 +61,20 @@ func (a *app) installPage() {
 
 	frostui.Card().Children(func() {
 		a.follow(a.progressPanel)
+	})
+
+	a.follow(func() {
+		if a.inst.phase != phaseDone {
+			return
+		}
+		if notes := a.firstBootOptions().Recovery(); len(notes) > 0 {
+			frostui.Card().Children(func() {
+				frostui.Heading("Secure Boot recovery")
+				for _, note := range notes {
+					frostui.Body(note)
+				}
+			})
+		}
 	})
 
 	ui.Box().Style(s.Columns(s.Tracks(s.Fr(1), s.Fr(1.3))), s.Gap(frostui.SpaceM), s.Align(s.Start)).Children(func() {
@@ -184,34 +205,33 @@ func (a *app) stepRow(i int, title string) {
 	})
 }
 
-// startupNotes is what the new system asks for as it starts the first time.
-func (a *app) startupNotes() []string {
-	var notes []string
-	switch a.c.encryption {
-	case "luks-passphrase":
-		notes = append(notes, "At startup you will be asked for your disk passphrase.")
-	case "tpm2-luks", "tpm2-luks-passphrase":
-		notes = append(notes, "The TPM unlocks the disk automatically at startup.")
+func (a *app) firstBootOptions() firstboot.Options {
+	return firstboot.Options{
+		Encryption:   a.c.encryption,
+		UnlockLayout: a.c.unlockKeyboard.Layout,
+		EnrollMOK:    a.machine.env.SecureBoot && a.c.mok == "enroll",
 	}
-	if a.machine.env.SecureBoot && a.c.mok == "enroll" {
-		// Conditional: firn cannot tell whether the screen will appear, or what
-		// it offers. The steps are those of the Secure Boot guide.
-		// mokutil skips a key that is already in a pending request, which then
-		// keeps the password of the install that made it.
-		// The menu opens on Continue boot, which gives up the request, so a
-		// key press is right only for the countdown. MokManager deletes the
-		// request before it shows the menu, so a restart there loses it too: a
-		// test VM restarted after about 5 minutes. The way back is the key file
-		// on the ESP (secureboot.KeyFile). Anyone with root can replace that
-		// file, so the fingerprint check stays in front of Continue; the guide
-		// has the fingerprint, because it depends on the image.
-		notes = append(notes,
-			"If a blue MOK management screen appears at startup, press a key only if it counts down. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot. If the password is refused, try the one from an earlier install.",
-			"Answer the menu right away. If it is left alone, the machine may restart (a test machine did after about 5 minutes). The enrollment request is then lost, and startup stops at a Security Violation.",
-			"The way back is the key file on the EFI partition: choose OK, and press a key if it counts down. Choose Enroll key from disk, EFI-SYSTEM, snosi-secure-boot-key.cer, then View key 0. Check the fingerprint as the Secure Boot guide at frostyard.github.io/firn says. Only if it matches, press a key to go back, then choose Continue, Yes and Reboot.",
-		)
+}
+
+// With enlarged text, keep only the buttons fixed. The checklist is then
+// first in the normal page scroll, where it cannot crowd out Restart.
+func pinRestartChecklist(c *ui.Context) bool {
+	return c.Preferences().TextScale <= 1
+}
+
+func (a *app) fixedRestartChecklist() {
+	if len(a.firstBootOptions().Steps()) == 0 {
+		return
 	}
-	return notes
+	ui.Column().Style(wizardPadding(12, 10), s.Gap(4), s.NoShrink(true),
+		s.Background(themed(frostui.Chrome)), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(a.firstRestartChecklist)
+}
+
+func (a *app) firstRestartChecklist() {
+	frostui.Heading("First restart")
+	for i, step := range a.firstBootOptions().Steps() {
+		frostui.Body(fmt.Sprintf("%d. %s", i+1, step))
+	}
 }
 
 // outcome is the success or failure panel above the progress, in tone.
@@ -227,15 +247,6 @@ func (a *app) outcome(tone frostui.Tone) {
 				switch {
 				case tone == frostui.Success:
 					headline("Your new system is ready")
-					next := a.startupNotes()
-					if !strings.Contains(a.c.encryption, "luks") {
-						next = append([]string{"Restart when you are ready."}, next...)
-					}
-					ui.Column().Style(s.Gap(frostui.SpaceS)).Children(func() {
-						for _, note := range next {
-							frostui.Body(note)
-						}
-					})
 				case st.stoppedByUser():
 					headline("The installation was stopped")
 					if st.currentName() == "release-disk" || strings.HasPrefix(st.currentName(), "preflight-") {

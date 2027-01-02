@@ -233,7 +233,9 @@ func (a *app) announceInstall(c *ui.Context) {
 		title, subtitle := a.installHeadline()
 		parts := []string{title + ".", subtitle}
 		if phase == phaseDone {
-			parts = append(parts, a.startupNotes()...)
+			options := a.firstBootOptions()
+			parts = append(parts, options.Steps()...)
+			parts = append(parts, options.Recovery()...)
 		}
 		if phase == phaseFailed {
 			if a.inst.failedStep != "" {

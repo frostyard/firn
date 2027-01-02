@@ -57,14 +57,19 @@ type UnlockKeyboard struct {
 	Layout string
 }
 
-// UnlockKeyboardHelp describes only the maps the v1 startup prompt can select.
-func UnlockKeyboardHelp(layout string) string {
-	name := "US"
+// UnlockKeyboardName names the layout used at the disk unlock prompt.
+func UnlockKeyboardName(layout string) string {
 	switch layout {
 	case "de":
-		name = "German (DE)"
+		return "German (DE)"
 	case "fr":
-		name = "French (FR)"
+		return "French (FR)"
+	default:
+		return "US"
 	}
-	return "Startup keyboard: " + name + ". Use the same keys here and at startup. Prefer characters you can type directly on that layout."
+}
+
+// UnlockKeyboardHelp describes only the maps the v1 startup prompt can select.
+func UnlockKeyboardHelp(layout string) string {
+	return "Startup keyboard: " + UnlockKeyboardName(layout) + ". Use the same keys here and at startup. Prefer characters you can type directly on that layout."
 }

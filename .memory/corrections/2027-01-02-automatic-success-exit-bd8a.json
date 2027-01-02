@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "terminal success after system stop",
+  "correction": "Show Closing the installer. without any Enter or scroll instructions when a system stop dismisses a successful outcome automatically.",
+  "evidence": "Review of 11ca456 found that the successful outcome offered Enter and scrolling after an external stop despite quitting without input.",
+  "promoted_to": "internal/tui/install_stop_test.go"
+}

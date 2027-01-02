@@ -528,7 +528,7 @@ func (a *app) mokPage() {
 		mok := a.text(&a.c.mok)
 		ui.RadioGroup(func() {
 			a.control(choiceCard(mok, "enroll", iconKey, "Enroll snosi's key",
-				"At the next boot, MokManager asks for a one-time password to trust the key. Recommended.", nil), "security.mok")
+				"If MokManager offers enrollment at the next boot, use a one-time password to trust the key. Recommended.", nil), "security.mok")
 			choiceCard(mok, "skip", iconSparkle, "Skip enrollment",
 				"For people who manage Secure Boot keys themselves.", nil)
 		}).Style(s.Gap(frostui.SpaceS)).Label("MOK enrollment")

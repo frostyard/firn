@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/frostyard/firn/internal/disk"
+	"github.com/frostyard/firn/internal/firstboot"
 	"github.com/frostyard/firn/internal/pipeline"
 	"github.com/frostyard/firn/internal/progress"
 	"github.com/frostyard/firn/internal/recipe"
@@ -61,7 +62,7 @@ func TestTUIStopProbe(t *testing.T) {
 					},
 				}}
 			}
-			return runTUIInstallWithView(ctx, env, p, installView(p, stops))
+			return runTUIInstallWithView(ctx, env, p, installView(p, stops, firstboot.Options{}))
 		}
 	}
 	o := tuiOptions{secureBoot: "off", tpm: "off", uefi: "on"}

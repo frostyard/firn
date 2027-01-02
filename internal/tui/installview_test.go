@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"path/filepath"
 	"slices"
@@ -457,16 +458,21 @@ func TestDoneShowsSummary(t *testing.T) {
 
 func TestFinalBootInstructions(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		mok      bool
-		terminal progress.Event
+		name                     string
+		mok                      bool
+		terminal                 progress.Event
+		encryption, layout, disk string
 	}{
-		{"enrollment", true, progress.Done{OK: true}},
-		{"no enrollment", false, progress.Done{OK: true}},
-		{"failed enrollment", true, progress.Error{Step: "mok-stage", Code: progress.CodeStepFailed}},
+		{"enrollment with german passphrase", true, progress.Done{OK: true}, "luks-passphrase", "de", "3. At the disk unlock prompt, type your disk passphrase with German (DE) keys."},
+		{"enrollment only", true, progress.Done{OK: true}, "none", "", ""},
+		{"tpm without enrollment", false, progress.Done{OK: true}, "tpm2-luks", "", "1. The TPM normally unlocks the disk automatically."},
+		{"passphrase without enrollment", false, progress.Done{OK: true}, "luks-passphrase", "", "1. At the disk unlock prompt, type your disk passphrase with US keys."},
+		{"neither", false, progress.Done{OK: true}, "none", "", ""},
+		{"failed enrollment", true, progress.Error{Step: "mok-stage", Code: progress.CodeStepFailed}, "luks-passphrase", "de", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := startedModel(t) // 80×24
+			m.boot.Encryption, m.boot.UnlockLayout = tc.encryption, tc.layout
 			if tc.mok {
 				m, _ = apply(t, m, progress.StepStart{Index: 2, Name: "mok-stage"})
 			}
@@ -481,18 +487,24 @@ func TestFinalBootInstructions(t *testing.T) {
 			lines := strings.Split(strings.TrimSuffix(ansi.Strip(m.View()), "\n"), "\n")
 			visible := strings.Join(strings.Fields(strings.Join(lines[max(0, len(lines)-m.height):], " ")), " ")
 			nextBoot := "Restart the computer and boot from the installed disk."
-			enroll := "If the blue MokManager menu appears, answer it right away."
+			enroll := "1. If the blue MokManager screen counts down, press a key."
 			if strings.Contains(visible, nextBoot) != m.result.Done {
 				t.Errorf("unexpected restart guidance: %s", visible)
 			}
 			if m.result.Done && tc.mok {
-				for _, want := range []string{enroll, "choose Enroll MOK, then Continue and Yes", "one-time MokManager password", "choose Reboot", "choose Continue boot"} {
+				for _, want := range []string{enroll, "choose Enroll MOK right away if offered, not Continue boot", "2. To finish enrolling, choose Continue, then Yes", "English (US) keys, then choose Reboot", "For a request you did not expect, choose Continue boot."} {
 					if !strings.Contains(visible, want) {
 						t.Errorf("visible screen lacks %q: %s", want, visible)
 					}
 				}
 			} else if strings.Contains(visible, enroll) {
 				t.Errorf("unexpected MokManager guidance: %s", visible)
+			}
+			if tc.disk != "" && !strings.Contains(visible, tc.disk) {
+				t.Errorf("visible screen lacks %q: %s", tc.disk, visible)
+			}
+			if tc.disk == "" && (strings.Contains(visible, "disk passphrase") || strings.Contains(visible, "TPM")) {
+				t.Errorf("unexpected disk unlock guidance: %s", visible)
 			}
 			if m.result.Done {
 				if !strings.Contains(visible, "Press Enter to exit the installer (this does not restart the computer).") {
@@ -505,6 +517,45 @@ func TestFinalBootInstructions(t *testing.T) {
 			requireQuit(t, cmd)
 		})
 	}
+}
+
+func TestSuccessKeepsAppWarningsVisibleAndScrollsDetails(t *testing.T) {
+	m := startedModel(t) // 80×24
+	m.boot.Encryption, m.boot.UnlockLayout = "luks-passphrase", "de"
+	m, _ = apply(t, m, progress.StepStart{Index: 2, Name: "mok-stage"})
+	for _, app := range []string{"org.gnome.Calendar", "org.gnome.Characters", "org.gnome.Contacts", "org.gnome.Maps", "org.gnome.Music"} {
+		m, _ = apply(t, m, progress.Warning{Code: progress.CodeFlatpakUnreachable, Message: app})
+	}
+	items := make([]progress.SummaryItem, 30)
+	for i := range items {
+		items[i] = progress.SummaryItem{Code: progress.CodeGroupMissing, Detail: fmt.Sprintf("optional group %d", i)}
+	}
+	m, _ = apply(t, m, progress.Summary{Items: items})
+	m, _ = apply(t, m, progress.Done{OK: true})
+	check := func(m installModel, wants ...string) {
+		t.Helper()
+		view := ansi.Strip(m.View())
+		if lines := len(strings.Split(view, "\n")); lines > m.height {
+			t.Errorf("frame is %d lines, terminal height %d:\n%s", lines, m.height, view)
+		}
+		for _, want := range append(wants, "install complete", "First restart:", "German (DE) keys", "Press Enter to exit the installer") {
+			if !strings.Contains(view, want) {
+				t.Errorf("missing %q from screen:\n%s", want, view)
+			}
+		}
+	}
+	check(m, "org.gnome.Calendar", "org.gnome.Music", "Up/Down or PgUp/PgDn")
+	m, cmd := key(t, m, tea.KeyPgDown)
+	requireNoQuit(t, cmd)
+	check(m, "optional group")
+	m, cmd = key(t, m, tea.KeyEnd)
+	requireNoQuit(t, cmd)
+	check(m, "snosi-secure-boot-key.cer", "fingerprint in View key 0")
+	m, cmd = key(t, m, tea.KeyHome)
+	requireNoQuit(t, cmd)
+	check(m, "org.gnome.Calendar")
+	_, cmd = key(t, m, tea.KeyEnter)
+	requireQuit(t, cmd)
 }
 
 func TestFailureShowsSummaryAndRecentWarnings(t *testing.T) {

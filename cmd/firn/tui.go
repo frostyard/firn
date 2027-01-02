@@ -16,6 +16,7 @@ import (
 	"syscall"
 
 	"github.com/frostyard/firn/internal/bootcimg"
+	"github.com/frostyard/firn/internal/firstboot"
 	"github.com/frostyard/firn/internal/pipeline"
 	"github.com/frostyard/firn/internal/platform"
 	"github.com/frostyard/firn/internal/progress"
@@ -241,10 +242,11 @@ func runTUIAttempt(parent context.Context, o tuiOptions, rt tuiRuntime, stops <-
 // consumer.
 func runTUIInstall(ctx context.Context, env *pipeline.Env, l *recipe.Loaded, stops <-chan os.Signal) (tui.InstallResult, error) {
 	p := steps.Assemble(l)
-	return runTUIInstallWithView(ctx, env, p, installView(p, stops))
+	boot := firstboot.Options{Encryption: l.Recipe.Security.Encryption, UnlockLayout: l.Recipe.Security.UnlockLayout}
+	return runTUIInstallWithView(ctx, env, p, installView(p, stops, boot))
 }
 
-func installView(p *pipeline.Pipeline, stops <-chan os.Signal) func(context.Context, <-chan progress.Event, context.CancelFunc, func()) (tui.InstallResult, error) {
+func installView(p *pipeline.Pipeline, stops <-chan os.Signal, boot firstboot.Options) func(context.Context, <-chan progress.Event, context.CancelFunc, func()) (tui.InstallResult, error) {
 	preflight := 0
 	for _, step := range p.Steps {
 		if !step.Preflight {
@@ -253,7 +255,7 @@ func installView(p *pipeline.Pipeline, stops <-chan os.Signal) func(context.Cont
 		preflight++
 	}
 	return func(ctx context.Context, events <-chan progress.Event, cancel context.CancelFunc, acknowledge func()) (tui.InstallResult, error) {
-		return tui.RunInstall(ctx, events, cancel, acknowledge, stops, preflight)
+		return tui.RunInstall(ctx, events, cancel, acknowledge, stops, preflight, boot)
 	}
 }
 

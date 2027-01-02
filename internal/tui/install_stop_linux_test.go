@@ -9,6 +9,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/frostyard/firn/internal/firstboot"
 	"github.com/frostyard/firn/internal/progress"
 )
 
@@ -61,7 +62,7 @@ func TestRunInstallWaitsForPreflightToUnwindOnParentStop(t *testing.T) {
 			stops <- os.Interrupt // allow the view to close on failure
 		}
 	}()
-	result, err := RunInstall(parent, events, cancel, nil, stops, 1)
+	result, err := RunInstall(parent, events, cancel, nil, stops, 1, firstboot.Options{})
 	cancel()
 	<-producerDone
 	if err != nil || !result.StoppedEarly || result.ErrorMessage != "preflight unwound" {

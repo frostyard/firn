@@ -244,38 +244,70 @@ func TestRecoveryKeyDialogFits(t *testing.T) {
 
 // The finish screen's instructions for the first start are spoken too.
 func TestAnnounceFirstStartInstructions(t *testing.T) {
-	mokNotes := []string{
-		"If a blue MOK management screen appears at startup, press a key only if it counts down. If it offers Enroll MOK, choose it, then Continue and Yes, enter your one-time password, then reboot. If the password is refused, try the one from an earlier install.",
-		"Answer the menu right away. If it is left alone, the machine may restart (a test machine did after about 5 minutes). The enrollment request is then lost, and startup stops at a Security Violation.",
-		"The way back is the key file on the EFI partition: choose OK, and press a key if it counts down. Choose Enroll key from disk, EFI-SYSTEM, snosi-secure-boot-key.cer, then View key 0. Check the fingerprint as the Secure Boot guide at frostyard.github.io/firn says. Only if it matches, press a key to go back, then choose Continue, Yes and Reboot.",
-	}
-	mok := strings.Join(mokNotes, " ")
+	const (
+		menu   = "If the blue MokManager screen counts down, press a key. For the expected enrollment, choose Enroll MOK right away if offered, not Continue boot."
+		enroll = "To finish enrolling, choose Continue, then Yes. Type the one-time password with English (US) keys, then choose Reboot."
+		german = "At the disk unlock prompt, type your disk passphrase with German (DE) keys."
+		us     = "At the disk unlock prompt, type your disk passphrase with US keys."
+		tpm    = "The TPM normally unlocks the disk automatically."
+	)
 	for _, tc := range []struct {
-		encryption, mok string
-		secureBoot      bool
-		want            string
+		name, encryption, mok, layout string
+		secureBoot                    bool
+		steps                         []string
 	}{
-		{"none", "enroll", true, " " + mok},
-		{"tpm2-luks", "enroll", true, " The TPM unlocks the disk automatically at startup. " + mok},
-		{"luks-passphrase", "skip", true, " At startup you will be asked for your disk passphrase."},
-		{"none", "enroll", false, ""},
+		{"enroll and german passphrase", "luks-passphrase", "enroll", "de", true, []string{menu, enroll, german}},
+		{"enroll without encryption", "none", "enroll", "", true, []string{menu, enroll}},
+		{"enroll with tpm", "tpm2-luks", "enroll", "", true, []string{menu, enroll, tpm}},
+		{"tpm with fallback", "tpm2-luks-passphrase", "skip", "fr", true, []string{tpm + " If prompted, type your disk passphrase with French (FR) keys."}},
+		{"skip with passphrase", "luks-passphrase", "skip", "", true, []string{us}},
+		{"neither", "none", "enroll", "", false, nil},
 	} {
-		a, _, tt := reviewReady(t)
-		tt.UseScreenReader()
-		a.c.encryption, a.c.mok, a.machine.env.SecureBoot = tc.encryption, tc.mok, tc.secureBoot
-		a.page, a.inst.phase = pageInstall, phaseRunning
-		a.changed()
-		tt.Frame()
-		tt.Announcements()
-		a.inst.phase = phaseDone
-		a.changed()
-		wantAnnouncements(t, tt, displayName(a.c.entry.Name)+" is installed. Remove the installation media, then restart into your new system."+tc.want)
-		for _, note := range a.startupNotes() {
-			if !tt.HasText(note) {
-				t.Errorf("%+v: not shown: %q in %q", tc, note, tt.Texts())
+		t.Run(tc.name, func(t *testing.T) {
+			a, _ := newTestApp(t, Options{Kiosk: true})
+			a.c.encryption, a.c.mok, a.c.unlockKeyboard.Layout, a.machine.env.SecureBoot = tc.encryption, tc.mok, tc.layout, tc.secureBoot
+			if tc.layout != "" {
+				a.c.keyboard = tc.layout
 			}
-		}
-		tt.Close()
+			a.page, a.inst.phase = pageInstall, phaseRunning
+			const width, height = 800, 562
+			tt := ui.NewTester(a.view, width, height)
+			t.Cleanup(tt.Close)
+			tt.UseScreenReader()
+			tt.Frame()
+			tt.Announcements()
+			a.inst.phase = phaseDone
+			a.changed()
+			tt.Frame()
+			spoken := strings.Join(tt.Announcements(), " ")
+			wantOpening := displayName(a.c.entry.Name) + " is installed. Remove the installation media, then restart into your new system."
+			restart := insideViewport(t, tt, "Restart", width, height)
+			var after float32
+			for i, step := range tc.steps {
+				label := fmt.Sprintf("%d. %s", i+1, step)
+				bounds := insideViewport(t, tt, label, width, height)
+				if bounds.Y < after || bounds.Y+bounds.H > restart.Y {
+					t.Errorf("step %q not in order above Restart: %v", label, bounds)
+				}
+				after = bounds.Y + bounds.H
+				wantOpening += " " + step
+			}
+			if !strings.HasPrefix(spoken, wantOpening) {
+				t.Fatalf("announcement = %q, want prefix %q", spoken, wantOpening)
+			}
+			if tc.secureBoot && tc.mok == "enroll" {
+				for _, text := range []string{"from the blue menu loses a pending enrollment", "password is refused", "snosi-secure-boot-key.cer", "fingerprint in View key 0", "before enrolling it"} {
+					if !strings.Contains(spoken, text) {
+						t.Errorf("announcement omits %q: %s", text, spoken)
+					}
+				}
+			} else if spoken != wantOpening || tt.HasText("Secure Boot recovery") {
+				t.Errorf("unexpected recovery guidance: %q", spoken)
+			}
+			if (len(tc.steps) > 0) != tt.HasText("First restart") {
+				t.Errorf("unexpected first restart heading: %q", tt.Texts())
+			}
+		})
 	}
 }
 
