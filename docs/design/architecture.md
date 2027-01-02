@@ -522,7 +522,8 @@ pipeline in-process.
   (`app.openConfirm`, `confirmDialog`). Any finished rescan closes the
   dialog and clears the typed path, whether or not a disk changed. If you
   had already opened the confirmation and the disk is still selected,
-  Review asks you to check it and confirm again (`app.setDisks`).
+  Review asks you to check it and confirm again (`app.setDisks`). A keyboard
+  restart preserves that reminder, not the dialog or anything typed in it.
   During the install, Stop cancels the pipeline's context so it unwinds
   its cleanups, and the pipeline's own returned error is kept on the
   outcome screen

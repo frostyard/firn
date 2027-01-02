@@ -16,7 +16,8 @@ import (
 	"github.com/frostyard/firn/internal/recipe"
 )
 
-func TestKioskKeyboard(t *testing.T) {
+func fakeKeyboardSupervisor(t *testing.T) {
+	t.Helper()
 	socket := filepath.Join(t.TempDir(), "kb")
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
@@ -62,6 +63,10 @@ func TestKioskKeyboard(t *testing.T) {
 	}()
 	t.Cleanup(func() { _ = listener.Close(); <-done })
 	t.Setenv(keyboardSocketEnv, socket)
+}
+
+func TestKioskKeyboard(t *testing.T) {
+	fakeKeyboardSupervisor(t)
 	start := func() *app {
 		a, _ := newTestApp(t, Options{Kiosk: true, SecureBoot: "on"})
 		if err := a.startKeyboard(Options{Kiosk: true}); err != nil {
@@ -194,6 +199,69 @@ func TestKioskKeyboard(t *testing.T) {
 		t.Fatal("returning to MokManager entry did not restore US and keep the original answers")
 	}
 
+}
+
+func TestDiskConfirmationWarningSurvivesKioskKeyboardRestarts(t *testing.T) {
+	fakeKeyboardSupervisor(t)
+	opts := Options{Kiosk: true, SecureBoot: "off", TPM: "off"}
+	start := func() (*app, *testQueue) {
+		a, q := newTestApp(t, opts)
+		if err := a.startKeyboard(opts); err != nil {
+			t.Fatal(err)
+		}
+		a.kb.canType = func(string) bool { return true }
+		a.keyboardReady()
+		return a, q
+	}
+	relaunch := func(wantPage page, wantLayout string) (*app, *testQueue, *ui.Tester) {
+		a, q := start()
+		if a.page != wantPage || a.kb.active != wantLayout {
+			t.Fatalf("restart opened page %v with %s, want page %v with %s", a.page, a.kb.active, wantPage, wantLayout)
+		}
+		if a.confirmOpen || a.confirmText != "" {
+			t.Fatal("restart restored the dialog or its typed path")
+		}
+		ready(t, a) // load the startup scan and image preview
+		a.changed()
+		tt := ui.NewTester(a.view, 1120, 760)
+		t.Cleanup(tt.Close)
+		return a, q, tt
+	}
+
+	a, _ := start()
+	ready(t, a)
+	a.c.keyboard = "de"
+	a.chooseKeyboard()
+	completeAnswers(a)
+	a.furthest = pageReview
+	a.goTo(pageReview)
+	if !a.leaving {
+		t.Fatal("first Review did not request the German keyboard")
+	}
+	a, _, tt := relaunch(pageReview, "de")
+	if tt.HasText(rescannedLine) {
+		t.Fatal("keyboard restart warned on the first Review, before any confirmation")
+	}
+	typeConfirmation(t, a, tt)
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Alt, ui.Key3)
+	if !a.leaving {
+		t.Fatal("returning to Storage did not request the US keyboard")
+	}
+	a, q, tt := relaunch(pageStorage, "us")
+	tt.Key(ui.Ctrl, ui.KeyR)
+	if !a.disksLoading {
+		t.Fatal("rescan did not start on Storage")
+	}
+	waitForScan(t, a, q, tt)
+	tt.Key(ui.Alt, ui.Key9)
+	if !a.leaving {
+		t.Fatal("returning to Review did not request the German keyboard")
+	}
+	a, _, tt = relaunch(pageReview, "de")
+	assertClosedByRescan(t, a, tt)
 }
 
 func TestReviewEditsKeyboardOnWelcome(t *testing.T) {
