@@ -337,7 +337,6 @@ func (a *app) decodeKeyboardState(state []byte) bool {
 		}
 	}
 	a.furthest = max(a.page, a.furthest)
-	a.rescanned = a.disksScanned
 	switch a.page {
 	case pageMOK:
 		a.focusWanted = "security.mok"

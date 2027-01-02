@@ -192,6 +192,9 @@ func TestAnnounceMatchingDiskPath(t *testing.T) {
 	for _, n := range tt.Access().Nodes {
 		if n.Role == ui.RoleTextField && n.Label == label {
 			found = true
+			if n.Placeholder != "" || n.Value != "" {
+				t.Errorf("confirmation field looks filled: placeholder %q, value %q", n.Placeholder, n.Value)
+			}
 			if n.Description != description {
 				t.Errorf("confirmation field description = %q, want %q", n.Description, description)
 			}
@@ -201,6 +204,14 @@ func TestAnnounceMatchingDiskPath(t *testing.T) {
 		t.Fatal("confirmation field was not in the accessibility tree")
 	}
 	wantAnnouncements(t, tt)
+	if n, ok := tt.AccessByRole(ui.RoleButton, "Erase and install"); !ok || !n.Disabled {
+		t.Fatal("empty path did not disable Erase and install")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !a.confirmOpen || a.installing() {
+		t.Fatal("empty path let the install proceed")
+	}
+	wantAnnouncements(t, tt, label+": The path does not match.")
 	tt.Type("/dev/sda")
 	if n, ok := tt.AccessByRole(ui.RoleButton, "Erase and install"); !ok || !n.Disabled {
 		t.Fatal("wrong path did not disable Erase and install")

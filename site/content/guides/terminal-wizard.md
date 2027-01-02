@@ -68,7 +68,7 @@ Extra Flatpak application IDs accept commas, spaces or newlines.
 
 ## Review, confirm and watch
 
-The review page shows the exact recipe to install. Choose **Install**, **Start over**, or **Quit without installing**. Install asks you to type the disk path exactly before the pipeline starts.
+The review page shows the exact recipe to install. Choose **Install**, **Start over**, or **Quit without installing**. Install asks you to type the exact disk path shown in the warning above the input before the pipeline starts.
 
 The installer checks the chosen disk in preflight, before initial partitioning writes, and before writing the root partition type on systemd-boot installs. For the last check it also compares the disk with the device opened before unmounting. If it cannot verify the disk, it stops without making that write. The checks do not cover other later writes or undo any writes already made. Restart the wizard and choose the target disk again.
 

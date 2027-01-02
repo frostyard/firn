@@ -400,7 +400,7 @@ func (a *app) confirmDialog() {
 			}
 		})
 		ui.Field("Type "+target+" to confirm", func() {
-			input := ui.TextInput(typed).Placeholder(target).OnSubmit(install)
+			input := ui.TextInput(typed).OnSubmit(install)
 			a.control(input.Style(s.Font("monospace")).AutoFocus(), fieldConfirm)
 		}).Description("Erase and install becomes available when the path matches.")
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Justify(s.End)).Children(func() {

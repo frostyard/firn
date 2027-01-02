@@ -211,7 +211,7 @@ tmux new-session -d -s "$S" -x 80 -y 24 'sudo /tmp/firn; echo "FIRN-EXIT:$?"; sl
 
 # ---- wizard page script (contract with internal/tui/wizard_pages.go;
 # page titles and field order must stay in sync) ----
-expect_screen '^[┃│|[:space:]]*snosi installer[[:space:]]*$' # welcome note title
+expect_screen '^[┃│|[:space:]]*Install an operating system[[:space:]]*$' # welcome note title
 # This harness intentionally uses non-Secure-Boot OVMF and therefore does not
 # exercise the conditional MOK page. Assert the engine's probe result before
 # sending the first key so a firmware/configuration change fails actionably.
@@ -227,7 +227,7 @@ tmux send-keys -t "$S" BTab
 expect_screen '^[┃│|[:space:]]*Choose your system[[:space:]]*$'
 # Exercise the preceding boundary back to the welcome screen.
 tmux send-keys -t "$S" BTab
-expect_screen '^[┃│|[:space:]]*snosi installer[[:space:]]*$'
+expect_screen '^[┃│|[:space:]]*Install an operating system[[:space:]]*$'
 tmux send-keys -t "$S" Enter
 accept_field 'Keyboard layout'
 expect_screen '^[┃│|[:space:]]*Choose your system[[:space:]]*$'

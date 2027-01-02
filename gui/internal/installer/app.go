@@ -167,9 +167,11 @@ type app struct {
 	showHelp    bool
 	confirmOpen bool
 	confirmText string
-	// rescanned is set when a rescan finishes, so the review asks the user
-	// to check the disk and confirm again; opening the confirmation clears it.
-	rescanned bool
+	// A confirmation attempt stays tied to this disk even if the person
+	// closes the dialog to go back and rescan.
+	confirmStarted bool
+	// The review asks for a fresh confirmation after a scan invalidates an attempt.
+	confirmInvalidated bool
 	// diskTouched says that an earlier install attempt may have changed a disk.
 	diskTouched bool
 	askQuit     bool
@@ -229,7 +231,7 @@ func (a *app) openWindow(create func(mygo.WindowOptions) *mygo.Window, workArea 
 		width, height = min(width, area.Width), min(height, area.Height)
 	}
 	return create(mygo.WindowOptions{
-		Title:  "Install snosi",
+		Title:  welcomeTitle,
 		Width:  width,
 		Height: height,
 		// Leave space for window decorations and desktop panels at 800×600.
@@ -554,9 +556,10 @@ func (a *app) rescan() {
 func (a *app) setDisks(disks []diskInfo, err error) {
 	// Any rescan closes the confirmation and forgets the typed path, changed
 	// disk or not, so a typed path never confirms a disk the dialog did not
-	// show; the review says why.
+	// show. Only warn if someone already opened the confirmation.
 	a.confirmOpen, a.confirmText = false, ""
-	a.rescanned = a.disksScanned
+	a.confirmInvalidated = a.confirmInvalidated || a.confirmStarted
+	a.confirmStarted = false
 	a.disksLoading = false
 	a.disks, a.disksErr = disks, ""
 	if err != nil {
@@ -598,6 +601,9 @@ func (a *app) setDisks(disks []diskInfo, err error) {
 // setDiskChoice updates both the reviewed recipe path and its in-memory
 // identity. It only takes a snapshot from a disk the picker actually shows.
 func (a *app) setDiskChoice(choice disk.Selection) {
+	if a.diskChoice != choice {
+		a.confirmStarted, a.confirmInvalidated = false, false
+	}
 	a.diskChoice = choice
 	a.c.disk = choice.Path
 }
@@ -797,8 +803,8 @@ func (a *app) openConfirm() {
 		return
 	}
 	a.confirmText = ""
-	a.rescanned = false
-	a.confirmOpen = true
+	a.confirmInvalidated = false
+	a.confirmOpen, a.confirmStarted = true, true
 }
 
 // --- install ---

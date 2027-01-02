@@ -25,7 +25,7 @@ func TestWelcomeTitle(t *testing.T) {
 	form.Init()
 	view := ansi.Strip(form.View())
 	for line := range strings.SplitSeq(view, "\n") {
-		if strings.Trim(line, "┃│| \t") == "snosi installer" {
+		if strings.Trim(line, "┃│| \t") == "Install an operating system" {
 			return
 		}
 	}
@@ -1338,10 +1338,18 @@ func TestValidateTypedDisk(t *testing.T) {
 	}
 }
 
-func TestConfirmFormRefusesAWrongDisk(t *testing.T) {
+func TestConfirmFormRequiresExactDisk(t *testing.T) {
 	w := &wizard{}
 	w.c.disk = "/dev/vda"
 	m := newPageModel(w, w.confirmForm())
+	pumpKeys(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	if got := strings.Count(m.View(), w.c.disk); got != 1 {
+		t.Fatalf("disk path should appear once, above the empty input (found %d):\n%s", got, m.View())
+	}
+	pumpKeys(t, m, keyEnter)
+	if m.form.State != huh.StateNormal || !strings.Contains(m.View(), "type /dev/vda exactly") {
+		t.Fatalf("empty path was not refused:\n%s", m.View())
+	}
 	pumpKeys(t, m, seq(typeKeys("/dev/sda"), one(keyEnter))...)
 	if m.form.State != huh.StateNormal || focusedValue(m) != "/dev/sda" {
 		t.Fatalf("wrong disk was not refused: state=%v focus=%q", m.form.State, focusedValue(m))

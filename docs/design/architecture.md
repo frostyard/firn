@@ -520,11 +520,12 @@ pipeline in-process.
   separately from the peer warning, path input, and action buttons. While a
   disk scan runs, the dialog does not open and the install does not start
   (`app.openConfirm`, `confirmDialog`). Any finished rescan closes the
-  dialog and clears the typed path, whether or not a disk changed, and the
-  review then says the disks were rescanned and to check the disk and
-  confirm again (`app.setDisks`). During the install,
-  Stop cancels the pipeline's context so it unwinds its cleanups, and the
-  pipeline's own returned error is kept on the outcome screen
+  dialog and clears the typed path, whether or not a disk changed. If you
+  had already opened the confirmation and the disk is still selected,
+  Review asks you to check it and confirm again (`app.setDisks`).
+  During the install, Stop cancels the pipeline's context so it unwinds
+  its cleanups, and the pipeline's own returned error is kept on the
+  outcome screen
   (`installState.finish`). For `tpm2-luks`, the GUI delivers the
   `recovery_key` event to the dialog and blocks the emitting pipeline
   before it formats the LUKS partition. Context cancellation ends the
