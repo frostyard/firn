@@ -65,7 +65,7 @@ func ParseCoreLabel(value string, present bool) ([]string, error) {
 }
 
 // ParseCoreLabelApps is ParseCoreLabel keeping each app's display name, for
-// the wizard's preview.
+// preview and progress messages.
 func ParseCoreLabelApps(value string, present bool) ([]CoreApp, error) {
 	if !present {
 		return nil, nil

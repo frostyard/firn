@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/frostyard/firn/internal/flatpak"
 	"github.com/frostyard/firn/internal/pipeline"
 	"github.com/frostyard/firn/internal/progress"
 	"github.com/frostyard/firn/internal/runner"
@@ -61,6 +62,8 @@ func TestLongInstallStepsReportProgress(t *testing.T) {
 	t.Run("flatpaks", func(t *testing.T) {
 		var events []progress.Event
 		var downloads int
+		wantIDs := []string{"org.mozilla.firefox", "org.kde.okular"}
+		wantNames := []string{"org.mozilla.firefox", "Okular"}
 		fake := runner.NewFake(func(ctx context.Context, tool string, args ...string) ([]byte, error) {
 			if tool == "du" {
 				return []byte("0\t/x\n"), nil
@@ -68,10 +71,14 @@ func TestLongInstallStepsReportProgress(t *testing.T) {
 			if tool != "env" || !slices.Contains(args, "install") {
 				return nil, nil
 			}
-			downloads++
 			app := args[len(args)-1]
+			if downloads >= len(wantIDs) || app != wantIDs[downloads] {
+				t.Fatalf("unexpected app ID in download %d: %q", downloads+1, app)
+			}
+			name := wantNames[downloads]
+			downloads++
 			last, ok := events[len(events)-1].(progress.StepActivity)
-			want := fmt.Sprintf("Getting %s (app %d of 2).", app, downloads)
+			want := fmt.Sprintf("Getting %s (app %d of 2).", name, downloads)
 			if !ok || last.Message != want || last.Completed != downloads-1 || last.Total != 2 {
 				t.Fatalf("activity before %s runs = %+v, want %q", app, last, want)
 			}
@@ -82,7 +89,7 @@ func TestLongInstallStepsReportProgress(t *testing.T) {
 			_, _ = io.WriteString(stderr, "Installing app/"+app+"/x86_64/stable\n") // wrong stream
 			_, _ = io.WriteString(stdout, "Installing runtime/org.gnome.Platform/x86_64/49\n")
 			_, _ = io.WriteString(stdout, "Installing app/"+app+"/x86_64/stable\n")
-			want = fmt.Sprintf("Installing %s (app %d of 2).", app, downloads)
+			want = fmt.Sprintf("Installing %s (app %d of 2).", name, downloads)
 			if got := activityMessages(t, events); got[len(got)-1] != want || len(got) != 2+3*downloads {
 				t.Fatalf("activity during %s = %q, want last %q", app, got, want)
 			}
@@ -93,7 +100,8 @@ func TestLongInstallStepsReportProgress(t *testing.T) {
 		}, bootcFixtureLookPath)
 		index := slices.IndexFunc(assembled.Steps, func(s pipeline.Step) bool { return s.Name == "flatpaks" })
 		env := &pipeline.Env{Recipe: &l.Recipe, Runner: fake, CurrentStep: index, TargetDir: t.TempDir(),
-			Emitter: progress.EmitterFunc(func(e progress.Event) error { events = append(events, e); return nil })}
+			CoreFlatpaks: []flatpak.CoreApp{{ID: "org.kde.okular", Name: "Okular"}},
+			Emitter:      progress.EmitterFunc(func(e progress.Event) error { events = append(events, e); return nil })}
 		if err := assembled.Steps[index].Run(t.Context(), env); err != nil {
 			t.Fatal(err)
 		}

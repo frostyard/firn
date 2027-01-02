@@ -160,7 +160,7 @@ func TestCoreFlatpaksValidLabelIsKeptForTheFlatpakStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"org.kde.okular", "org.kde.kcalc"}; !slices.Equal(env.CoreFlatpaks, want) {
+	if want := []flatpak.CoreApp{{ID: "org.kde.okular", Name: "Okular"}, {ID: "org.kde.kcalc", Name: "KCalc"}}; !slices.Equal(env.CoreFlatpaks, want) {
 		t.Fatalf("CoreFlatpaks = %v, want %v", env.CoreFlatpaks, want)
 	}
 	if len(env.Summary) != 0 {
@@ -193,7 +193,7 @@ func TestRunFlatpaksMergesExplicitThenCore(t *testing.T) {
 		`flatpaks = ["org.mozilla.firefox", "org.kde.okular", "org.mozilla.firefox"]`+"\n")
 	env := &pipeline.Env{
 		Recipe: &l.Recipe, Runner: r, TargetDir: target,
-		CoreFlatpaks: []string{"org.kde.okular", "org.kde.kcalc"},
+		CoreFlatpaks: []flatpak.CoreApp{{ID: "org.kde.okular", Name: "Okular"}, {ID: "org.kde.kcalc", Name: "KCalc"}},
 		Emitter:      progress.EmitterFunc(func(progress.Event) error { return nil }),
 	}
 	if err := os.MkdirAll(target, 0o755); err != nil {

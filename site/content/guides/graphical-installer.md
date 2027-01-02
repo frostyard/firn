@@ -54,6 +54,10 @@ and explains that Frostyard systems get updates automatically. In those versions
 open **Advanced options** to see the install references. In v0.16.0, the references
 are on the system cards.
 
+On **Apps**, leave **Application IDs** blank if you don't want to add any
+extras. In v0.16.0, the IDs you see in an empty field are examples, not
+selections. Later versions show the examples below the field instead.
+
 On the graphical snosi ISO, the Welcome page checks the connection before
 letting you choose a system. The installer needs internet access to download
 the system. If no connection is detected, the installer checks again automatically.
@@ -191,6 +195,6 @@ In **Check my copy**, the installer hides the key and QR and asks for two groups
 
 ![Demo recovery-key screen with four numbered groups and USB, QR and check options](../assets/09c-recovery-key-800x600-light.png)
 
-Getting the system image, writing it to disk and installing apps can take several minutes. During these steps the installer shows what it is doing and how long the step has been running, rather than guessing a percentage. When apps need to be downloaded, it shows the current app ID, its place in the list, and how many downloads it has tried.
+Getting the system image, writing it to disk and installing apps can take several minutes. During these steps the installer shows what it is doing and how long the step has been running, rather than guessing a percentage. See [app download progress](flatpaks.md#read-app-download-progress) for what the app counter means.
 
 After completion, read warnings and the summary. When shown, the headless command refers to a private session below `/run/firn`, retained until reboot. If a disk check fails (`disk_choice_changed`), including during root retagging, the installer offers **Choose disk again** instead of this command. If a confirmed release fails or the plan changes (`disk_release_blocked`), **Try again** rescans disks and requires a new review and typed confirmation. See [troubleshooting](../reference/troubleshooting.md) for failures and diagnostics.

@@ -103,9 +103,9 @@ func (a *app) progressPanel() {
 		frostui.Body(activity.Message)
 		frostui.Muted(progress.LongStepWait + " " + humanDuration(time.Since(st.stepStarted)) + " elapsed in this step.").Style(s.FontFeatures("tnum"))
 		if activity.Total > 0 {
-			label := fmt.Sprintf("App downloads tried: %d of %d", activity.Completed, activity.Total)
+			label := fmt.Sprintf("Processed %d of %d apps", activity.Completed, activity.Total)
 			frostui.Body(label)
-			ui.ProgressBar(float64(activity.Completed) / float64(activity.Total)).Label("App download attempts")
+			ui.ProgressBar(float64(activity.Completed) / float64(activity.Total)).Label(label)
 		}
 		return
 	}

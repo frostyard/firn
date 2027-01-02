@@ -787,8 +787,8 @@ func (a *app) appsPage() {
 	frostui.Card().Children(func() {
 		cardHeader(iconDownload, "More apps", "Any Flatpak from Flathub, by application ID.")
 		a.field("system.flatpaks", ui.Field("Application IDs", func() {
-			ui.TextArea(a.text(&a.c.flatpaksRaw)).Lines(3, 8).Placeholder("org.mozilla.firefox\nio.github.celluloid_player.Celluloid").Style(s.Font("monospace"))
-		}).Description("Separate IDs with spaces, commas or new lines."))
+			ui.TextArea(a.text(&a.c.flatpaksRaw)).Lines(3, 8).Style(s.Font("monospace"))
+		}).Description("Separate IDs with spaces, commas or new lines. Examples: org.mozilla.firefox, io.github.celluloid_player.Celluloid."))
 		a.follow(func() {
 			if ids := splitList(a.c.flatpaksRaw); len(ids) > 0 {
 				ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
