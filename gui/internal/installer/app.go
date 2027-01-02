@@ -1255,9 +1255,16 @@ func (a *app) sidebar() {
 				ui.Icon(logo).Style(s.FontSize(22), s.TextColor(k.OnGradient))
 			})
 			ui.Column().Children(func() {
+				systemChosen := a.furthest >= pageStorage
+				title := "Installer"
+				if systemChosen {
+					title = "snosi"
+				}
 				size := frostui.TextSize(17)
-				ui.Text("snosi").Style(s.FontSize(size), s.FontWeight(720), s.LetterSpacing(-0.04*size), s.SingleLine(true))
-				frostui.Caption("Installer").Style(s.SingleLine(true))
+				ui.Text(title).Style(s.FontSize(size), s.FontWeight(720), s.LetterSpacing(-0.04*size), s.SingleLine(true))
+				if systemChosen {
+					frostui.Caption("Installer").Style(s.SingleLine(true))
+				}
 			})
 		})
 		ui.ScrollView().Style(s.Grow(1), s.Align(s.Stretch), s.Gap(2)).Children(func() {
