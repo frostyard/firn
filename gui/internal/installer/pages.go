@@ -700,22 +700,25 @@ func (a *app) accountPage() {
 
 	ui.Show(createUser, func() {
 		frostui.Card().Children(func() {
-			cardHeader(iconShield, "Groups", "Preselected for "+displayName(a.c.entry.Name)+". Groups the image lacks are skipped at install.")
-			grid(2).Style(s.GapX(16), s.GapY(10)).Children(func() {
-				for i := range a.c.groups {
-					g := &a.c.groups[i]
-					on := bind(a, func() bool { return g.On }, func(v bool) { g.On = v })
-					ui.Row().Key(g.Name).Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-						ui.Checkbox(on, g.Name)
-						if g.Description != "" {
-							frostui.Muted("— "+g.Description).Style(s.SingleLine(true), s.Shrink(1))
-						}
-					})
-				}
+			frostui.Muted("You can keep the groups preselected for " + displayName(a.c.entry.Name) + ".")
+			ui.Collapsible("Advanced permissions", a.flag(&a.permissionsOpen), func() {
+				frostui.Muted("Groups the image lacks are skipped at install.")
+				grid(2).Style(s.GapX(16), s.GapY(10)).Children(func() {
+					for i := range a.c.groups {
+						g := &a.c.groups[i]
+						on := bind(a, func() bool { return g.On }, func(v bool) { g.On = v })
+						ui.Row().Key(g.Name).Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+							ui.Checkbox(on, g.Name)
+							if g.Description != "" {
+								frostui.Muted("— "+g.Description).Style(s.SingleLine(true), s.Shrink(1))
+							}
+						})
+					}
+				})
+				a.field(fieldUserGroups, ui.Field("Additional groups", func() {
+					ui.TextInput(a.text(&a.c.extraGroups)).Placeholder("wheel, games")
+				}).Description("Comma- or space-separated."))
 			})
-			a.field("system.user.groups", ui.Field("Additional groups", func() {
-				ui.TextInput(a.text(&a.c.extraGroups)).Placeholder("wheel, games")
-			}).Description("Comma- or space-separated."))
 		})
 
 		frostui.Card().Children(func() {

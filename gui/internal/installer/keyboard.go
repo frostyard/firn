@@ -317,7 +317,7 @@ func (a *app) firstBootPasswordPage() page {
 func (a *app) keyboardFields(destination *page) []any {
 	c := &a.c
 	return []any{destination, &a.furthest, &a.diskChoice, &a.disksScanned,
-		&a.diskTouched, &a.themeMode, &a.advancedSSH, &a.userSSH, &a.kb.chosen, &a.kb.notice,
+		&a.diskTouched, &a.themeMode, &a.advancedSSH, &a.permissionsOpen, &a.userSSH, &a.kb.chosen, &a.kb.notice,
 		&c.entry, &c.advanced, &c.targetRef, &c.bootloader, &c.disk, &c.filesystem, &c.btrfsSubvolumes,
 		&c.encryption, &c.unlockKeyboard, &c.passphrase, &c.passphraseConfirm, &c.mok, &c.mokPassword, &c.mokConfirm,
 		&c.hostname, &c.hostnameAuto, &c.locale, &c.timezone, &c.keyboard, &c.rootSSHKey,

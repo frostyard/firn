@@ -112,6 +112,10 @@ type app struct {
 	refused refusal
 	// controls are the controls of the fields made so far, by field.
 	controls map[string]ui.Element
+	// groupsField includes the error below the input, so both can scroll into view.
+	groupsField     ui.Element
+	permissionsOpen bool
+
 	// focusWanted is the field to focus as its control is made, or "".
 	focusWanted string
 	// refusing is set while refuse moves the focus.
