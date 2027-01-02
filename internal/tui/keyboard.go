@@ -18,6 +18,13 @@ import (
 	"github.com/frostyard/firn/internal/recipe"
 )
 
+// Client-controlled terminals retain the original XKB suggestions and allow
+// a layout to be entered by name; Firn does not apply it to the client.
+var terminalKeyboardSuggestions = []string{
+	"us", "us:intl", "gb", "de", "de:nodeadkeys", "fr", "es", "it", "pt",
+	"br", "nl", "pl", "se", "no", "dk", "fi", "cz", "jp", "ru",
+}
+
 const (
 	consoleFallback = "This console cannot use that layout. English (US) will be used for installation and sign-in."
 	consoleCleared  = "The keyboard layout changed. For safety, enter your passwords again."
@@ -236,12 +243,21 @@ func (w *wizard) userPage(ctx context.Context) (quit bool, err error) {
 	return w.page(ctx, w.userForm())
 }
 
+func consoleKeyboardLabel(layout consolewifi.Layout) string {
+	code := layout.Spec
+	// The console's filter matches literal substrings of the label.
+	if code == "us:intl" {
+		code += "; us intl"
+	}
+	return layout.Name + " [" + code + "]"
+}
+
 func (w *wizard) keyboardField() huh.Field {
 	if w.keyboard.remote {
-		return &remoteKeyboardInput{Input: huh.NewInput().Title("Keyboard layout").
-			Description("Type a language, such as German, or a code, such as de. Use that layout on your computer when typing the account password.").
-			Placeholder("us").Suggestions(terminalKeyboardSuggestions()).Value(&w.keyboardChoice).
-			Validate(w.skipWhenBacking(validateRemoteKeyboardInput)), replacePrefill: true}
+		return huh.NewInput().Title("Keyboard layout").
+			Description("Choose the sign-in layout (XKB, e.g. de or us:intl). Type the account password with that layout active on your computer.").
+			Placeholder("us").Suggestions(terminalKeyboardSuggestions).Value(&w.keyboardChoice).
+			Validate(w.skipWhenBacking(validateKeyboardInput))
 	}
 	if w.keyboard.apply == nil {
 		return huh.NewNote().Title("Keyboard layout").
@@ -285,9 +301,6 @@ func (w *wizard) welcomePage(ctx context.Context) (bool, error) {
 		return quit, err
 	}
 	spec := strings.TrimSpace(w.keyboardChoice)
-	if w.keyboard.remote {
-		spec = terminalKeyboardSpec(spec)
-	}
 	if spec == "" {
 		spec = "us"
 	}
