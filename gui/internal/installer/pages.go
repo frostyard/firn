@@ -196,16 +196,9 @@ func (a *app) imagePage() {
 	})
 	ui.RadioGroup(func() {
 		for i, e := range a.catalog {
-			cards[i] = choiceCard(sel, i, imageIcon(e), displayName(e.Name), e.Description, func() {
-				ui.Row().Style(s.Gap(6), s.Padding(4, 0, 0), s.Align(s.Center)).Children(func() {
-					tag(e.Ref, frostui.Neutral, true)
-					if e.CosignPubKey != "" {
-						frostui.Pill("signed", frostui.Success)
-					}
-				})
-			}).Key(e.Name)
+			cards[i] = choiceCard(sel, i, imageIcon(e), displayName(e.Name), e.PickerDescription(), nil).Key(e.Name)
 		}
-	}).Style(s.Gap(10)).Label("System image")
+	}).Style(s.Gap(10)).Label("System")
 	chosen(sel.Peek())
 	a.follow(func() {
 		if msg := a.errText("image.ref"); msg != "" {
@@ -217,10 +210,16 @@ func (a *app) imagePage() {
 	})
 
 	frostui.Card().Children(func() {
-		cardHeaderWith(iconSparkle, frostui.Neutral, "Advanced options", "Update source and bootloader. Most people can leave these alone.", func() {
+		cardHeaderWith(iconSparkle, frostui.Neutral, "Advanced options", "Most people can leave these alone.", func() {
 			switchLabeled(a.flag(&a.c.advanced), "Advanced options")
 		})
 		ui.Show(a.shows(func() bool { return a.c.advanced }), func() {
+			frostui.Heading("Install references")
+			refs := make([]frostui.KeyValue, 0, len(a.catalog))
+			for _, e := range a.catalog {
+				refs = append(refs, frostui.KeyValue{Key: displayName(e.Name), Value: e.Ref, Mono: true})
+			}
+			frostui.KeyValues(refs)
 			a.field("image.target_ref", ui.Field("Update reference", func() {
 				ui.TextInput(a.text(&a.c.targetRef)).Placeholder(a.live(func() string { return a.c.entry.Ref })).Style(s.Font("monospace"))
 			}).Description(a.live(func() string {
@@ -659,7 +658,7 @@ func (a *app) keyboardDescription() string {
 		name = "Enter an XKB layout, for example us or de:nodeadkeys"
 	}
 	if a.kb.external {
-		return name + ". Choose the sign-in layout and make it active on this desktop before typing the account password. Firn cannot switch this desktop for you."
+		return name + ". Choose the sign-in layout and make it active on this desktop before typing the account password. The installer cannot switch this desktop for you."
 	}
 	return name + ". Continue to save it for your account password and sign-in. The disk passphrase field names its own layout. MokManager uses English (US)."
 }

@@ -5,9 +5,6 @@ package tui
 // vocabulary.
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/frostyard/firn/internal/catalog"
 )
 
@@ -33,5 +30,8 @@ func checkCatalog(entries []CatalogEntry) error { return catalog.Check(entries) 
 // formatCatalogOption renders one catalog entry as a picker line,
 // including its one-line description.
 func formatCatalogOption(e CatalogEntry) string {
-	return strings.TrimSpace(fmt.Sprintf("%-14s (bootc image) %s", e.Name, e.Description))
+	if desc := e.PickerDescription(); desc != "" {
+		return e.Name + " — " + desc
+	}
+	return e.Name
 }

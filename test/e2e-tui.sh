@@ -219,21 +219,21 @@ cap | grep -Eiq 'Secure Boot inactive' \
   || fail 'e2e-tui requires Secure Boot inactive; the welcome page reported a different state (MOK flow is not scripted)'
 tmux send-keys -t "$S" Enter
 accept_field 'Keyboard layout'         # tmux is a PTY: keep English (US)
-expect_screen '^[┃│|[:space:]]*Image[[:space:]]*$' # stable image-page title
-choose 'floe[[:space:]]+\(bootc image\)'
-expect_screen 'Advanced image options'
+expect_screen '^[┃│|[:space:]]*Choose your system[[:space:]]*$' # system picker title
+choose 'floe[[:space:]]+—'
+expect_screen 'Advanced options'
 # Shift-Tab is wizard-level back navigation, not merely field navigation.
 tmux send-keys -t "$S" BTab
-expect_screen '^[┃│|[:space:]]*Image[[:space:]]*$'
+expect_screen '^[┃│|[:space:]]*Choose your system[[:space:]]*$'
 # Exercise the preceding boundary back to the welcome screen.
 tmux send-keys -t "$S" BTab
 expect_screen '^[┃│|[:space:]]*snosi installer[[:space:]]*$'
 tmux send-keys -t "$S" Enter
 accept_field 'Keyboard layout'
-expect_screen '^[┃│|[:space:]]*Image[[:space:]]*$'
-choose 'floe[[:space:]]+\(bootc image\)'
-expect_screen 'Advanced image options'
-accept_field 'Advanced image options' # keep catalog/default image policy
+expect_screen '^[┃│|[:space:]]*Choose your system[[:space:]]*$'
+choose 'floe[[:space:]]+—'
+expect_screen 'Advanced options'
+accept_field 'Advanced options' # keep catalog/default image policy
 expect_screen 'Target disk'            # vda=installer, nvme0n1=target, vdb=peer, vdc=seed
 expect_screen 'FIRN_E2E_TARGET'         # hardware serial must be visible in the picker
 choose_disk 'nvme0n1' '/dev/nvme0n1'

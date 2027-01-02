@@ -10,7 +10,7 @@ If you quit from a shell, run `firn` again to return to Welcome. On the live ISO
 
 ## Move between fields and pages
 
-Follow the key hints in each form. On **Welcome**, press Enter and choose the keyboard layout for the account password and sign-in. On a local Linux console, choose one of the listed layouts for your account password, sign-in, and Wi-Fi. If your layout is not listed, choose English (US) and use that layout for those passwords. If the installer cannot switch a local console, it explains the English (US) fallback. On serial or SSH, enter the layout you want for sign-in and activate it on your own computer before typing the account password. Firn does not change a serial or SSH keymap. Changing the choice clears any passwords you already entered.
+Follow the key hints in each form. On **Welcome**, press Enter. If offered, choose the keyboard layout for the account password and sign-in. On a local Linux console, choose one of the listed layouts for your account password, sign-in, and Wi-Fi. If your layout is not listed, choose English (US) and use that layout for those passwords. If the installer cannot switch a local console, it explains the English (US) fallback. On serial or SSH, enter the layout you want for sign-in and activate it on your own computer before typing the account password. Firn does not change a serial or SSH keymap. Changing the choice clears any passwords you already entered.
 
 The keyboard picker moves from **System** to **Welcome** after Firn 0.15.0. If the local installer shows a **Network** step, plug in Ethernet or choose **Open Wi-Fi** to connect with your chosen layout. Quit the Wi-Fi tool to return to the wizard. If the map cannot load, retry or plug in Ethernet.
 
@@ -18,11 +18,11 @@ Shift+Tab moves backwards through fields; at a page's first field it returns to 
 
 An invalid value blocks forward progress, but does not prevent backwards navigation to correct an earlier answer.
 
-## Choose the image
+## Choose your system
 
-The welcome page shows UEFI, Secure Boot and TPM capabilities, plus catalog notices. Choose a bootc image on the next page. The built-in catalog offers snow, snowfield and floe; the installer medium can supply a replacement catalog at `/etc/firn/catalog.json`.
+The welcome page shows UEFI, Secure Boot and TPM capabilities, plus catalog notices. On **Choose your system**, Snow is the desktop for most computers. The built-in catalog also offers Snowfield and Floe; the installer medium can supply a replacement catalog at `/etc/firn/catalog.json`.
 
-Advanced image options initially stay off. Enable them to change the post-install update reference (`target_ref`) or the bootloader. systemd-boot is the default; GRUB 2 is offered only when Secure Boot is inactive. Image identity and its cosign key come together from the catalog, not from a separate free-text image field.
+Answer **Yes** to **Advanced options?** to see the install reference for the system you selected or to change its update source (`target_ref`) or bootloader. systemd-boot is the default; GRUB 2 is offered only when Secure Boot is inactive. Image identity and its cosign key come together from the catalog, not from a separate free-text image field.
 
 ## Select storage
 

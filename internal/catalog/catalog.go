@@ -28,6 +28,14 @@ const OverridePath = "/etc/firn/catalog.json"
 // as headless recipes.
 const BuiltinCosignPubKey = "/usr/lib/snosi/cosign.pub"
 
+// SystemChoiceHint is shared by the graphical and terminal pickers.
+const SystemChoiceHint = "Choose what to install. Frostyard systems get updates automatically."
+
+const (
+	snowRef         = "ghcr.io/frostyard/snow:latest"
+	snowDescription = "GNOME desktop for most computers"
+)
+
 // Entry is one installable image the wizards offer. Ref is set for bootc
 // entries.
 type Entry struct {
@@ -58,11 +66,20 @@ var (
 	serverDefaultGroups  = []string{"sudo", "adm", "netdev"}
 )
 
-// Builtin is the default snosi image catalog. Descriptions match the snosi
-// README's image table.
+// PickerDescription describes the system in the interactive pickers. Use the
+// same wording for Snow on the installer ISO, which ships its own catalog.
+// An unrelated system named snow keeps its own description.
+func (e Entry) PickerDescription() string {
+	if e.Name == "snow" && e.Ref == snowRef {
+		return snowDescription
+	}
+	return e.Description
+}
+
+// Builtin is the default snosi image catalog.
 func Builtin() []Entry {
 	return []Entry{
-		{Family: recipe.FamilyBootc, Name: "snow", Description: "GNOME desktop with backports kernel", Ref: "ghcr.io/frostyard/snow:latest", CosignPubKey: BuiltinCosignPubKey, DefaultGroups: desktopDefaultGroups},
+		{Family: recipe.FamilyBootc, Name: "snow", Description: snowDescription, Ref: snowRef, CosignPubKey: BuiltinCosignPubKey, DefaultGroups: desktopDefaultGroups},
 		{Family: recipe.FamilyBootc, Name: "snowfield", Description: "GNOME desktop with linux-surface kernel for Surface devices", Ref: "ghcr.io/frostyard/snowfield:latest", CosignPubKey: BuiltinCosignPubKey, DefaultGroups: desktopDefaultGroups},
 		{Family: recipe.FamilyBootc, Name: "floe", Description: "Headless server with podman and backports kernel", Ref: "ghcr.io/frostyard/floe:latest", CosignPubKey: BuiltinCosignPubKey, DefaultGroups: serverDefaultGroups},
 	}

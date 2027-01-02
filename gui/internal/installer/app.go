@@ -72,7 +72,7 @@ var pageMeta = [pageCount]struct {
 	nav, title, subtitle, icon string
 }{
 	pageWelcome:  {"Welcome", "Welcome", "", iconHome},
-	pageImage:    {"System", "Choose your system", "Pick the snosi image to install. Each is a signed bootc image that updates itself atomically.", iconMonitor},
+	pageImage:    {"System", "Choose your system", catalog.SystemChoiceHint, iconMonitor},
 	pageStorage:  {"Storage", "Where should it go?", "Choose the disk to install to and how to format it.", iconDrive},
 	pageMOK:      {"Secure Boot", "Trust the boot key", "Choose how to trust the key that starts this system.", iconShield},
 	pageSecurity: {"Security", "Protect your data", "Encrypt the disk so its contents stay private if the computer is lost or stolen.", iconLock},

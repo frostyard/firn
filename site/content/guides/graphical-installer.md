@@ -38,8 +38,8 @@ On a small screen, scroll the page to see more. The navigation buttons stay visi
 
 | Page | What to check |
 | --- | --- |
-| Welcome | Keyboard layout, network check on the graphical snosi ISO, machine capabilities, and catalog notices. |
-| System | The image; optional advanced update reference and bootloader. GRUB 2 is offered only with Secure Boot inactive. |
+| Welcome | Keyboard layout when available, network check on the graphical snosi ISO, machine capabilities, and catalog notices. |
+| System | Choose a system. Snow is the desktop for most computers. **Advanced options** shows the install references and lets you change the update source or bootloader. GRUB 2 is offered only with Secure Boot inactive. |
 | Storage | The disk's path, size, transport, labels, serial and WWN; refusal reasons; filesystem and optional btrfs subvolumes. |
 | Region | Hostname, locale, timezone and optional root SSH public keys. |
 | Secure Boot | When Secure Boot is on, choose whether to enroll the boot key. If enrolling, type the one-time MokManager password using English (US). |
@@ -54,7 +54,7 @@ letting you choose a system. The installer needs internet access to download
 the system. While no connection is detected, Firn checks again automatically. If no connection is detected, plug in an Ethernet cable or connect
 to Wi-Fi:
 
-1. Choose your keyboard layout on **Welcome**. If the Wi-Fi console cannot use it, choose English (US) and retry, or plug in Ethernet. When **Welcome** shows a `firn-wifi` command, press **Ctrl+Alt+F2** to open a text console and log in as `root`.
+1. If **Welcome** shows a keyboard picker, choose your layout. If the Wi-Fi console cannot use it, choose English (US) and retry, or plug in Ethernet. When **Welcome** shows a `firn-wifi` command, press **Ctrl+Alt+F2** to open a text console and log in as `root`.
 2. Run the command shown on **Welcome**, including the layout after it. Select your network and enter its password if asked. If the installer cannot load the map, retry or plug in Ethernet.
 3. Quit the Wi-Fi tool and run `chvt 1` to return to Firn. Wait for the next check or choose **Check again**.
 
@@ -69,9 +69,9 @@ checks the selected image again before writing to disk.
 
 Locale and time zone can start with valid values from the running session. Leave either empty to keep the image default. The hostname can start from the image name.
 
-On **Welcome**, choose the **Keyboard layout** for the **Account** step and sign-in. The window may close briefly while the installer switches layouts. Your other choices stay in place. Use the same keys to enter the account password and to sign in after installation. If the layout cannot be applied or cannot type the letters, numbers and symbols needed for fields such as the username and disk path, Firn tells you and uses English (US) for both. Changing the layout clears any passwords and confirmations you already entered. Enter them again when prompted.
+If **Welcome** shows a **Keyboard layout** picker, choose the layout for the **Account** step and sign-in. The window may close briefly while the installer switches layouts. Your other choices stay in place. Use the same keys to enter the account password and to sign in after installation. If the layout cannot be applied or cannot type the letters, numbers and symbols needed for fields such as the username and disk path, Firn tells you and uses English (US) for both. Changing the layout clears any passwords and confirmations you already entered. Enter them again when prompted.
 
-Automatic switching needs installer media that support it. On a separate live desktop, you can still choose the sign-in layout. Firn cannot switch the desktop for you: activate that layout on your computer before typing your account password, and use characters you can also enter at sign-in.
+The graphical ISO hides the picker if it cannot switch layouts. On a separate live desktop, you can still choose the sign-in layout. The installer cannot switch the desktop for you: activate that layout on your computer before typing your account password, and use characters you can also enter at sign-in.
 
 **Secure Boot** asks for the one-time MokManager password in English (US). On **Security**, follow the layout shown at the disk passphrase field. On supported systemd-boot images the managed live installer can use your default US, German or French layout there and at startup. Otherwise, including on older images or when you run the installer on a separate desktop, the field keeps its English (US) startup instructions. Switch a separate desktop to English (US) for those passwords or use characters you can type on that layout.
 

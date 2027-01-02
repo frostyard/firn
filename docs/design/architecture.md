@@ -63,9 +63,9 @@ fallback; invalid, empty or unreadable overrides likewise fall back. The
 wizard has no family page. The selected catalog entry remains the image state
 for later pages and recipe assembly, including after a start-over.
 
-After image selection, an opt-in advanced page exposes the engine's update
-and bootloader controls without separating image identity from its catalog trust
-policy: `target_ref` and (when Secure Boot is inactive) `bootloader`.
+After system selection, **Advanced options** shows the selected install
+reference and exposes the engine's update and bootloader controls without
+separating image identity from its catalog trust policy: `target_ref` and (when Secure Boot is inactive) `bootloader`.
 Custom `ref` and `cosign_pub_key` values travel together through the catalog override.
 Installer-environment SSH key paths and precomputed user password hashes stay
 headless-only; the wizard instead accepts pasted keys and creates its own
@@ -441,11 +441,11 @@ pipeline in-process.
   controls bind their own signals to the state (`app.text`, `app.flag`),
   so a text input is never remade while the user types.
 
-- **Pages.** Welcome (keyboard picker, network check in the snosi kiosk,
-  machine capabilities, catalog notices) → System
-  (catalog entry; opt-in advanced `target_ref` and bootloader, GRUB 2
-  offered only with Secure Boot inactive) → Storage (disk cards with
-  availability and refusal reasons from `disk.PlanRelease`, filesystem, btrfs
+- **Pages.** Welcome (keyboard picker when available, network check in the
+  snosi kiosk, machine capabilities, catalog notices) → System
+  (catalog entry; **Advanced options** shows catalog references and exposes
+  `target_ref` and bootloader, with GRUB 2 offered only with Secure Boot
+  inactive) → Storage (disk cards with availability and refusal reasons from `disk.PlanRelease`, filesystem, btrfs
   subvolumes) → Region (hostname, locale, timezone searchable by city name,
   root SSH keys) → Secure Boot (MOK enroll/skip when active) → Security
   (encryption modes, TPM modes disabled without a TPM) → Account (user, groups from

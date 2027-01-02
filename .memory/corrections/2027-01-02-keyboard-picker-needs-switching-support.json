@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Welcome keyboard picker on installer media",
+  "correction": "Do not promise a keyboard picker on every installer ISO: without switching support the graphical kiosk hides it and the local terminal installer explains its English (US) fallback.",
+  "evidence": "The Wi-Fi keyboard changelog instructed users to choose a layout on Welcome even though not all installer media offer the choice.",
+  "promoted_to": "gui/internal/installer/keyboard_test.go"
+}
