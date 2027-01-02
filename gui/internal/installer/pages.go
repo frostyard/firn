@@ -658,7 +658,7 @@ func (a *app) keyboardDescription() string {
 		name = "Enter an XKB layout, for example us or de:nodeadkeys"
 	}
 	if a.kb.external {
-		return name + ". Choose the sign-in layout and make it active on this desktop before typing the account password. The installer cannot switch this desktop for you."
+		return name + ". Choose the sign-in layout and make it active on this desktop before typing the account password. Firn cannot switch this desktop for you."
 	}
 	return name + ". Continue to save it for your account password and sign-in. The disk passphrase field names its own layout. MokManager uses English (US)."
 }

@@ -28,7 +28,7 @@ Follow the [terminal walkthrough](../guides/terminal-wizard.md) or the [graphica
 6. A user account and supplementary groups, if wanted.
 7. The image's core Flatpaks and any extra app IDs.
 
-For Snow and Snowfield, the installer preselects the `kvm` group so the new user can run virtual machines with hardware acceleration. Clear `kvm` in the supplementary groups list to leave it out.
+For Snow and Snowfield, the installer preselects the `kvm` group so the new user can run virtual machines with hardware acceleration. Clear `kvm` in the supplementary groups list to leave it out. In graphical installer versions after v0.16.0, open **Advanced permissions** on **Account** to find that list.
 
 Both installers start at btrfs without subvolumes. The terminal wizard starts with no encryption. The graphical installer starts with TPM2 auto-unlock when it detects a TPM 2.0, and with no encryption otherwise. In the graphical installer, select **No encryption** on **Security** to turn it off. Check every security choice before confirming.
 

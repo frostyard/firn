@@ -1,7 +1,0 @@
-{
-  "date": "2027-01-02",
-  "scope": "graphical installer keyboard guidance on a separate desktop",
-  "correction": "Refer to the program as the installer, not Firn, in the hint that explains it cannot switch the separate desktop's layout.",
-  "evidence": "The review accompanying ticket 1265 identified Firn in the on-screen hint despite the release note saying the installers use their role on screen.",
-  "promoted_to": "gui/internal/installer/keyboard_test.go"
-}

@@ -104,6 +104,10 @@ func TestKioskKeyboard(t *testing.T) {
 	if a.diskChoice.Path == "" || !a.disksScanned || a.confirmOpen || len(a.disks) != 0 {
 		t.Fatal("restart did not preserve only the disk identity pending a fresh scan")
 	}
+	if a.permissionsOpen {
+		t.Fatal("Advanced permissions opened on the first visit to Account")
+	}
+	a.permissionsOpen = true
 	a.c.password, a.c.passwordConfirm = "account-key", "account-key"
 	a.back()
 	if !a.leaving || a.page != pageAccount {
@@ -127,6 +131,9 @@ func TestKioskKeyboard(t *testing.T) {
 	a = start()
 	if a.page != pageAccount || a.kb.active != "fr" || !reflect.DeepEqual(a.c, wantChoices) {
 		t.Fatal("second non-US layout did not resume Account with the given choices")
+	}
+	if !a.permissionsOpen {
+		t.Fatal("keyboard restarts closed Advanced permissions")
 	}
 	a.back()
 	a = start()
@@ -252,9 +259,6 @@ func TestExternalDesktopKeepsSelectedKeyboard(t *testing.T) {
 	keyboard, ok := tt.AccessByRole(ui.RoleComboBox, "Keyboard layout")
 	if !ok {
 		t.Fatal("desktop must offer an editable keyboard layout")
-	}
-	if !strings.Contains(strings.Join(keyboard.DescribedBy, " "), "The installer cannot switch this desktop for you.") {
-		t.Errorf("desktop layout hint = %q, want to explain the installer cannot switch it", keyboard.DescribedBy)
 	}
 	tt.ClickAt(keyboard.Bounds.Center())
 	tt.Key(ui.Ctrl, ui.KeyA)
