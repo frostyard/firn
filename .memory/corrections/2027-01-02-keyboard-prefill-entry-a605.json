@@ -1,7 +1,0 @@
-{
-  "date": "2027-01-02",
-  "scope": "installer keyboard picker",
-  "correction": "Exercise typing one character at a time into the prefilled field without clearing it first, and keep the saved value unchanged when the user accepts it untouched.",
-  "evidence": "Blocking review of local head ff267ff for work item 1293.",
-  "promoted_to": "internal/tui/keyboard_picker_test.go"
-}
