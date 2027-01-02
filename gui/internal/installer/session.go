@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/frostyard/firn/internal/recipe"
+	"github.com/frostyard/firn/internal/xkb"
 )
 
 // sessionDefaults are the running session's regional settings, used as the
@@ -166,7 +167,7 @@ func readKeyboards(path string) ([]string, map[string]string) {
 	names := map[string]string{}
 	f, err := os.Open(path)
 	if err != nil {
-		return commonKeyboards, names
+		return fallbackKeyboards()
 	}
 	defer func() { _ = f.Close() }()
 	var out []string
@@ -206,7 +207,7 @@ func readKeyboards(path string) ([]string, map[string]string) {
 		}
 	}
 	if len(out) == 0 {
-		return commonKeyboards, names
+		return fallbackKeyboards()
 	}
 	sort.Strings(out)
 	return out, names
@@ -276,7 +277,12 @@ var commonLocales = []string{
 	"ja_JP.UTF-8", "ko_KR.UTF-8", "zh_CN.UTF-8",
 }
 
-var commonKeyboards = []string{
-	"us", "us:intl", "gb", "de", "de:nodeadkeys", "fr", "es", "it", "pt",
-	"br", "nl", "pl", "se", "no", "dk", "fi", "cz", "jp", "ru",
+func fallbackKeyboards() ([]string, map[string]string) {
+	var codes []string
+	names := map[string]string{}
+	for _, layout := range xkb.Common() {
+		codes = append(codes, layout.Spec)
+		names[layout.Spec] = layout.Name
+	}
+	return codes, names
 }

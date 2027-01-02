@@ -10,7 +10,9 @@ If you quit from a shell, run `firn` again to return to Welcome. On the live ISO
 
 ## Move between fields and pages
 
-Follow the key hints in each form. On **Welcome**, press Enter and choose the keyboard layout for the account password and sign-in. On a local Linux console, choose one of the listed layouts for your account password, sign-in, and Wi-Fi. If your layout is not listed, choose English (US) and use that layout for those passwords. If the installer cannot switch a local console, it explains the English (US) fallback. On serial or SSH, enter the layout you want for sign-in and activate it on your own computer before typing the account password. Firn does not change a serial or SSH keymap. Changing the choice clears any passwords you already entered.
+Follow the key hints in each form. On **Welcome**, press Enter and choose the keyboard layout for the account password and sign-in. On a local Linux console, choose one of the listed layouts for your account password, sign-in, and Wi-Fi. If your layout is not listed, choose English (US) and use that layout for those passwords. If the installer cannot switch a local console, it explains the English (US) fallback. On serial or SSH, enter the XKB code for your sign-in layout (such as `de` or `us:intl`) and activate that layout on your own computer before typing the account password. Firn does not change a serial or SSH keymap. Changing the choice clears any passwords you already entered.
+
+In versions after v0.16.0, the local Linux console's layout list shows both names and XKB codes. Press **/** to filter the list by either, for example `German` or `de`. On serial or SSH, the field still takes XKB codes, not language names.
 
 The keyboard picker moves from **System** to **Welcome** after Firn 0.15.0. If the local installer shows a **Network** step, plug in Ethernet or choose **Open Wi-Fi** to connect with your chosen layout. Quit the Wi-Fi tool to return to the wizard. If the map cannot load, retry or plug in Ethernet.
 

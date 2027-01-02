@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "serial and SSH keyboard field",
+  "correction": "Leave the serial and SSH keyboard field code-only. Enter must retain the literal typed XKB code; do not add name completion or validate against the live system’s XKB files.",
+  "evidence": "Blocking review of local head 091465a for work item 1293: typing ge and pressing Enter saved de. This supersedes the remote-field Enter and prefill changes recorded for ff267ff.",
+  "promoted_to": "internal/tui/keyboard_picker_test.go"
+}

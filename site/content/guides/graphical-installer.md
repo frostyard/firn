@@ -76,6 +76,8 @@ Locale and time zone can start with valid values from the running session. Leave
 
 On **Welcome**, choose the **Keyboard layout** for the **Account** step and sign-in. The window may close briefly while the installer switches layouts. Your other choices stay in place. Use the same keys to enter the account password and to sign in after installation. If the layout cannot be applied or cannot type the letters, numbers and symbols needed for fields such as the username and disk path, the installer tells you and uses English (US) for both. Changing the layout clears any passwords and confirmations you already entered. Enter them again when prompted.
 
+Versions after v0.16.0 let you search the keyboard field by name or XKB code. Click the field, type `German` or `de`, and choose **German [de]** for the plain German layout; its variants appear below it. You can still enter an XKB code directly.
+
 Automatic switching needs installer media that support it. On a separate live desktop, you can still choose the sign-in layout. The installer cannot switch the desktop for you: activate that layout on your computer before typing your account password, and use characters you can also enter at sign-in.
 
 If you choose to enroll the key on **Secure Boot**, use English (US) for the one-time MokManager password. On **Security**, follow the layout shown at the disk passphrase field. On supported systemd-boot images the managed live installer can use your default US, German or French layout there and at startup. Otherwise, including on older images or when you run the installer on a separate desktop, the field keeps its English (US) startup instructions. Switch a separate desktop to English (US) for those passwords or use characters you can type on that layout.

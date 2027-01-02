@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "local console keyboard filter",
+  "correction": "Keep the existing name terms searchable when adding code aliases to visible keyboard layout labels.",
+  "evidence": "Blocking review of local head ff267ff for work item 1293.",
+  "promoted_to": "internal/tui/keyboard_picker_test.go"
+}

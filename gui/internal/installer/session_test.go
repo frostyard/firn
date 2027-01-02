@@ -46,7 +46,9 @@ func TestReadKeyboards(t *testing.T) {
 	if names["de:nodeadkeys"] != "German (no dead keys)" || names["us"] != "English (US)" {
 		t.Errorf("names = %v", names)
 	}
-	if got, _ := readKeyboards(filepath.Join(t.TempDir(), "absent")); !slices.Equal(got, commonKeyboards) {
+	fallbackCodes, fallbackNames := readKeyboards(filepath.Join(t.TempDir(), "absent"))
+	wantCodes, _ := fallbackKeyboards()
+	if !slices.Equal(fallbackCodes, wantCodes) || fallbackNames["de"] != "German" {
 		t.Error("a missing rules file should fall back to the common list")
 	}
 }
@@ -69,12 +71,16 @@ func TestActualXKBChoicesPassRecipeValidation(t *testing.T) {
 	if _, err := os.Stat(rules); os.IsNotExist(err) {
 		t.Skip("install xkb-data to check the real keyboard list")
 	}
-	codes, _ := readKeyboards(rules)
-	if len(codes) <= len(commonKeyboards) {
+	codes, names := readKeyboards(rules)
+	fallbackCodes, _ := fallbackKeyboards()
+	if len(codes) <= len(fallbackCodes) {
 		t.Fatal("did not load the installed XKB rules list")
 	}
 	t.Logf("checking %d layouts and variants from %s", len(codes), rules)
 	for _, code := range codes {
+		if names[code] == "" {
+			t.Errorf("no name for %s", code)
+		}
 		if !schemaAccepts("system.keyboard", "", func(s *recipe.System) { s.Keyboard = code }) {
 			t.Errorf("xkeyboard-config choice rejected: %s", code)
 		}

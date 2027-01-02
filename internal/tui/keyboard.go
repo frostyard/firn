@@ -243,6 +243,15 @@ func (w *wizard) userPage(ctx context.Context) (quit bool, err error) {
 	return w.page(ctx, w.userForm())
 }
 
+func consoleKeyboardLabel(layout consolewifi.Layout) string {
+	code := layout.Spec
+	// The console's filter matches literal substrings of the label.
+	if code == "us:intl" {
+		code += "; us intl"
+	}
+	return layout.Name + " [" + code + "]"
+}
+
 func (w *wizard) keyboardField() huh.Field {
 	if w.keyboard.remote {
 		return huh.NewInput().Title("Keyboard layout").
@@ -257,7 +266,7 @@ func (w *wizard) keyboardField() huh.Field {
 	layouts := consolewifi.Layouts()
 	options := make([]huh.Option[string], 0, len(layouts))
 	for _, layout := range layouts {
-		options = append(options, huh.NewOption(layout.Name, layout.Spec))
+		options = append(options, huh.NewOption(consoleKeyboardLabel(layout), layout.Spec))
 	}
 	return huh.NewSelect[string]().Title("Keyboard layout").
 		Description("Used for your account password and sign-in. The disk passphrase field names its own layout. MokManager uses English (US). " + w.keyboardNotice).
