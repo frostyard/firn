@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "MOK enrollment instructions",
+  "correction": "Keep the instruction to choose Continue boot for a request the person did not expect, distinct from the instruction to choose Enroll MOK for an expected enrollment.",
+  "evidence": "Review of 187b88f found that the first-restart rewrite dropped the unexpected-request branch from the terminal screen and first-install guide.",
+  "promoted_to": "internal/tui/installview_test.go"
+}

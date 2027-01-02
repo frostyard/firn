@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "graphical installer completion with large text",
+  "correction": "Keep Restart fixed and reachable at 760x520 with 1.5× text scaling. Put the checklist in the existing keyboard-scrollable page when text is enlarged.",
+  "evidence": "Review of 187b88f reproduced the fixed checklist pushing Restart out of the 760x520 window at text scale 1.5, where main kept it visible.",
+  "promoted_to": "gui/internal/installer/compact_test.go"
+}

@@ -98,7 +98,7 @@ Without a detected TPM 2.0, **No encryption** is selected. Choose **Passphrase**
 
 ## First restart
 
-After Firn v0.16.0, the completion screen lists any first-restart steps next to the restart controls. When enrollment was selected, follow the [Secure Boot steps](secure-boot.md#complete-the-next-boot) before entering a disk passphrase. Use English (US) keys in MokManager, and the layout shown for your disk passphrase at the disk unlock prompt.
+After Firn v0.16.0, the completion screen lists any first-restart steps near **Restart**. If text is enlarged, the checklist is at the top of the scrollable page. When enrollment was selected, follow the [Secure Boot steps](secure-boot.md#complete-the-next-boot) before entering a disk passphrase. Use English (US) keys in MokManager, and the layout shown for your disk passphrase at the disk unlock prompt.
 
 ## Screen reader
 

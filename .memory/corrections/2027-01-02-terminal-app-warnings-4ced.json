@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "terminal install outcome at 80x24",
+  "correction": "Keep app warnings on the initial success screen and let the user scroll overflowing diagnostics without losing the restart steps or Enter-to-exit prompt.",
+  "evidence": "Review of 187b88f reproduced app warnings clipping from the top at 80x24 when the restart footer and summary grew.",
+  "promoted_to": "internal/tui/installview_test.go"
+}

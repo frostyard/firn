@@ -3,6 +3,7 @@ package installer
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -219,6 +220,45 @@ func TestKioskFooterWrapAtWindowMinimum(t *testing.T) {
 	last := insideViewport(t, tt, "Restart", w, h)
 	if last.Y < first.Y+first.H {
 		t.Errorf("Restart did not wrap to a new row: first %v, last %v", first, last)
+	}
+}
+
+func TestLargeTextCompletionDoesNotCrowdOutRestart(t *testing.T) {
+	a, _ := newTestApp(t, Options{Kiosk: true, SecureBoot: "on", TPM: "on"})
+	a.page, a.inst.phase = pageInstall, phaseDone
+	a.c.mok, a.c.encryption = "enroll", "tpm2-luks-passphrase"
+	a.c.keyboard, a.c.unlockKeyboard.Layout = "de", "de"
+	const w, h = 760, 520
+	tt := ui.NewTester(a.view, w, h)
+	t.Cleanup(tt.Close)
+	tt.SetPreferences(ui.Preferences{TextScale: 1.5})
+	tt.Frame()
+	restart := insideViewport(t, tt, "Restart", w, h)
+	const bodyLabel = "Page content"
+	body := insideViewport(t, tt, bodyLabel, w, h)
+	first := insideViewport(t, tt, "First restart", w, h)
+	if first.Y < body.Y || first.Y+first.H > body.Y+body.H || restart.Y < body.Y+body.H {
+		t.Fatalf("expected the checklist inside the scroll and Restart below it; got %v, %v, %v", first, body, restart)
+	}
+	for i := 0; i < 40 && !tt.Focused(bodyLabel); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(bodyLabel) {
+		t.Fatal("Tab did not reach the checklist's scroll area")
+	}
+	tt.Key(0, ui.KeyPageDown)
+	tt.Advance(time.Second)
+	if scrolled, ok := tt.Find("First restart"); !ok || scrolled.Y >= first.Y {
+		t.Errorf("Page Down did not scroll the checklist: %v -> %v", first, scrolled)
+	}
+	if after := insideViewport(t, tt, "Restart", w, h); after != restart {
+		t.Errorf("Restart moved with the checklist: %v -> %v", restart, after)
+	}
+	if err := tt.Click("Restart"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(a.status, "would restart") {
+		t.Errorf("Restart did not reach the demo action: %q", a.status)
 	}
 }
 

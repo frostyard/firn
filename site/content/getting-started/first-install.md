@@ -48,7 +48,7 @@ Read the final summary before leaving the installer. Warnings can report apps th
 
 If a recovery key appears during installation, store it securely outside the target. The [graphical installer](../guides/graphical-installer.md#confirm-and-finish) asks you to save and check a copy; the terminal installer waits for Enter. Both wait before formatting the encrypted partition and keep the key out of ordinary logs. To unlock the disk at boot, [enter the saved key without spaces](../guides/disks-and-encryption.md#enter-the-key-at-boot).
 
-After a successful install, boot from the target disk. If you selected MOK enrollment, watch for the blue MokManager screen. Press a key if it counts down. For the enrollment you expect, choose **Enroll MOK** if offered, not **Continue boot**. Select **Continue** and **Yes**, type the one-time password with English (US) keys, then select **Reboot**. See [Secure Boot](../guides/secure-boot.md#complete-the-next-boot) for details.
+After a successful install, boot from the target disk. If you selected MOK enrollment, watch for the blue MokManager screen. Press a key if it counts down. For the enrollment you expect, choose **Enroll MOK** if offered, not **Continue boot**. Select **Continue** and **Yes**, type the one-time password with English (US) keys, then select **Reboot**. For a request you did not expect, choose **Continue boot**. See [Secure Boot](../guides/secure-boot.md#complete-the-next-boot) for details.
 
 If the disk unlock prompt asks for your encryption passphrase, enter it there, after enrollment if enrollment was needed.
 

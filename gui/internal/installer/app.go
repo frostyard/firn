@@ -1367,7 +1367,8 @@ func footerRow() ui.Element {
 // footer holds the page's actions and their keyboard hints.
 func (a *app) footer() {
 	if a.page == pageInstall && a.inst.phase == phaseDone {
-		a.firstRestartChecklist()
+		c := ui.Current()
+		ui.Show(func() bool { return pinRestartChecklist(c) }, a.fixedRestartChecklist)
 	}
 	footerRow().Children(func() {
 		if a.page == pageInstall {

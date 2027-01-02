@@ -39,7 +39,7 @@ Create the password file securely before validation. It must be an existing regu
 
 ## Complete the next boot
 
-After a successful install with enrollment selected, boot the target disk. The blue MokManager screen may not appear, for example if the key is already enrolled and no other request is pending. If the screen counts down, press a key before the countdown ends. For the enrollment you expect, select **Enroll MOK** if offered, not **Continue boot**. Select **Continue**, then **Yes**, type the one-time password with English (US) keys, and select **Reboot**. Approve only a key you expect. If the password is refused and you previously attempted the same enrollment, try the password from that install.
+After a successful install with enrollment selected, boot the target disk. The blue MokManager screen may not appear, for example if the key is already enrolled and no other request is pending. If the screen counts down, press a key before the countdown ends. For the enrollment you expect, select **Enroll MOK** if offered, not **Continue boot**. Select **Continue**, then **Yes**, type the one-time password with English (US) keys, and select **Reboot**. For a request you did not expect, choose **Continue boot**. If the password is refused and you previously attempted the same enrollment, try the password from that install.
 
 Answer the menu right away. If it is left alone, the machine may restart: a test VM did after about 5 minutes. The request is then lost, because MokManager removes it from the firmware before it shows the menu. Selecting **Continue boot** loses it too. The way back is the key file on the EFI partition: [recover the enrollment](#recover-from-a-missed-enrollment).
 

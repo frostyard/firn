@@ -44,6 +44,12 @@ func (a *app) installHeadline() (string, string) {
 // installPage shows the install as it runs and how it ended. Its parts
 // follow the app's state, and the elapsed time the ticker too.
 func (a *app) installPage() {
+	c := ui.Current()
+	ui.Show(a.shows(func() bool {
+		return a.inst.phase == phaseDone && !pinRestartChecklist(c) && len(a.firstBootOptions().Steps()) > 0
+	}), func() {
+		frostui.Card().Children(a.firstRestartChecklist)
+	})
 	a.follow(func() {
 		switch a.inst.phase {
 		case phaseDone:
@@ -207,19 +213,25 @@ func (a *app) firstBootOptions() firstboot.Options {
 	}
 }
 
-// firstRestartChecklist lives in the fixed action area, not in the log scroll.
-func (a *app) firstRestartChecklist() {
-	steps := a.firstBootOptions().Steps()
-	if len(steps) == 0 {
+// With enlarged text, keep only the buttons fixed. The checklist is then
+// first in the normal page scroll, where it cannot crowd out Restart.
+func pinRestartChecklist(c *ui.Context) bool {
+	return c.Preferences().TextScale <= 1
+}
+
+func (a *app) fixedRestartChecklist() {
+	if len(a.firstBootOptions().Steps()) == 0 {
 		return
 	}
 	ui.Column().Style(wizardPadding(12, 10), s.Gap(4), s.NoShrink(true),
-		s.Background(themed(frostui.Chrome)), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
-		frostui.Heading("First restart")
-		for i, step := range steps {
-			frostui.Body(fmt.Sprintf("%d. %s", i+1, step))
-		}
-	})
+		s.Background(themed(frostui.Chrome)), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(a.firstRestartChecklist)
+}
+
+func (a *app) firstRestartChecklist() {
+	frostui.Heading("First restart")
+	for i, step := range a.firstBootOptions().Steps() {
+		frostui.Body(fmt.Sprintf("%d. %s", i+1, step))
+	}
 }
 
 // outcome is the success or failure panel above the progress, in tone.

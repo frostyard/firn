@@ -141,6 +141,7 @@ type installModel struct {
 	storeUnmountFailed bool
 	cleanupFailed      bool
 	boot               firstboot.Options
+	resultScroll       int // first visible line of the success diagnostics
 
 	recoveryKey   string // held only in the view, never in InstallResult
 	confirmStop   bool   // a key is visible; require an explicit stop decision
@@ -189,7 +190,7 @@ func (m installModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// instructions visible until the user deliberately presses Enter.
 		if m.finished && m.recoveryKey == "" {
 			if m.result.Done && msg.Type != tea.KeyEnter {
-				return m, nil
+				return m.scrollSuccess(msg), nil
 			}
 			m.result.RetryDisk = m.result.ErrorCode == progress.CodeDiskReleaseBlocked && msg.String() == "r"
 			return m, tea.Quit
@@ -466,6 +467,9 @@ func (m installModel) finalView() string {
 	// trigger an automatic wrap plus Bubble Tea cursor movement, producing
 	// a blank line or clipped redraw on physical consoles.
 	textWidth := max(10, m.width-1)
+	if m.result.Done && !m.result.Failed {
+		return m.successView(textWidth)
+	}
 	if m.result.Failed {
 		if m.result.ErrorCode == progress.CodeInstallInProgress {
 			b.WriteString(errStyle.Render("install not started"))
@@ -499,13 +503,6 @@ func (m installModel) finalView() string {
 				b.WriteString("\n")
 			}
 		}
-	} else if m.result.Done {
-		b.WriteString(okStyle.Render("install complete"))
-		b.WriteString("\n")
-		for _, warning := range warningTail(m.tail) {
-			b.WriteString(warnStyle.Render(ansi.Wrap(formatWarning(warning.code, warning.text), textWidth, "/:.-")))
-			b.WriteString("\n")
-		}
 	}
 	if len(m.result.Summary) > 0 {
 		b.WriteString("\n")
@@ -526,25 +523,8 @@ func (m installModel) finalView() string {
 		prompt = "press r to restart the wizard and choose the disk again; any other key exits"
 	case m.result.Failed:
 		prompt = "press any key to return to the installer"
-	case m.result.Done:
-		prompt = "Press Enter to exit the installer (this does not restart the computer)."
 	}
 	footer := dimStyle.Render(ansi.Wrap(prompt, textWidth, "")) + "\n"
-	if m.result.Done {
-		// Put the next-boot instructions with the footer so they remain
-		// on screen even when a long summary scrolls out of view.
-		next := "Restart the computer and boot from the installed disk."
-		if steps := m.boot.Steps(); len(steps) > 0 {
-			next += "\n\nFirst restart:"
-			for i, step := range steps {
-				next += fmt.Sprintf("\n%d. %s", i+1, step)
-			}
-		}
-		for _, note := range m.boot.Recovery() {
-			next += "\n\n" + note
-		}
-		footer = ansi.Wrap(next, textWidth, "") + "\n\n" + footer
-	}
 	view := b.String() + footer
 	if m.result.Failed && (m.storeUnmountFailed || m.result.ErrorCode == progress.CodeDiskReleaseBlocked) {
 		// Bubble Tea clips oversized frames from the top. Keep the restart
@@ -556,6 +536,85 @@ func (m installModel) finalView() string {
 		}
 	}
 	return view
+}
+
+// successParts puts app diagnostics first and budgets them separately from
+// the restart instructions. Bubble Tea otherwise clips overflowing frames
+// from the top, where the outcome and warnings are printed.
+func (m installModel) successParts(width int) (details []string, footer string, rows int) {
+	for _, warning := range warningTail(m.tail) {
+		for _, line := range strings.Split(ansi.Wrap(formatWarning(warning.code, warning.text), width, "/:.-"), "\n") {
+			details = append(details, warnStyle.Render(line))
+		}
+	}
+	for _, item := range m.result.Summary {
+		details = append(details, strings.Split(ansi.Wrap("  "+item.Code+": "+item.Detail, width, "/:.-"), "\n")...)
+	}
+	if recovery := m.boot.Recovery(); len(recovery) != 0 {
+		if len(details) != 0 {
+			details = append(details, "")
+		}
+		details = append(details, "Secure Boot recovery:")
+		for _, note := range recovery {
+			details = append(details, strings.Split(ansi.Wrap(note, width, ""), "\n")...)
+		}
+	}
+	next := "Restart the computer and boot from the installed disk."
+	if steps := m.boot.Steps(); len(steps) > 0 {
+		next += "\nFirst restart:"
+		for i, step := range steps {
+			if i == 0 && m.boot.EnrollMOK {
+				step += " For a request you did not expect, choose Continue boot."
+			}
+			next += fmt.Sprintf("\n%d. %s", i+1, step)
+		}
+	}
+	prompt := dimStyle.Render(ansi.Wrap("Press Enter to exit the installer (this does not restart the computer).", width, ""))
+	footer = "\n" + ansi.Wrap(next, width, "") + "\n\n" + prompt + "\n"
+	rows = max(1, m.height-2-strings.Count(footer, "\n")) // heading and the final empty line
+	if len(details) > rows {
+		hint := ansi.Wrap("Up/Down or PgUp/PgDn to scroll warnings and details.", width, "") + "\n"
+		footer = dimStyle.Render(hint) + footer
+		rows = max(1, rows-strings.Count(hint, "\n"))
+	}
+	return details, footer, rows
+}
+
+func (m installModel) successView(width int) string {
+	details, footer, rows := m.successParts(width)
+	start := min(m.resultScroll, max(0, len(details)-rows))
+	view := okStyle.Render("install complete") + "\n"
+	if len(details) > 0 {
+		view += strings.Join(details[start:min(len(details), start+rows)], "\n") + "\n"
+	}
+	return view + footer
+}
+
+func (m installModel) scrollSuccess(msg tea.KeyMsg) installModel {
+	switch msg.Type {
+	case tea.KeyUp, tea.KeyDown, tea.KeyPgUp, tea.KeyPgDown, tea.KeyHome, tea.KeyEnd:
+	default:
+		return m
+	}
+	details, _, rows := m.successParts(max(10, m.width-1))
+	last := max(0, len(details)-rows)
+	offset := min(last, m.resultScroll)
+	switch msg.Type {
+	case tea.KeyUp:
+		offset--
+	case tea.KeyDown:
+		offset++
+	case tea.KeyPgUp:
+		offset -= rows
+	case tea.KeyPgDown:
+		offset += rows
+	case tea.KeyHome:
+		offset = 0
+	case tea.KeyEnd:
+		offset = last
+	}
+	m.resultScroll = max(0, min(last, offset))
+	return m
 }
 
 func formatWarning(code, message string) string {
