@@ -238,12 +238,10 @@ func (w *wizard) userPage(ctx context.Context) (quit bool, err error) {
 
 func (w *wizard) keyboardField() huh.Field {
 	if w.keyboard.remote {
-		return huh.NewInput().Title("Keyboard layout").
-			Description("Search by name or XKB code for sign-in. Type the account password with that layout active on your computer.").
+		return &remoteKeyboardInput{Input: huh.NewInput().Title("Keyboard layout").
+			Description("Type a language, such as German, or a code, such as de. Use that layout on your computer when typing the account password.").
 			Placeholder("us").Suggestions(terminalKeyboardSuggestions()).Value(&w.keyboardChoice).
-			Validate(w.skipWhenBacking(func(input string) error {
-				return validateKeyboardInput(terminalKeyboardSpec(input))
-			}))
+			Validate(w.skipWhenBacking(validateRemoteKeyboardInput)), replacePrefill: true}
 	}
 	if w.keyboard.apply == nil {
 		return huh.NewNote().Title("Keyboard layout").

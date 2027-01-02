@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "graphical keyboard picker",
+  "correction": "Rank plain layouts above their country and variant alternatives while a language name is still being typed. Test Enter on incomplete names, not just completed names.",
+  "evidence": "Blocking review of local head ff267ff for work item 1293.",
+  "promoted_to": "gui/internal/installer/keyboard_picker_test.go"
+}

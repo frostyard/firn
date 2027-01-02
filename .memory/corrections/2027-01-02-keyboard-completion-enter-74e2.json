@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "serial and SSH keyboard picker",
+  "correction": "Pressing Enter must commit the displayed completion as an XKB code; do not save an unmatched name as if it were a code.",
+  "evidence": "Blocking review of local head ff267ff for work item 1293.",
+  "promoted_to": "internal/tui/keyboard_picker_test.go"
+}

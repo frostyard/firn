@@ -655,7 +655,7 @@ func loadZone(dir, name string) (*time.Location, error) {
 func (a *app) keyboardDescription() string {
 	name := a.lists.keyboardNames[strings.TrimSpace(a.c.keyboard)]
 	if name == "" {
-		name = "Search by name or XKB code, for example German or de"
+		name = "Type a language, such as German, or a code, such as de"
 	}
 	if a.kb.external {
 		return name + ". Choose the sign-in layout and make it active on this desktop before typing the account password. The installer cannot switch this desktop for you."

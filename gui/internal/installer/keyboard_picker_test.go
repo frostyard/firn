@@ -43,14 +43,24 @@ func TestKeyboardPickerWritesCode(t *testing.T) {
 		dark, click               bool
 	}{
 		{"name with enter", "german", "German [de]", "de", false, false},
+		{"german prefix", "ger", "German [de]", "de", false, false},
+		{"german longer prefix", "germ", "German [de]", "de", false, false},
+		{"german near-exact prefix", "germa", "German [de]", "de", false, false},
+		{"french prefix", "fren", "French [fr]", "fr", false, false},
+		{"english prefix", "engl", "English (US) [us]", "us", false, false},
+		{"portuguese prefix", "portu", "Portuguese [pt]", "pt", false, false},
 		{"code with click", "de", "German [de]", "de", true, true},
 		{"unlisted code", "custom:lab", "", "custom:lab", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, _ := newTestApp(t, Options{})
 			ready(t, a)
-			a.lists.keyboards = []string{"at", "de", "de:T3", "us"}
-			a.lists.keyboardNames = map[string]string{"at": "German (Austria)", "de": "German", "de:T3": "German (T3)", "us": "English (US)"}
+			a.lists.keyboards = []string{"at", "au", "br", "ca", "de", "de:T3", "fr", "gb", "pt", "us"}
+			a.lists.keyboardNames = map[string]string{
+				"at": "German (Austria)", "au": "English (Australia)", "br": "Portuguese (Brazil)",
+				"ca": "French (Canada)", "de": "German", "de:T3": "German (T3)", "fr": "French",
+				"gb": "English (UK)", "pt": "Portuguese", "us": "English (US)",
+			}
 			a.c.keyboard = "us"
 			a.changed()
 			tt := snapshot(t, a, os.Getenv("FIRN_GUI_SNAPSHOTS"), "welcome-keyboard-"+tc.query, tc.dark, func(tt *ui.Tester) {
@@ -60,7 +70,6 @@ func TestKeyboardPickerWritesCode(t *testing.T) {
 					t.Fatal("no keyboard combobox")
 				}
 				tt.ClickAt(control.Bounds.Center())
-				tt.Key(ui.Ctrl, ui.KeyA)
 				for _, r := range tc.query {
 					tt.Type(string(r))
 					tt.Frame()

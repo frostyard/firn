@@ -3,6 +3,7 @@ package installer
 import (
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -18,6 +19,27 @@ func keyboardInput(value *ui.Signal[string], lists regionLists) *ui.TextInputEle
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Cursor(s.CursorText), s.Hover(s.BorderColor(s.Palette.BorderStrong)),
 		s.Focused(s.BorderColor(s.Palette.Accent)), s.Invalid(s.BorderColor(s.Palette.Danger)))
+	// Select the saved value on entry, including the first pointer click
+	// (which can place the caret after the focus event).
+	var prefill string
+	selectPrefill := func() { combo.Input.SetTextSelection(0, utf8.RuneCountInString(prefill)) }
+	combo.Input.OnFocus(func(on bool) {
+		if on {
+			prefill = value.Peek()
+			selectPrefill()
+		} else {
+			combo.Close()
+		}
+	})
+	combo.Input.OnClick(func() {
+		if prefill != "" && prefill == value.Peek() {
+			selectPrefill()
+		}
+		prefill = ""
+		if !combo.Open() {
+			combo.SetOpen(true)
+		}
+	})
 	combo.Popup(func(panel ui.Element) {
 		panel.Style(s.MaxHeight(240), s.Overflow(s.Scroll), s.Padding(frostui.SpaceS),
 			s.Background(themed(frostui.Panel)), s.BorderWidth(1), s.BorderColor(s.Palette.BorderStrong),
@@ -55,7 +77,7 @@ func (l regionLists) matchingKeyboards(query string) []string {
 	if q == "" {
 		return nil
 	}
-	var exactCode, exactName, starts, contains []string
+	var exactCode, exactName, plain, starts, contains []string
 	for _, id := range l.keyboards {
 		code := strings.ToLower(id)
 		alias := strings.ReplaceAll(code, ":", " ")
@@ -65,11 +87,16 @@ func (l regionLists) matchingKeyboards(query string) []string {
 			exactCode = append(exactCode, id)
 		case name == q:
 			exactName = append(exactName, id)
+		// Prefer unqualified language names to country-specific layouts
+		// and variants. XKB qualifies every English layout, so use US as
+		// the installer's default English result.
+		case strings.HasPrefix(name, q) && (code == keyboardUS || (!strings.Contains(code, ":") && !strings.Contains(name, " ("))):
+			plain = append(plain, id)
 		case strings.HasPrefix(code, q) || strings.HasPrefix(alias, q) || strings.HasPrefix(name, q):
 			starts = append(starts, id)
 		case strings.Contains(name, q) || strings.Contains(code, q):
 			contains = append(contains, id)
 		}
 	}
-	return append(append(append(exactCode, exactName...), starts...), contains...)
+	return slices.Concat(exactCode, exactName, plain, starts, contains)
 }
