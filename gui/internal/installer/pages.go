@@ -62,7 +62,7 @@ func (a *app) welcomePage() {
 		if a.kb.canChoose() || a.kb.demo {
 			frostui.Card().Children(func() {
 				a.field("system.keyboard", ui.Field("Keyboard layout", func() {
-					ui.Autocomplete(a.text(&a.c.keyboard), a.lists.keyboards).Placeholder("English (US)")
+					keyboardInput(a.text(&a.c.keyboard), a.lists).Placeholder("English (US)")
 				}).Description(a.live(a.keyboardDescription)))
 				a.follow(func() {
 					if a.kb.notice != "" {
@@ -655,10 +655,10 @@ func loadZone(dir, name string) (*time.Location, error) {
 func (a *app) keyboardDescription() string {
 	name := a.lists.keyboardNames[strings.TrimSpace(a.c.keyboard)]
 	if name == "" {
-		name = "Enter an XKB layout, for example us or de:nodeadkeys"
+		name = "Search by name or XKB code, for example German or de"
 	}
 	if a.kb.external {
-		return name + ". Choose the sign-in layout and make it active on this desktop before typing the account password. Firn cannot switch this desktop for you."
+		return name + ". Choose the sign-in layout and make it active on this desktop before typing the account password. The installer cannot switch this desktop for you."
 	}
 	return name + ". Continue to save it for your account password and sign-in. The disk passphrase field names its own layout. MokManager uses English (US)."
 }

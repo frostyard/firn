@@ -18,13 +18,6 @@ import (
 	"github.com/frostyard/firn/internal/recipe"
 )
 
-// Client-controlled terminals retain the original XKB suggestions and allow
-// a layout to be entered by name; Firn does not apply it to the client.
-var terminalKeyboardSuggestions = []string{
-	"us", "us:intl", "gb", "de", "de:nodeadkeys", "fr", "es", "it", "pt",
-	"br", "nl", "pl", "se", "no", "dk", "fi", "cz", "jp", "ru",
-}
-
 const (
 	consoleFallback = "This console cannot use that layout. English (US) will be used for installation and sign-in."
 	consoleCleared  = "The keyboard layout changed. For safety, enter your passwords again."
@@ -246,9 +239,11 @@ func (w *wizard) userPage(ctx context.Context) (quit bool, err error) {
 func (w *wizard) keyboardField() huh.Field {
 	if w.keyboard.remote {
 		return huh.NewInput().Title("Keyboard layout").
-			Description("Choose the sign-in layout (XKB, e.g. de or us:intl). Type the account password with that layout active on your computer.").
-			Placeholder("us").Suggestions(terminalKeyboardSuggestions).Value(&w.keyboardChoice).
-			Validate(w.skipWhenBacking(validateKeyboardInput))
+			Description("Search by name or XKB code for sign-in. Type the account password with that layout active on your computer.").
+			Placeholder("us").Suggestions(terminalKeyboardSuggestions()).Value(&w.keyboardChoice).
+			Validate(w.skipWhenBacking(func(input string) error {
+				return validateKeyboardInput(terminalKeyboardSpec(input))
+			}))
 	}
 	if w.keyboard.apply == nil {
 		return huh.NewNote().Title("Keyboard layout").
@@ -257,7 +252,7 @@ func (w *wizard) keyboardField() huh.Field {
 	layouts := consolewifi.Layouts()
 	options := make([]huh.Option[string], 0, len(layouts))
 	for _, layout := range layouts {
-		options = append(options, huh.NewOption(layout.Name, layout.Spec))
+		options = append(options, huh.NewOption(consoleKeyboardLabel(layout), layout.Spec))
 	}
 	return huh.NewSelect[string]().Title("Keyboard layout").
 		Description("Used for your account password and sign-in. The disk passphrase field names its own layout. MokManager uses English (US). " + w.keyboardNotice).
@@ -292,6 +287,9 @@ func (w *wizard) welcomePage(ctx context.Context) (bool, error) {
 		return quit, err
 	}
 	spec := strings.TrimSpace(w.keyboardChoice)
+	if w.keyboard.remote {
+		spec = terminalKeyboardSpec(spec)
+	}
 	if spec == "" {
 		spec = "us"
 	}
